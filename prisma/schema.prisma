@@ -130,15 +130,20 @@ model User {
   financeInfoLogs       FinanceInfoLog[]
   financeHoldings       FinanceHolding[]
   financeHoldingLogs    FinanceHoldingLog[]
+  financeQqqPlan        FinanceQqqPlan?
+  financeGoldPlan       FinanceGoldPlan?
   financeLargeExpenses  FinanceLargeExpense[]
   choreLogs             ChoreLog[]
   kitchenSeasonings     KitchenSeasoning[]
   kitchenVegetables     KitchenVegetable[]
   kitchenMeats          KitchenMeat[]
   kitchenDishes         KitchenDish[]
+  familyLazyPlans       FamilyLazyPlan[]
+  familyShoppingItems   FamilyShoppingItem[]
   kitchenCleanings      KitchenCleaning[]
   familySupportContacts FamilySupportContact[]
   playDistricts         PlayDistrict[]
+  playRhythmEntries     PlayRhythmEntry[]
   trips                 Trip[]
   libraryVideos         LibraryVideo[]
   libraryArticleEntries LibraryArticleEntry[]
@@ -155,6 +160,17 @@ model User {
   literacyLogs          FinanceLiteracyLog[]
   reports               Report[]
   reportSchedule        ReportSchedule?
+  annualPlans           AnnualPlan[]
+}
+
+model AnnualPlan {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year Int
+  content Json
+  updatedAt DateTime @updatedAt
+  @@unique([userId, year])
 }
 
 model BodyProfile {
@@ -353,10 +369,43 @@ model KitchenDish {
   difficulty     DishDifficulty
   ingredients    String?        @db.Text
   cookingProcess String?        @db.Text
+  lazyPlan       FamilyLazyPlan?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
   @@index([userId, difficulty])
+}
+
+model FamilyLazyPlan {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seedKey     String?
+  category    String   @db.VarChar(20)
+  name        String   @db.VarChar(80)
+  materials   String?  @db.Text
+  steps       String?  @db.Text
+  dishId      String?  @unique
+  dish        KitchenDish? @relation(fields: [dishId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, seedKey])
+  @@index([userId, createdAt])
+}
+
+model FamilyShoppingItem {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String   @db.VarChar(120)
+  normalized   String   @db.VarChar(120)
+  completedAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, normalized])
+  @@index([userId, completedAt])
 }
 
 model FamilySupportContact {
@@ -534,6 +583,34 @@ model FinanceHoldingLog {
   @@index([userId, createdAt])
 }
 
+model FinanceQqqPlan {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  highPriceUsd     Float
+  firstDrawdownPct Float
+  fifthDrawdownPct Float
+  cashUsd          Float
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+model FinanceGoldPlan {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  highPriceCny     Float
+  firstDrawdownPct Float
+  fifthDrawdownPct Float
+  cashCny          Float
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
 model FinanceLargeExpense {
   id          String                  @id @default(cuid())
   userId      String
@@ -557,6 +634,19 @@ model PlayDistrict {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+model PlayRhythmEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String
+  title     String   @db.VarChar(160)
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, category, updatedAt])
 }
 
 model Trip {
@@ -754,8 +844,21 @@ model RelationPerson {
   archives        RelationChatArchive[]
   aiReports       RelationAiReport[]
   metricLedgers   RelationMetricLedger[]
+    photos          RelationPhoto[]
 
   @@index([userId])
+}
+
+model RelationPhoto {
+  id         String         @id @default(cuid())
+  personId   String
+  person     RelationPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+  storedName String         @unique
+  mime       String
+  caption    String         @default("") @db.VarChar(160)
+  createdAt  DateTime       @default(now())
+
+  @@index([personId, createdAt])
 }
 
 model RelationPersonKind {

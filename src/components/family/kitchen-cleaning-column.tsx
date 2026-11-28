@@ -49,7 +49,7 @@ export function KitchenCleaningColumn({
         <h4 className="q-col-title">{cleaningCadenceColumnTitle(cadence)}</h4>
         {showList && recordMode ? (
           <Link href={writeHref} scroll={false} className={submitClass()}>
-            娣诲姞
+            添加
           </Link>
         ) : null}
       </div>
@@ -61,7 +61,7 @@ export function KitchenCleaningColumn({
             <SaveButton />
             {items.length > 0 ? (
               <Link href={listHref} scroll={false} className={backClass}>
-                鍙栨秷
+                取消
               </Link>
             ) : null}
           </div>
@@ -81,7 +81,7 @@ export function KitchenCleaningColumn({
           <div className="flex flex-wrap gap-2">
             <SaveButton />
             <Link href={listHref} scroll={false} className={backClass}>
-              杩斿洖
+              返回
             </Link>
           </div>
         </KitchenActionForm>

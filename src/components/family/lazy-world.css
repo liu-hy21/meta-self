@@ -1,0 +1,37 @@
+.lazy-world { max-width: 1440px; margin-inline: auto; padding: 24px; display: grid; gap: 24px; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+.lazy-toolbar, .lazy-feedback { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lazy-layout { display: grid; gap: 24px; align-items: start; }
+.lazy-layout--shopping { grid-template-columns: minmax(260px, .7fr) minmax(0, 1.7fr); }
+.lazy-plans { display: grid; gap: 24px; min-width: 0; }
+.lazy-plan summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
+.lazy-plan summary::-webkit-details-marker { display: none; }
+.lazy-chevron { font-size: 24px; line-height: 1; }
+.lazy-plan details[open] > summary .lazy-chevron { rotate: 180deg; }
+.lazy-plan-actions { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; margin-block: 12px 24px; }
+.lazy-recipe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.lazy-ingredients, .lazy-shopping-list, .lazy-steps { list-style: none; padding: 0; margin: 12px 0 0; }
+.lazy-ingredients li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 12px; border-bottom: 1px solid rgb(74 51 38 / 12%); }
+.lazy-ingredients li > div { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.lazy-ingredients button { flex-shrink: 0; }
+.lazy-amount { color: var(--section-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.lazy-steps { display: grid; gap: 24px; padding-top: 12px; }
+.lazy-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.lazy-steps p { line-height: 1.9; overflow-wrap: anywhere; }
+.lazy-step-number { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--section-selected); font-size: 13px; font-weight: 600; }
+.lazy-shopping-list { margin-top: 0; }
+.lazy-shopping-list label { display: flex; align-items: center; gap: 12px; padding-block: 16px; cursor: pointer; overflow-wrap: anywhere; }
+.lazy-shopping-list input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--section-ink); }
+.lazy-add-shopping { display: flex; gap: 12px; margin-top: 12px; }
+.lazy-add-shopping input { min-width: 0; width: 100%; }
+.lazy-add-shopping button { flex-shrink: 0; white-space: nowrap; }
+.lazy-editor { display: grid; gap: 12px; }
+.lazy-editor label { font-size: 14px; font-weight: 600; }
+.lazy-editor-footer, .lazy-filters { display: flex; gap: 12px; flex-wrap: wrap; }
+.lazy-editor-footer { justify-content: flex-end; }
+.lazy-filters [aria-pressed="true"] { background: var(--section-selected); }
+.lazy-feedback { justify-content: flex-start; padding: 16px; background: #e4edda; border-radius: 12px; }
+.lazy-error { color: var(--section-danger); }
+.lazy-empty { color: var(--section-muted); margin-top: 12px; }
+.lazy-world button:disabled { opacity: .55; cursor: default; }
+.lazy-world :is(button, summary, input):focus-visible { outline: 2px solid var(--section-ink); outline-offset: 4px; }
+@media (max-width: 1100px) { .lazy-layout--shopping, .lazy-recipe { grid-template-columns: minmax(0, 1fr); } }

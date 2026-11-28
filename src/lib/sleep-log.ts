@@ -15,7 +15,7 @@ export function sleepDurationHours(sleepStart: string, wakeTime: string): number
   ) {
     return 0;
   }
-  let startMin = sh * 60 + sm;
+  const startMin = sh * 60 + sm;
   let endMin = wh * 60 + wm;
   if (endMin <= startMin) endMin += 24 * 60;
   return Math.round(((endMin - startMin) / 60) * 10) / 10;

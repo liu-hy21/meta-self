@@ -10,7 +10,7 @@ export default async function FamilySectionPage({ params }: { params: Promise<{ 
 
   return (
     <div className={pageWrap}>
-      <section className="pixel-box flex min-h-[min(70vh,40rem)] flex-col">
+      <section className="section-card flex min-h-[min(70vh,40rem)] flex-col">
         <div className="border-b-2 border-[var(--ink)] px-4 py-3">
           <p className="text-sm font-semibold">{label}</p>
         </div>

@@ -23,3 +23,10 @@ Avoid Unnecessary secondary labels and descriptions. Let the layout do the expla
 财商下拉框不得使用浏览器默认外观：统一使用自定义背景、边框、圆角、内边距、字体、箭头和聚焦态，优先复用财商共用选择器样式。
 
 下拉选项面板本身也必须沿用财商卡片配色和交互状态；仅给原生 `select` 加外框不算完成。面板不得被卡片或滚动容器裁切，支持键盘选择与 Escape 关闭。
+
+### 分组 UI 规范
+
+家庭、玩转、我的仓库的主题与组件规范见 `docs/ui/section-ui-rules.md`。
+新增或修改页面应先通过 `src/lib/ui-section.ts` 确认所属分组，复用 `src/components/ui/section-ui.tsx`、`section-dropdown.tsx` 与 `src/styles/section-ui.css`。
+主题只作用于对应内容区、顶栏、辅助栏与浮层；看板、仓库和全局设置不套用分组主题。
+玩转继承上述财商 UI 铁律；财商资产、消费、金额隐藏与 AI 业务规则仅在财商模块内生效。

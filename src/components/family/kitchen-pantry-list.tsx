@@ -68,7 +68,7 @@ export function KitchenPantryList({
               ) : null}
             </div>
             {showEdit ? (
-              <Link href={editHref(module, item.id, mode)} scroll={false} className={editLinkClass} aria-label="缂栬緫">
+              <Link href={editHref(module, item.id, mode)} scroll={false} className={editLinkClass} aria-label="编辑">
                 <EditIcon />
               </Link>
             ) : null}

@@ -11,21 +11,19 @@ const options: { mode: ChoresViewMode; label: string }[] = [
 export function ChoresModeSwitch({ mode }: { mode: ChoresViewMode }) {
   return (
     <div
-      role="tablist"
+      role="group"
       aria-label="家务视图"
-      className="inline-flex rounded-full border-[3px] border-[#4a3326] bg-white p-1 shadow-[0_3px_0_#4a3326]"
+      className="section-segmented inline-flex gap-1"
     >
       {options.map((o) => {
         const active = o.mode === mode;
         return (
           <Link
             key={o.mode}
-            role="tab"
-            aria-selected={active}
+            aria-current={active ? "page" : undefined}
             href={`/library/family/chores${choresPageQuery({ mode: o.mode })}`}
-            className={`rounded-full px-4 py-1 text-xs font-bold text-[#4a3326] transition-colors ${
-              active ? "bg-[#ffd27a]" : "hover:bg-[#fff1cf]"
-            }`}
+            scroll={false}
+            className="section-button section-tab"
           >
             {o.label}
           </Link>

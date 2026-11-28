@@ -3,6 +3,7 @@ import type { PlayDistrict } from "@prisma/client";
 
 import { createPlayDistrict } from "@/app/actions/data";
 import { SaveButton } from "@/components/body/save-button";
+import { SectionCard } from "@/components/ui/section-ui";
 import { backClass, fieldClass, labelClass, submitClass } from "@/components/ui/form-shell";
 
 const base = "/play";
@@ -11,11 +12,11 @@ export function DistrictBlock({ districts, edit }: { districts: PlayDistrict[]; 
   const editing = edit === "districts";
 
   return (
-    <section className="pixel-box p-4">
+    <SectionCard>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold">各个地点</h2>
         {editing ? (
-          <Link href={base} className={backClass}>
+          <Link href="/play?tab=places" className={backClass}>
             返回
           </Link>
         ) : (
@@ -48,13 +49,13 @@ export function DistrictBlock({ districts, edit }: { districts: PlayDistrict[]; 
       ) : districts.length > 0 ? (
         <div className={`grid gap-3 ${editing ? "mt-4" : ""}`}>
           {districts.map((item) => (
-            <article key={item.id} className="border-2 border-[var(--ink)] bg-[var(--panel)] px-4 py-3">
+            <article key={item.id} className="section-inset-card">
               <p className="text-sm font-semibold">{item.district}</p>
               <p className="mt-1 text-sm text-[var(--gold-deep)]">{item.project}</p>
             </article>
           ))}
         </div>
       ) : null}
-    </section>
+    </SectionCard>
   );
 }

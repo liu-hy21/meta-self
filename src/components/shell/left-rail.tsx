@@ -21,7 +21,6 @@ const drawHref = "/library/draw";
 const corpHref = "/library/corp";
 const englishHref = "/english";
 const familyHref = "/library/family";
-const chatHref = "/library/chat";
 
 const iconClass = "size-4 shrink-0";
 
@@ -210,7 +209,6 @@ export function LeftRail({ items }: { items: BodyNavItem[] }) {
           attention={false}
           onToggle={() => toggle("library")}
         >
-          <RailLink href={chatHref} label="聊天记录" active={pathname.startsWith(chatHref)} nested />
           <RailLink href={articleHref} label="知识" active={pathname.startsWith(articleHref)} nested />
           <Group
             label="数据资产"

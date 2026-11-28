@@ -2,8 +2,6 @@ import Link from "next/link";
 
 import { upsertWorkProfile } from "@/app/actions/data";
 import { SaveButton } from "@/components/body/save-button";
-import { WorkLogRail } from "@/components/logs/work-log-rail";
-import { RailPortal } from "@/components/shell/rail-portal";
 import { WorkCredentialsPanel } from "@/components/work/work-credentials-panel";
 import { backClass, fieldClass, labelClass, pageWrap, submitClass } from "@/components/ui/form-shell";
 import { prisma } from "@/lib/db";
@@ -14,30 +12,22 @@ type WorkTab = "profile" | "credentials";
 export default async function WorkProfilePage({
   searchParams,
 }: {
-  searchParams: Promise<{ edit?: string; tab?: string; error?: string; write?: string }>;
+  searchParams: Promise<{ edit?: string; tab?: string; error?: string }>;
 }) {
   const user = await getAppUser();
-  const [{ edit, tab: tabRaw, error, write }, profile, credentials, logs] = await Promise.all([
+  const [{ edit, tab: tabRaw, error }, profile, credentials] = await Promise.all([
     searchParams,
     prisma.workProfile.findUnique({ where: { userId: user.id } }),
     prisma.workCredential.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.workInfoLog.findMany({
-      where: { userId: user.id },
-      orderBy: [{ writtenOn: "desc" }, { createdAt: "desc" }],
-      take: 30,
-    }),
   ]);
 
   const tab: WorkTab = tabRaw === "credentials" ? "credentials" : "profile";
 
   return (
-    <div className={pageWrap}>
-      <RailPortal>
-        <WorkLogRail logs={logs} writing={write === "1" || logs.length === 0} />
-      </RailPortal>
+    <div className={`${pageWrap} work-profile-page`}>
       <div className="flex gap-2">
         <WorkTabLink href="/work/profile?tab=profile" label="档案" active={tab === "profile"} />
         <WorkTabLink href="/work/profile?tab=credentials" label="证件" active={tab === "credentials"} />
@@ -57,9 +47,7 @@ function WorkTabLink({ href, label, active }: { href: string; label: string; act
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`inline-flex h-8 items-center justify-center border-2 border-[var(--ink)] px-4 text-sm leading-none ${
-        active ? "bg-[var(--gold)]" : "bg-[var(--panel)]"
-      }`}
+      className="section-button section-tab"
     >
       {label}
     </Link>
@@ -163,7 +151,7 @@ function Block({
   children: React.ReactNode;
 }) {
   return (
-    <section className="pixel-box p-4">
+    <section className="section-card p-4">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold">{title}</h2>
         {editing ? (
@@ -185,7 +173,7 @@ function Cards({ items, wide }: { items: [string, string][]; wide?: boolean }) {
   return (
     <div className={wide ? "grid gap-3" : "grid gap-3 sm:grid-cols-2"}>
       {items.map(([label, value]) => (
-        <article key={label} className="border-2 border-[var(--ink)] bg-[var(--panel)] px-4 py-3">
+        <article key={label} className="section-inset-card">
           <p className="text-xs text-[var(--muted)]">{label}</p>
           <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--gold-deep)]">{value}</p>
         </article>

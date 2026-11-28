@@ -1,8 +1,10 @@
-export const financeModuleTitle = "text-base font-semibold text-[var(--ink)]";
+import { sectionSurface, sectionModuleTitle, sectionInsetCard } from "@/components/ui/section-ui";
 
-export const financeCard = "rounded-2xl border border-[var(--ink)]/10 bg-[var(--panel)] shadow-[0_1px_2px_rgba(28,25,23,0.04)]";
-export const financeDarkCard = "rounded-2xl bg-[var(--ink)] text-[var(--panel)] shadow-[0_1px_2px_rgba(28,25,23,0.04)]";
-export const financeInsetCard = "rounded-xl border border-[var(--ink)]/10 bg-[var(--panel)]";
+export const financeModuleTitle = `${sectionModuleTitle} text-[var(--ink)]`;
+
+export const financeCard = sectionSurface;
+export const financeDarkCard = `${sectionSurface} section-card--emphasis`;
+export const financeInsetCard = sectionInsetCard;
 export const financeCardPadding = "p-6";
 export const financeCardHeaderPadding = "px-6 py-6";
 export const financeRowPadding = "px-6 py-4";

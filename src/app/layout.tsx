@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 
 import "./globals.css";
+import "@/styles/section-ui.css";
 
 const pixel = localFont({
   src: "../fonts/fusion-pixel.woff2",

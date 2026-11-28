@@ -24,12 +24,35 @@ async function main() {
         usedFallback: boolean;
       })
     | undefined;
+  const resolveFinancePricesForSave = pricing.resolveFinancePricesForSave as
+    | ((
+        entries: Array<{
+          key: string;
+          label: string;
+          cachedPriceMinor: number | null;
+          cachedFetchedAt: Date | null;
+          fetchPrice: () => Promise<number>;
+        }>,
+        now?: Date,
+      ) => Promise<{
+        prices: Map<string, {
+          priceUsdMinor: number | null;
+          fetchedAt: Date | null;
+          usedFallback: boolean;
+          refreshed: boolean;
+          unavailable: boolean;
+        }>;
+        unavailableLabels: string[];
+        fallbackLabels: string[];
+      }>)
+    | undefined;
   const resolveFinancePrice = pricing.resolveFinancePrice as
     | ((
         cachedPriceUsdMinor: number | null,
         cachedFetchedAt: Date | null,
         fetchPrice: () => Promise<number>,
         now?: Date,
+        forceRefresh?: boolean,
       ) => Promise<{
         priceUsdMinor: number | null;
         fetchedAt: Date | null;
@@ -45,6 +68,7 @@ async function main() {
   assert.equal(typeof parseGoldPricePerGram, "function");
   assert.equal(typeof resolveCachedFinancePrice, "function");
   assert.equal(typeof resolveFinancePrice, "function");
+  assert.equal(typeof resolveFinancePricesForSave, "function");
 
   const now = new Date("2026-11-13T00:00:00.000Z");
   assert.equal(sharesToAmountMinor!(125, 40000), 50000);
@@ -74,6 +98,26 @@ async function main() {
     unavailable: false,
   });
 
+  let forcedProviderCalls = 0;
+  const forced = await resolveFinancePrice!(
+    40000,
+    new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000),
+    async () => {
+      forcedProviderCalls += 1;
+      return 41000;
+    },
+    now,
+    true,
+  );
+  assert.equal(forcedProviderCalls, 1);
+  assert.deepEqual(forced, {
+    priceUsdMinor: 41000,
+    fetchedAt: now,
+    usedFallback: false,
+    refreshed: true,
+    unavailable: false,
+  });
+
   const refreshed = await resolveFinancePrice!(40000, new Date(now.getTime() - 31 * 24 * 60 * 60 * 1000), async () => 41000, now);
   assert.deepEqual(refreshed, {
     priceUsdMinor: 41000,
@@ -93,6 +137,39 @@ async function main() {
     refreshed: false,
     unavailable: true,
   });
+
+  let firstSaveCalls = 0;
+  let secondSaveCalls = 0;
+  const savePrices = await resolveFinancePricesForSave!(
+    [
+      {
+        key: "FIRST",
+        label: "第一个",
+        cachedPriceMinor: null,
+        cachedFetchedAt: null,
+        fetchPrice: async () => {
+          firstSaveCalls += 1;
+          throw new Error("first provider unavailable");
+        },
+      },
+      {
+        key: "SECOND",
+        label: "第二个",
+        cachedPriceMinor: 40000,
+        cachedFetchedAt: new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000),
+        fetchPrice: async () => {
+          secondSaveCalls += 1;
+          return 42000;
+        },
+      },
+    ],
+    now,
+  );
+  assert.equal(firstSaveCalls, 1);
+  assert.equal(secondSaveCalls, 1);
+  assert.deepEqual(savePrices.unavailableLabels, ["第一个"]);
+  assert.deepEqual(savePrices.fallbackLabels, []);
+  assert.equal(savePrices.prices.get("SECOND")?.priceUsdMinor, 42000);
 
   const formData = new FormData();
   for (const config of financeHoldingConfigs) formData.set(config.formKey, "0");

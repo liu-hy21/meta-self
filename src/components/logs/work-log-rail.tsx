@@ -16,9 +16,8 @@ const base = "/work/profile";
 
 export function WorkLogRail({ logs, writing }: { logs: WorkInfoLog[]; writing: boolean }) {
   return (
-    <section>
+    <section className="work-log-rail">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">工作日志</h3>
         {writing ? (
           logs.length > 0 ? (
             <Link href={base} className={backClass}>
@@ -48,7 +47,7 @@ export function WorkLogRail({ logs, writing }: { logs: WorkInfoLog[]; writing: b
       ) : (
         <ul className="space-y-2">
           {logs.map((log) => (
-            <li key={log.id} className="pixel-box px-3 py-2.5">
+            <li key={log.id} className="section-card px-3 py-2.5">
               <p className="text-xs text-[var(--muted)]">{logStamp(log.writtenOn)}</p>
               <div className="mt-1 space-y-1 text-sm">
                 {fields.map(([name, label]) =>

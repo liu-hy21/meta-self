@@ -20,6 +20,19 @@ export const FINANCE_LAYER_BOUNDS: Record<AssetAllocationKey, { lowerPct: number
   cash: { lowerPct: 0, upperPct: 70 },
 };
 
+export const FINANCE_IDEAL_ASSET_STRUCTURE: Array<{
+  key: AssetAllocationKey;
+  label: string;
+  targetPct: number;
+  detail?: string;
+}> = [
+  { key: "satellite", label: "高波动层", targetPct: 5 },
+  { key: "tech", label: "科技防守层", targetPct: 15 },
+  { key: "hedge", label: "消费防守层", targetPct: 18, detail: "MCD/COKE 8% · 黄金 10%" },
+  { key: "broad", label: "压舱层", targetPct: 42, detail: "VOO 14% · QQQ 28%" },
+  { key: "cash", label: "安全层", targetPct: 20, detail: "可配置流动现金" },
+];
+
 type AbsoluteLimitDefinition = {
   key: FinanceAssetMetricRuleKey;
   label: string;

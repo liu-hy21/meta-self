@@ -24,7 +24,7 @@ export default async function FinanceProfilePage({
     }>;
 }) {
   const user = await getAppUser();
-  const [{ edit, tab, trip, add, assetsError, assetsNotice, asset, expensePage, expenseYear, largeExpenseError }, holdings, holdingLogs, assetSnapshots, largeExpenseYearRows] = await Promise.all([
+  const [{ edit, tab, trip, add, assetsError, assetsNotice, asset, expensePage, expenseYear, largeExpenseError }, holdings, holdingLogs, assetSnapshots, largeExpenseYearRows, qqqPlan, goldPlan] = await Promise.all([
     searchParams,
     prisma.financeHolding.findMany({ where: { userId: user.id } }),
     prisma.financeHoldingLog.findMany({
@@ -42,6 +42,8 @@ export default async function FinanceProfilePage({
       orderBy: { occurredOn: "desc" },
       select: { occurredOn: true, amountMinor: true, type: true },
     }),
+    prisma.financeQqqPlan.findUnique({ where: { userId: user.id } }),
+    prisma.financeGoldPlan.findUnique({ where: { userId: user.id } }),
   ]);
 
   const yearTotals = new Map<number, number>();
@@ -120,6 +122,18 @@ export default async function FinanceProfilePage({
         selectedYear={selectedExpenseYear}
         selectedYearTotalMinor={selectedExpenseYear == null ? null : yearTotals.get(selectedExpenseYear) ?? 0}
         selectedYearTypeTotals={selectedYearTypeTotals}
+        qqqPlan={qqqPlan ? {
+          highPriceUsd: qqqPlan.highPriceUsd,
+          firstDrawdownPct: qqqPlan.firstDrawdownPct,
+          fifthDrawdownPct: qqqPlan.fifthDrawdownPct,
+          cashUsd: qqqPlan.cashUsd,
+        } : null}
+        goldPlan={goldPlan ? {
+          highPriceCny: goldPlan.highPriceCny,
+          firstDrawdownPct: goldPlan.firstDrawdownPct,
+          fifthDrawdownPct: goldPlan.fifthDrawdownPct,
+          cashCny: goldPlan.cashCny,
+        } : null}
       />
     </div>
   );

@@ -42,11 +42,10 @@ export function BodyConsole({
   defaultExamLogDate: string;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState<SnapshotModalKind | null>(null);
+  const [open, setOpen] = useState<SnapshotModalKind | null>(initialModal);
 
   useEffect(() => {
     if (!initialModal) return;
-    setOpen(initialModal);
     router.replace("/body/profile", { scroll: false });
   }, [initialModal, router]);
 
@@ -66,11 +65,6 @@ export function BodyConsole({
   return (
     <>
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="vital-kicker">Body Console · 身体监护台</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">身体档案</h1>
-          <p className="vital-dim mt-1 text-sm">固定数据随时修改，快照不定期记一条。</p>
-        </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="vital-btn" onClick={() => setOpen("measure")}>
             + 测量
@@ -92,7 +86,6 @@ export function BodyConsole({
         <div className="vital-panel lg:col-span-8">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="vital-kicker">02 · Vitals</p>
               <h2 className="vital-title mt-1">核心指标</h2>
             </div>
             <Trace />
@@ -330,8 +323,6 @@ export function BodyConsole({
 }
 
 function Panel({
-  index,
-  kicker,
   title,
   tone,
   className,
@@ -352,10 +343,7 @@ function Panel({
     <section className={`vital-panel ${className ?? ""}`} data-tone={tone}>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <p className="vital-kicker">
-            {index} · {kicker}
-          </p>
-          <h2 className="vital-title mt-1">{title}</h2>
+          <h2 className="vital-title">{title}</h2>
         </div>
         <button type="button" className="vital-btn" onClick={onRecord}>
           {recordLabel}

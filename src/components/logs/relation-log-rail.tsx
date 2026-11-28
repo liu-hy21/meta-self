@@ -52,7 +52,7 @@ export function RelationLogRail({ logs, writing }: { logs: RelationInfoLog[]; wr
       ) : (
         <ul className="space-y-2">
           {logs.map((log) => (
-            <li key={log.id} className="pixel-box px-3 py-2.5">
+            <li key={log.id} className="section-card px-3 py-2.5">
               <p className="text-xs text-[var(--muted)]">{logStamp(log.writtenOn)}</p>
               <div className="mt-1 space-y-1 text-sm">
                 {log.person ? (

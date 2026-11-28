@@ -48,7 +48,13 @@ function formatMarketPriceMinor(minor: number, currency: "USD" | "CNY") {
 
 function formatPriceDate(date: Date | null) {
   if (!date) return "保存时更新价格";
-  return date.toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit" });
+  return date.toLocaleString("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function HoldingField({
@@ -237,7 +243,7 @@ export function FinanceHoldingsForm({
                 : `${noticeAsset ?? "QQQ / VOO"} 暂时取不到价格，尚未保存，请稍后重试。`}
           </p>
         ) : null}
-        {notice === "stale-price" ? (
+        {!error && notice === "stale-price" ? (
           <p className="rounded-xl border border-[#c29a5b]/30 bg-[#c29a5b]/[0.1] px-4 py-3 text-sm text-[#765a2d]" role="status">
             {noticeAsset ?? "QQQ / VOO"} 暂时沿用了上次缓存价格。
           </p>

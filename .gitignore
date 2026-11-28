@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# Local UI screenshots and browser verification artifacts
+/.superpowers/sdd/
+
 # next.js
 /.next/
 /out/

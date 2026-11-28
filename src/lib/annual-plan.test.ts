@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import { annualPlanSchema, emptyAnnualPlan } from "./annual-plan";
+const legacy = Array.from({length:3}, (_, n) => ({name:`板块${n}`,tasks:["原有任务", "", "多行\n内容"]}));
+const converted = annualPlanSchema.parse(legacy);
+assert.equal(converted[0].tasks[0].title,"原有任务");
+assert.equal(converted[2].tasks[2].title,"多行\n内容");
+assert.deepEqual(converted[0].tasks[0].steps,["","",""]);
+converted[0].tasks[0].steps[1]="拆解内容";
+assert.deepEqual(annualPlanSchema.parse(converted),converted);
+assert.equal(annualPlanSchema.safeParse([{name:"",tasks:[]}]).success,false);
+const invalid = emptyAnnualPlan(); invalid[0].tasks[0].steps.pop();
+assert.equal(annualPlanSchema.safeParse(invalid).success,false);
+console.log("PASS: legacy preservation, nested round-trip, three-by-three-by-three validation");

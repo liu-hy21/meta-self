@@ -26,6 +26,7 @@ import {
 } from "@/lib/body-exam-image";
 import { calendarDateInTimezone } from "@/lib/dates";
 import { sleepDurationHours } from "@/lib/sleep-log";
+import { parsePlayRhythmEntryDraft, parsePlayRhythmRedirectPath } from "@/lib/play-rhythm";
 import { choresPageQuery, isWeeklyChoreDone, parseChoresViewMode } from "@/lib/chores";
 import { parseKitchenUsageFrequency, type KitchenActionState } from "@/lib/kitchen";
 import { parseCleaningCadence } from "@/lib/kitchen-cleaning";
@@ -40,7 +41,8 @@ import {
   validateFinanceHoldingsForm,
 } from "@/lib/finance-holdings";
 import type { FinanceHoldingAccount } from "@prisma/client";
-import { fetchGoldPricePerGram, fetchNineQuantFinancePrice, resolveFinancePrice, sharesToAmountMinor } from "@/lib/finance-prices";
+import { fetchFinanceMarketQuotes } from "@/lib/finance-market-quotes";
+import { resolveFinancePricesForSave, sharesToAmountMinor } from "@/lib/finance-prices";
 import { askFinanceExpenseAgent } from "@/lib/finance-expense-agent";
 import { prisma } from "@/lib/db";
 import { generateReportForUser } from "@/lib/reports/generate";
@@ -439,10 +441,34 @@ export async function upsertFinanceHoldings(formData: FormData) {
       priceFetchedAt: Date | null;
     }
   >();
-  const fallbackAssets: string[] = [];
+  const marketQuotes = await fetchFinanceMarketQuotes();
+  const marketPriceResolution = await resolveFinancePricesForSave(
+    financeHoldingConfigs
+      .filter(isMarketPricedHolding)
+      .map((config) => {
+        const prev = byAccount.get(config.account);
+        const priceCurrency = config.marketPriceCurrency ?? "USD";
+        return {
+          key: config.account,
+          label: holdingAccountLabel(config.account),
+          cachedPriceMinor: priceCurrency === "CNY" ? prev?.priceCnyMinor ?? null : prev?.priceUsdMinor ?? null,
+          cachedFetchedAt: prev?.priceFetchedAt ?? null,
+          fetchPrice: async () => {
+            const quote = marketQuotes.get(config.account);
+            if (!quote) throw new Error("Market quote unavailable");
+            return quote.priceMinor;
+          },
+        };
+      }),
+  );
+  if (marketPriceResolution.unavailableLabels.length > 0) {
+    redirect(
+      `/finance/profile?edit=1&assetsError=price-unavailable&asset=${encodeURIComponent(marketPriceResolution.unavailableLabels.join("、"))}`,
+    );
+  }
+  const fallbackAssets = marketPriceResolution.fallbackLabels;
 
   for (const config of financeHoldingConfigs) {
-    const prev = byAccount.get(config.account);
     if (!isMarketPricedHolding(config)) {
       prepared.set(config.account, {
         amountMinor: newAmounts.get(config.account)!,
@@ -456,17 +482,10 @@ export async function upsertFinanceHoldings(formData: FormData) {
 
     const quantityMinor = validated.quantities.get(config.account)!;
     const priceCurrency = config.marketPriceCurrency ?? "USD";
-    const cachedPrice = priceCurrency === "CNY" ? prev?.priceCnyMinor ?? null : prev?.priceUsdMinor ?? null;
-    const price = await resolveFinancePrice(
-      cachedPrice,
-      prev?.priceFetchedAt ?? null,
-      () => (config.marketPriceSource === "goldprice" ? fetchGoldPricePerGram() : fetchNineQuantFinancePrice(config.priceSymbol!)),
-    );
+    const price = marketPriceResolution.prices.get(config.account)!;
     if (price.unavailable || price.priceUsdMinor == null) {
       redirect(`/finance/profile?edit=1&assetsError=price-unavailable&asset=${encodeURIComponent(holdingAccountLabel(config.account))}`);
     }
-    if (price.usedFallback) fallbackAssets.push(holdingAccountLabel(config.account));
-
     const amountMinor = sharesToAmountMinor(quantityMinor, price.priceUsdMinor);
     newAmounts.set(config.account, amountMinor);
     prepared.set(config.account, {
@@ -474,7 +493,7 @@ export async function upsertFinanceHoldings(formData: FormData) {
       quantityMinor,
       priceUsdMinor: priceCurrency === "USD" ? price.priceUsdMinor : null,
       priceCnyMinor: priceCurrency === "CNY" ? price.priceUsdMinor : null,
-      priceFetchedAt: price.fetchedAt,
+      priceFetchedAt: marketQuotes.get(config.account)?.quotedAt ?? price.fetchedAt,
     });
   }
 
@@ -556,7 +575,41 @@ export async function createPlayDistrict(formData: FormData) {
   if (!district || !project) return;
   await prisma.playDistrict.create({ data: { userId, district, project } });
   revalidateApp();
-  redirect("/play");
+  redirect("/play?tab=places");
+}
+
+export async function createPlayRhythmEntry(formData: FormData) {
+  const userId = await getAppUserId();
+  const draft = parsePlayRhythmEntryDraft(formData);
+  if (!draft.ok) redirect(parsePlayRhythmRedirectPath({ category: String(formData.get("category") ?? ""), adding: true, error: "required" }));
+
+  await prisma.playRhythmEntry.create({
+    data: {
+      userId,
+      ...draft.data,
+    },
+  });
+  revalidateApp();
+  redirect(parsePlayRhythmRedirectPath({ category: draft.data.category }));
+}
+
+export async function updatePlayRhythmEntry(formData: FormData) {
+  const userId = await getAppUserId();
+  const id = optionalText(formData, "id");
+  if (!id) return;
+
+  const existing = await prisma.playRhythmEntry.findFirst({ where: { id, userId } });
+  if (!existing) return;
+
+  const draft = parsePlayRhythmEntryDraft(formData);
+  if (!draft.ok) redirect(parsePlayRhythmRedirectPath({ category: existing.category, editingId: existing.id, error: "required" }));
+
+  await prisma.playRhythmEntry.update({
+    where: { id: existing.id },
+    data: draft.data,
+  });
+  revalidateApp();
+  redirect(parsePlayRhythmRedirectPath({ category: draft.data.category }));
 }
 
 export async function createLibraryArticleEntry(formData: FormData) {
@@ -878,6 +931,7 @@ export async function updateChoreLog(formData: FormData) {
 
 function finishKitchenAction(): KitchenActionState {
   revalidateApp();
+  revalidatePath("/library/family/lazy");
   return { ok: true };
 }
 

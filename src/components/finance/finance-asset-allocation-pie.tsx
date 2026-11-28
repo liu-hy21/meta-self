@@ -18,6 +18,7 @@ type FinanceAssetAllocationPieProps = {
   slices: AssetAllocationSlice[];
   sliceStates?: Partial<Record<AssetAllocationKey, AllocationStatus>>;
   showStatus?: boolean;
+  valueMode?: "amount" | "percentage";
   activeKey?: AssetAllocationKey | null;
   onActiveChange?: (key: AssetAllocationKey | null) => void;
 };
@@ -26,6 +27,7 @@ export function FinanceAssetAllocationPie({
   slices,
   sliceStates,
   showStatus = false,
+  valueMode = "amount",
   activeKey,
   onActiveChange,
 }: FinanceAssetAllocationPieProps) {
@@ -56,6 +58,7 @@ export function FinanceAssetAllocationPie({
   const centerValue = focused ? focused.cnyMinor : total;
   const { integer } = splitCnyMinor(centerValue);
   const centerPct = focused && total > 0 ? `${((focused.cnyMinor / total) * 100).toFixed(1)}%` : null;
+  const percentageMode = valueMode === "percentage";
 
   return (
     <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center lg:flex-col xl:mx-auto xl:w-full xl:max-w-[44rem] xl:flex-row xl:gap-8">
@@ -107,9 +110,13 @@ export function FinanceAssetAllocationPie({
           })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-[11px] tracking-[0.2em] text-[var(--muted)]">{focused ? focused.label : "总资产"}</span>
-          <FinanceSensitiveAmount className="mt-1 text-lg font-semibold tabular-nums text-[var(--ink)]">¥{integer}</FinanceSensitiveAmount>
-          {centerPct ? <span className="text-xs tabular-nums text-[var(--gold-deep)]">{centerPct}</span> : null}
+          <span className="text-[11px] tracking-[0.2em] text-[var(--muted)]">{focused ? focused.label : percentageMode ? "常态目标" : "总资产"}</span>
+          {percentageMode ? (
+            <span className="mt-1 text-lg font-semibold tabular-nums text-[var(--ink)]">{centerPct ?? `${total.toFixed(0)}%`}</span>
+          ) : (
+            <FinanceSensitiveAmount className="mt-1 text-lg font-semibold tabular-nums text-[var(--ink)]">¥{integer}</FinanceSensitiveAmount>
+          )}
+          {!percentageMode && centerPct ? <span className="text-xs tabular-nums text-[var(--gold-deep)]">{centerPct}</span> : null}
         </div>
       </div>
 
@@ -154,7 +161,7 @@ export function FinanceAssetAllocationPie({
                   />
                 </div>
                 <p className="mt-1 text-right text-[11px] tabular-nums text-[var(--muted)]">
-                  <FinanceSensitiveAmount>¥{splitCnyMinor(slice.cnyMinor).integer}</FinanceSensitiveAmount>
+                  {percentageMode ? "常态目标" : <FinanceSensitiveAmount>¥{splitCnyMinor(slice.cnyMinor).integer}</FinanceSensitiveAmount>}
                 </p>
               </button>
             </li>

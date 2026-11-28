@@ -53,7 +53,7 @@ export function KitchenCleaningList({
                 href={cleaningKitchenHref({ mode, ...cleaningEditQuery(item.id) })}
                 scroll={false}
                 className={editLinkClass}
-                aria-label="缂栬緫"
+                aria-label="编辑"
               >
                 <EditIcon />
               </Link>

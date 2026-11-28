@@ -19,7 +19,7 @@ export type HoldingConfig = {
   decimals: number;
   inputKind: HoldingInputKind;
   priceSymbol?: FinancePriceSymbol;
-  marketPriceSource?: "ninequant" | "goldprice";
+  marketPriceSource?: "tencent" | "goldprice";
   marketPriceCurrency?: "USD" | "CNY";
   /** 归入 SCHWAB 分组展示 */
   schwabGroup?: boolean;
@@ -37,7 +37,7 @@ const usdSchwabBase = {
 };
 
 const usdMarketPrice = {
-  marketPriceSource: "ninequant" as const,
+  marketPriceSource: "tencent" as const,
   marketPriceCurrency: "USD" as const,
 };
 

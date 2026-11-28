@@ -1,6 +1,7 @@
 import type { KitchenCleaningCadence } from "@prisma/client";
 
 import { fieldClass, labelClass } from "@/components/ui/form-shell";
+import { SectionDropdown } from "@/components/ui/section-dropdown";
 import { cleaningCadences } from "@/lib/kitchen-cleaning";
 
 export function KitchenCleaningFields({
@@ -37,13 +38,7 @@ export function KitchenCleaningFields({
           <label className={labelClass()} htmlFor={cadenceId}>
             频率
           </label>
-          <select id={cadenceId} name="cadence" className={fieldClass()} defaultValue={cadence} required>
-            {cleaningCadences.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <SectionDropdown id={cadenceId} name="cadence" label="频率" defaultValue={cadence} options={cleaningCadences.map((opt) => ({ value: opt.value, label: opt.label }))} />
         </div>
       ) : null}
       <div>

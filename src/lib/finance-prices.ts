@@ -12,6 +12,20 @@ export type FinancePriceResolution = CachedFinancePriceResolution & {
   unavailable: boolean;
 };
 
+export type FinancePriceSaveEntry = {
+  key: string;
+  label: string;
+  cachedPriceMinor: number | null;
+  cachedFetchedAt: Date | null;
+  fetchPrice: () => Promise<number>;
+};
+
+export type FinancePriceSaveResolution = {
+  prices: Map<string, FinancePriceResolution>;
+  unavailableLabels: string[];
+  fallbackLabels: string[];
+};
+
 export function sharesToAmountMinor(quantityMinor: number, priceUsdMinor: number) {
   if (!Number.isInteger(quantityMinor) || quantityMinor < 0) throw new RangeError("Invalid share quantity");
   if (!Number.isInteger(priceUsdMinor) || priceUsdMinor < 0) throw new RangeError("Invalid USD price");
@@ -66,8 +80,9 @@ export async function resolveFinancePrice(
   cachedFetchedAt: Date | null,
   fetchPrice: () => Promise<number>,
   now = new Date(),
+  forceRefresh = false,
 ): Promise<FinancePriceResolution> {
-  if (cachedPriceUsdMinor != null && !isFinancePriceStale(cachedFetchedAt, now)) {
+  if (!forceRefresh && cachedPriceUsdMinor != null && !isFinancePriceStale(cachedFetchedAt, now)) {
     return {
       priceUsdMinor: cachedPriceUsdMinor,
       fetchedAt: cachedFetchedAt,
@@ -94,6 +109,30 @@ export async function resolveFinancePrice(
       unavailable: fallback.priceUsdMinor == null,
     };
   }
+}
+
+export async function resolveFinancePricesForSave(
+  entries: FinancePriceSaveEntry[],
+  now = new Date(),
+): Promise<FinancePriceSaveResolution> {
+  const prices = new Map<string, FinancePriceResolution>();
+  const unavailableLabels: string[] = [];
+  const fallbackLabels: string[] = [];
+
+  for (const entry of entries) {
+    const price = await resolveFinancePrice(
+      entry.cachedPriceMinor,
+      entry.cachedFetchedAt,
+      entry.fetchPrice,
+      now,
+      true,
+    );
+    prices.set(entry.key, price);
+    if (price.unavailable || price.priceUsdMinor == null) unavailableLabels.push(entry.label);
+    if (price.usedFallback) fallbackLabels.push(entry.label);
+  }
+
+  return { prices, unavailableLabels, fallbackLabels };
 }
 
 export async function fetchNineQuantFinancePrice(symbol: string, fetchImpl: typeof fetch = fetch) {

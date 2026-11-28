@@ -2,8 +2,7 @@ import Link from "next/link";
 
 import { upsertMindProfile } from "@/app/actions/data";
 import { SaveButton } from "@/components/body/save-button";
-import { MindLogRail } from "@/components/logs/mind-log-rail";
-import { RailPortal } from "@/components/shell/rail-portal";
+import { MindNpdGuide } from "@/components/mind/npd-guide";
 import { backClass, fieldClass, labelClass, pageWrap, submitClass } from "@/components/ui/form-shell";
 import { prisma } from "@/lib/db";
 import { getAppUser } from "@/lib/user";
@@ -14,21 +13,14 @@ export default async function MindProfilePage({
   searchParams: Promise<{ edit?: string; write?: string }>;
 }) {
   const user = await getAppUser();
-  const [{ edit, write }, profile, logs] = await Promise.all([
+  const [{ edit }, profile] = await Promise.all([
     searchParams,
     prisma.mindProfile.findUnique({ where: { userId: user.id } }),
-    prisma.mindInfoLog.findMany({
-      where: { userId: user.id },
-      orderBy: [{ writtenOn: "desc" }, { createdAt: "desc" }],
-      take: 30,
-    }),
   ]);
 
   return (
     <div className={pageWrap}>
-      <RailPortal>
-        <MindLogRail logs={logs} writing={write === "1" || logs.length === 0} />
-      </RailPortal>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
       <Block title="情绪" editing={edit === "emotion"} editHref="/mind/profile?edit=emotion">
         {edit === "emotion" ? (
           <form action={upsertMindProfile} className="grid gap-4">
@@ -101,6 +93,8 @@ export default async function MindProfilePage({
           />
         )}
       </Block>
+      </div>
+      <MindNpdGuide />
     </div>
   );
 }
@@ -121,7 +115,7 @@ function Block({
   children: React.ReactNode;
 }) {
   return (
-    <section className="pixel-box p-4">
+    <section className="section-card">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold">{title}</h2>
         {editing ? (
@@ -143,7 +137,7 @@ function Cards({ items }: { items: [string, string][] }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {items.map(([label, value]) => (
-        <article key={label} className="border-2 border-[var(--ink)] bg-[var(--panel)] px-4 py-3">
+        <article key={label} className="section-inset-card">
           <p className="text-xs text-[var(--muted)]">{label}</p>
           <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--gold-deep)]">{value}</p>
         </article>

@@ -162,8 +162,7 @@ export default async function FamilyKitchenPage({
             <PotIcon />
           </span>
           <div>
-            <h2 className="text-lg font-bold text-[#4a3326]">我的小厨房</h2>
-            <p className="text-xs text-[#4a3326]/70">{boardMode ? "看板模式 · 点一道菜看做法" : "记录模式 · 随手添加与修改"}</p>
+            <h2 className="section-module-title">厨房</h2>
           </div>
         </div>
         {kitchenUiBusy ? null : (

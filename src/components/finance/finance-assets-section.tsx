@@ -1,12 +1,15 @@
 import Link from "next/link";
+import { fetchFinanceMarketQuotes } from "@/lib/finance-market-quotes";
 import type { FinanceHoldingAccount, FinanceHoldingLog, FinanceLargeExpense } from "@prisma/client";
 
-import { FinanceAssetAllocationPie } from "@/components/finance/finance-asset-allocation-pie";
+import { FinanceAssetStructureCard } from "@/components/finance/finance-asset-structure-card";
 import { FinanceAssetMetricsDashboard } from "@/components/finance/finance-asset-metrics-dashboard";
 import { FinanceAssetTrendChart, type AssetTrendPoint } from "@/components/finance/finance-asset-trend-chart";
 import { FinanceLargeExpenseAiCard } from "@/components/finance/finance-large-expense-ai-card";
 import { FinanceLargeExpensesCard } from "@/components/finance/finance-large-expenses-card";
+import { FinanceSalaryCard } from "@/components/finance/finance-salary-card";
 import { FinanceHoldingsForm } from "@/components/finance/finance-holdings-form";
+import type { GoldPlanInput } from "@/lib/finance-gold-plan";
 import {
   FinanceSensitiveAmount,
   FinanceVisibilityProvider,
@@ -34,6 +37,7 @@ import {
   type HoldingConfig,
 } from "@/lib/finance-holdings";
 import { buildFinanceAssetMetrics } from "@/lib/finance-asset-metrics";
+import type { QqqPlanInput } from "@/lib/finance-qqq-plan";
 import {
   financeCard,
   financeCardHeaderPadding,
@@ -372,7 +376,7 @@ function FinanceRegionBlocks({
   );
 }
 
-export function FinanceAssetsSection({
+export async function FinanceAssetsSection({
   holdings,
   logs,
   trendPoints,
@@ -389,6 +393,8 @@ export function FinanceAssetsSection({
   selectedYear,
   selectedYearTotalMinor,
   selectedYearTypeTotals,
+  qqqPlan,
+  goldPlan,
 }: {
   holdings: HoldingRow[];
   logs: FinanceHoldingLog[];
@@ -406,6 +412,8 @@ export function FinanceAssetsSection({
   selectedYear: number | null;
   selectedYearTotalMinor: number | null;
   selectedYearTypeTotals: Array<{ type: FinanceLargeExpense["type"]; amountMinor: number }>;
+  qqqPlan: QqqPlanInput | null;
+  goldPlan: GoldPlanInput | null;
 }) {
   const amounts = new Map<FinanceHoldingAccount, number>(financeHoldingConfigs.map((c) => [c.account, 0]));
   for (const h of holdings) amounts.set(h.account, h.amountMinor);
@@ -429,6 +437,14 @@ export function FinanceAssetsSection({
   );
 
   if (editing) {
+    const quotes = await fetchFinanceMarketQuotes();
+    const fallbackAssets = financeHoldingConfigs
+      .filter((config) => isMarketPricedHolding(config) && !quotes.has(config.account) && marketPrices[config.account] != null)
+      .map((config) => holdingAccountLabel(config.account));
+    for (const [account, quote] of quotes) {
+      marketPrices[account] = quote.priceMinor;
+      priceFetchedAt[account] = quote.quotedAt;
+    }
     return (
       <FinanceVisibilityProvider>
         <div className={financeStackGap}>
@@ -446,8 +462,8 @@ export function FinanceAssetsSection({
             marketPriceCurrencies={marketPriceCurrencies}
             priceFetchedAt={priceFetchedAt}
             error={assetsError}
-            notice={assetsNotice}
-            noticeAsset={assetsNoticeAsset}
+            notice={fallbackAssets.length > 0 ? "stale-price" : assetsNotice}
+            noticeAsset={assetsError ? assetsNoticeAsset : fallbackAssets.join("、") || assetsNoticeAsset}
           />
         </div>
       </FinanceVisibilityProvider>
@@ -486,6 +502,7 @@ export function FinanceAssetsSection({
                   <FinanceVisibilityToggle className="border-[var(--panel)]/30 text-[var(--panel)] hover:bg-[var(--panel)]/10" />
                   <Link
                     href="/finance/profile?edit=1"
+                    prefetch={false}
                     className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--panel)] px-4 text-sm font-medium text-[var(--ink)] transition-transform hover:-translate-y-px"
                   >
                     更新资产
@@ -495,18 +512,7 @@ export function FinanceAssetsSection({
             />
           </div>
 
-          <div className={financeCardPadding}>
-            <div className="mb-6 flex items-center justify-between gap-3">
-              <h3 className={financeModuleTitle}>资产结构</h3>
-              <Link
-                href="/finance/analysis?view=signals"
-                className="inline-flex h-8 items-center border border-[var(--ink)]/20 px-2.5 text-xs text-[var(--ink)] transition-colors hover:border-[var(--ink)] hover:bg-[var(--gold)]"
-              >
-                数据分析
-              </Link>
-            </div>
-            <FinanceAssetAllocationPie slices={slices} sliceStates={assetMetrics.layerStatus} showStatus />
-          </div>
+          <FinanceAssetStructureCard slices={slices} sliceStates={assetMetrics.layerStatus} />
         </div>
         <FinanceRegionBlocks
           amounts={amounts}
@@ -524,7 +530,7 @@ export function FinanceAssetsSection({
         />
       </section>
 
-      <FinanceAssetMetricsDashboard />
+      <FinanceAssetMetricsDashboard qqqPlan={qqqPlan} goldPlan={goldPlan} />
 
       <div className="grid gap-6 xl:grid-cols-2">
         <FinanceLargeExpensesCard
@@ -542,6 +548,10 @@ export function FinanceAssetsSection({
           key={selectedYear == null ? "all" : String(selectedYear)}
           selectedYear={selectedYear}
         />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        <FinanceSalaryCard />
       </div>
 
       <ChangeLog logs={logs} />

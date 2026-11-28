@@ -1,6 +1,7 @@
 import type { DishDifficulty } from "@prisma/client";
 
 import { fieldClass, labelClass } from "@/components/ui/form-shell";
+import { SectionDropdown } from "@/components/ui/section-dropdown";
 import { dishDifficulties } from "@/lib/kitchen-dish";
 
 export function KitchenDishFields({
@@ -40,13 +41,7 @@ export function KitchenDishFields({
           <label className={labelClass()} htmlFor={diffId}>
             做菜难度
           </label>
-          <select id={diffId} name="difficulty" className={fieldClass()} defaultValue={difficulty} required>
-            {dishDifficulties.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <SectionDropdown id={diffId} name="difficulty" label="做菜难度" defaultValue={difficulty} options={dishDifficulties.map((opt) => ({ value: opt.value, label: opt.label }))} />
         </div>
       ) : null}
       <div>

@@ -3,6 +3,10 @@ import { Prisma, PrismaClient } from "@prisma/client";
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 const requiredDelegates = [
+  "annualPlan",
+  "familyLazyPlan",
+  "familyShoppingItem",
+  "relationPhoto",
   "medicalVisitLog",
   "choreLog",
   "kitchenSeasoning",
@@ -13,6 +17,8 @@ const requiredDelegates = [
   "workCredential",
   "financeHolding",
   "financeHoldingLog",
+  "financeQqqPlan",
+  "financeGoldPlan",
   "familySupportContact",
   "relationMetricLedger",
   "bodyMeasureLog",

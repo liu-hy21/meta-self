@@ -1,5 +1,6 @@
 export const familySections = [
   { slug: "kitchen", label: "厨房" },
+  { slug: "lazy", label: "懒人世界" },
   { slug: "chores", label: "家务" },
   { slug: "support", label: "客服" },
 ] as const;

@@ -14,8 +14,7 @@ export default async function EnglishSectionPage({ params }: { params: Promise<{
       <div className={pageWrap}>
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-[var(--muted)]">English · Travel</p>
-            <h2 className="mt-1 text-base font-semibold">旅行场景口语</h2>
+            <h2 className="section-module-title">旅行场景口语</h2>
           </div>
         </header>
         <TravelScenes />

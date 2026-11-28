@@ -20,15 +20,8 @@ export function FinanceAnalysisTabs({ current }: { current: FinanceAnalysisView 
             key={view.key}
             href={`/finance/analysis?view=${view.key}`}
             aria-current={active ? "page" : undefined}
-            className={`inline-flex shrink-0 items-center gap-2 border-2 px-3 py-2 text-sm transition-colors ${
-              active
-                ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--panel)] shadow-[3px_3px_0_var(--gold)]"
-                : "border-transparent text-[var(--muted)] hover:border-[var(--ink)]/20 hover:bg-[var(--panel)]"
-            }`}
+            className="section-button section-tab shrink-0"
           >
-            <span className={`text-[10px] tracking-[0.18em] ${active ? "text-[var(--gold)]" : "text-[var(--gold-deep)]"}`}>
-              {view.number}
-            </span>
             {view.label}
           </Link>
         );

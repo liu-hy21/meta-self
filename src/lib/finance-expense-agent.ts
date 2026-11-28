@@ -1,8 +1,13 @@
 import { prisma } from "@/lib/db";
+import {
+  buildFinanceExpenseFollowupSystemPrompt,
+  buildFinanceExpenseSystemPrompt,
+} from "@/lib/finance-expense-prompt";
 import { getLlmSettings } from "@/lib/llm-config";
 
 export type ExpenseChatMessage = { role: "user" | "assistant"; content: string };
 export type ExpenseAgentReply = { content: string; model: string; toolSteps: string[] };
+export type ExpenseChatMode = "initial" | "followup";
 
 const labels: Record<string, string> = {
   TRAVEL: "旅游", ITEM: "物件", OUTFIT: "穿搭", DATE: "约会", MEDICAL: "医疗", DAILY: "基本日常",
@@ -36,30 +41,45 @@ async function readLargeExpenses(userId: string, year: number | null) {
 type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
 type AgentMessage = { role: "system" | "user" | "assistant" | "tool"; content: string | null; reasoning_content?: string; tool_calls?: ToolCall[]; tool_call_id?: string };
 
-export async function askFinanceExpenseAgent(userId: string, year: number | null, history: ExpenseChatMessage[], onDelta?: (text: string) => void): Promise<ExpenseAgentReply> {
+export async function askFinanceExpenseAgent(
+  userId: string,
+  year: number | null,
+  history: ExpenseChatMessage[],
+  onDelta?: (text: string) => void,
+  mode: ExpenseChatMode = "initial",
+): Promise<ExpenseAgentReply> {
   const settings = await getLlmSettings(userId);
   if (!settings) throw new Error("请先在左下角设置中配置 DeepSeek 模型。");
+  const initial = mode === "initial";
   const messages: AgentMessage[] = [
-    { role: "system", content: `你是历史大额消费的取舍顾问。仅可调用 read_large_expenses 读取消费记录，绝不能读取、推断或引用资产、持仓、现金、收入、负债或其他数据。每轮先读取工具数据，再回答。金额单位是人民币分，展示时换算为元。用户最想知道下一次该怎么花：请直接给出按优先级排序的2至3条可执行决定，每条先写“保留/减少/暂停/改变购买方式”中的动作，再指出对应的具体消费、记录中的依据，以及下次遇到同类消费时的执行规则。可以依据重复发生的模式提出优先筛选活动、考虑合并行程、续费前核对使用情况或购买前确认同类物品是否已足够等低后悔建议；不要把“再补充信息”“先拆账”当成主要建议。记录不足以断言过去一笔钱已经浪费时，就把建议写成面向未来的条件规则，简短说明需要核实的条件，但仍要给出现在能做的动作。不要凭空设定每月或每季度次数、冷静期、金额额度，也不要把整个消费类别一概暂停或认定浪费。任何未记录的使用频率、现有物品缺口、行程目的与体验都不能作为已知事实。高金额或高占比本身不是浪费证据，不得臆测个人体验、收入或预算；医疗开支不作必要性判断，也不提供延迟治疗、就诊、比价等医疗安排建议。只在支持决策时引用金额和频次，不逐类罗列、不制作类型分布表、不写报告式前言和总结。不编造节省金额或消费上限。用户具体追问优先于默认格式。中文简洁直接，不反复说“无法判断”。当前范围：${year == null ? "全部年份" : `${year}年`}。` },
+    { role: "system", content: initial ? buildFinanceExpenseSystemPrompt(year) : buildFinanceExpenseFollowupSystemPrompt() },
     ...history.map((item) => ({ role: item.role, content: item.content })),
   ];
   const toolSteps: string[] = [];
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90_000);
   try {
-    for (let step = 0; step < 4; step++) {
-      const effort = step === 0 ? "none" : settings.reasoningEffort;
+    for (let step = 0; step < (initial ? 4 : 1); step++) {
+      const effort = initial && step === 0 ? "none" : settings.reasoningEffort;
+      const stream = Boolean(onDelta) && (!initial || step > 0);
       const response = await fetch(`${settings.baseUrl}/chat/completions`, {
         method: "POST", signal: controller.signal,
         headers: { Authorization: `Bearer ${settings.apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: settings.model, messages, ...(effort === "auto" ? {} : { reasoning_effort: effort }), max_tokens: 1800, tools: [tool], tool_choice: step === 0 ? "required" : "auto", stream: step > 0 && Boolean(onDelta) }),
+        body: JSON.stringify({
+          model: settings.model,
+          messages,
+          ...(effort === "auto" ? {} : { reasoning_effort: effort }),
+          max_tokens: 1800,
+          ...(initial ? { tools: [tool], tool_choice: step === 0 ? "required" : "auto" } : {}),
+          stream,
+        }),
       });
       if (!response.ok) {
         const data = await response.json().catch(() => ({})) as { error?: { message?: string } };
         throw new Error(`模型请求失败（HTTP ${response.status}）：${data.error?.message ?? "请稍后重试。"}`);
       }
       let reply: { content?: string | null; reasoning_content?: string | null; tool_calls?: ToolCall[] } | undefined;
-      if (step > 0 && onDelta) {
+      if (stream && onDelta) {
         if (!response.body) throw new Error("模型没有返回流式内容。");
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -98,10 +118,11 @@ export async function askFinanceExpenseAgent(userId: string, year: number | null
       }
       if (!reply) throw new Error("模型没有返回可用内容。");
       if (!reply.tool_calls?.length) {
-        if (!toolSteps.length) throw new Error("模型未读取消费数据，请检查模型是否支持工具调用。");
+        if (initial && !toolSteps.length) throw new Error("模型未读取消费数据，请检查模型是否支持工具调用。");
         if (!reply.content?.trim()) throw new Error("模型没有返回可用内容。");
         return { content: reply.content.trim(), model: settings.model, toolSteps };
       }
+      if (!initial) throw new Error("后续对话不允许重新读取消费数据。");
       messages.push({ role: "assistant", content: reply.content ?? null, reasoning_content: reply.reasoning_content ?? "", tool_calls: reply.tool_calls });
       for (const call of reply.tool_calls) {
         if (call.function.name !== "read_large_expenses") throw new Error("模型请求了未授权工具。");

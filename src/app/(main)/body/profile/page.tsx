@@ -96,7 +96,7 @@ export default async function ProfilePage({
             <Spec label="性别" value={profile?.gender || "—"} />
             <Spec label="血型" value={profile?.bloodType || "—"} />
           </dl>
-          <p className="vital-faint vital-mono mt-5 text-xs">DOB {birthValue ? birthValue.replaceAll("-", ".") : "未填"}</p>
+          <p className="vital-faint mt-5 text-xs">出生日期 {birthValue || "未填"}</p>
         </>
       )}
     </section>
@@ -158,8 +158,6 @@ export default async function ProfilePage({
 }
 
 function PanelHead({
-  index,
-  kicker,
   title,
   editing,
   editHref,
@@ -173,10 +171,7 @@ function PanelHead({
   return (
     <div className="mb-5 flex items-start justify-between gap-3">
       <div>
-        <p className="vital-kicker">
-          {index} · {kicker}
-        </p>
-        <h2 className="vital-title mt-1">{title}</h2>
+        <h2 className="vital-title">{title}</h2>
       </div>
       <PreserveScrollLink href={editing ? "/body/profile" : editHref} className="vital-btn">
         {editing ? "返回" : "修改"}

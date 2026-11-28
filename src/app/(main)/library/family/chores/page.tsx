@@ -81,7 +81,6 @@ function CadenceColumn({
           <span className="q-badge text-[#4a3326]">{cadenceIcon[cadence]}</span>
           <span>
             <span className="q-title-pill block w-fit">{meta.label}</span>
-            <span className="mt-1 block pl-1 text-[11px] font-semibold text-[#4a3326]/70">{meta.caption}</span>
           </span>
         </span>
         <span className="q-chip tabular-nums">{count} 项</span>
@@ -200,10 +199,7 @@ export default async function FamilyChoresPage({
             <HouseIcon />
           </span>
           <div className="whitespace-nowrap">
-            <h2 className="text-lg font-bold text-[#4a3326]">我们的小家</h2>
-            <p className="text-xs text-[#4a3326]/70">
-              {boardMode ? "看板模式 · 点一下就能打勾" : "记录模式 · 添加和修改家务"}
-            </p>
+            <h2 className="section-module-title">家务</h2>
           </div>
         </div>
 

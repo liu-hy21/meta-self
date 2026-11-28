@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { SectionDropdown } from "@/components/ui/section-dropdown";
+import { SectionDisclosure } from "@/components/ui/section-disclosure";
 
 import { fieldClass, labelClass, pageWrap, submitClass } from "@/components/ui/form-shell";
 import { prisma } from "@/lib/db";
@@ -77,9 +79,9 @@ export default async function VideoLibraryPage({
 
   return (
     <div className={`${pageWrap} h-full min-h-0 overflow-hidden`}>
-      <div className="grid min-h-0 flex-1 items-stretch gap-4 overflow-hidden lg:grid-cols-[24rem_minmax(0,1fr)]">
-        <section className="flex min-h-0 w-full max-w-[24rem] flex-col">
-          <div className="pixel-box flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3">
+      <div className="section-video-layout grid min-h-0 flex-1 items-stretch gap-6 overflow-hidden lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+        <section className="flex min-h-0 w-full flex-col">
+          <div className="section-card section-video-player flex min-h-0 flex-1 items-center justify-center overflow-hidden">
             <div className="grid h-full max-h-full max-w-full aspect-[9/16] place-items-center bg-[var(--ink)]">
               {current ? (
                 <video
@@ -96,9 +98,10 @@ export default async function VideoLibraryPage({
           </div>
         </section>
 
-        <aside className="pixel-box flex min-h-0 flex-col overflow-hidden">
-          <div className="border-b-2 border-[var(--ink)] px-3 py-3">
-            <p className="text-sm font-semibold">片单</p>
+        <aside className="section-card section-video-list flex min-h-0 flex-col overflow-hidden">
+          <div className="section-video-toolbar">
+            <h2 className="section-module-title">片单</h2>
+            <SectionDisclosure label="上传视频">
             <form action="/api/library/videos" method="post" encType="multipart/form-data" className="mt-3 grid gap-3">
               <div>
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
@@ -112,9 +115,7 @@ export default async function VideoLibraryPage({
                     <label className={labelClass()} htmlFor="category">
                       分类
                     </label>
-                    <select id="category" name="category" defaultValue="理念" className={fieldClass()}>
-                      {LIBRARY_VIDEO_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
-                    </select>
+                    <SectionDropdown id="category" name="category" label="视频分类" defaultValue="理念" options={LIBRARY_VIDEO_CATEGORIES.map((category) => ({ value: category, label: category }))} />
                   </div>
                 </div>
               </div>
@@ -132,6 +133,7 @@ export default async function VideoLibraryPage({
               </div>
               {message ? <p className="text-xs text-[var(--gold-deep)]">{message}</p> : null}
             </form>
+            </SectionDisclosure>
           </div>
           {videos.length === 0 ? (
             <div className="grid flex-1 place-items-center px-3 py-6">
@@ -145,37 +147,37 @@ export default async function VideoLibraryPage({
                 const category = libraryVideoCategory(video.title, video.category);
                 const title = libraryVideoTitle(video.title);
                 return (
-                  <li key={video.id} className="border-b-2 border-[var(--ink)] last:border-b-0">
+                  <li key={video.id} className="section-video-row">
                     {editing ? (
-                      <form action={`/api/library/videos/${video.id}`} method="post" className="flex items-center gap-2 bg-[var(--gold)] p-2">
+                      <form action={`/api/library/videos/${video.id}`} method="post" className="section-video-edit flex items-center gap-2">
                         <input type="hidden" name="page" value={currentPage} />
-                        <input name="title" defaultValue={title} aria-label={`编辑${title}`} className="min-w-0 flex-1 border-2 border-[var(--ink)] bg-[var(--panel)] px-2 py-1 text-sm" />
-                        <select name="category" defaultValue={category} aria-label="视频分类" className="w-20 border-2 border-[var(--ink)] bg-[var(--panel)] px-1 py-1 text-xs">
-                          {LIBRARY_VIDEO_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
-                        </select>
-                        <button type="submit" aria-label={`保存${title}`} className="inline-flex size-8 shrink-0 items-center justify-center border-2 border-[var(--ink)] bg-[var(--panel)]">
+                        <input name="title" defaultValue={title} aria-label={`编辑${title}`} className="section-field min-w-0 flex-1" />
+                        <div className="w-24 shrink-0"><SectionDropdown name="category" label={`修改${title}分类`} defaultValue={category} options={LIBRARY_VIDEO_CATEGORIES.map((category) => ({ value: category, label: category }))} /></div>
+                        <button type="submit" aria-label={`保存${title}`} className="section-button size-9 shrink-0">
                           <CheckIcon />
                         </button>
-                        <Link href={`/library/video?id=${current?.id ?? video.id}&page=${currentPage}`} aria-label="取消编辑" className="inline-flex size-8 shrink-0 items-center justify-center border-2 border-[var(--ink)] bg-[var(--panel)]">
+                        <Link href={`/library/video?id=${current?.id ?? video.id}&page=${currentPage}`} scroll={false} aria-label="取消编辑" className="section-button size-9 shrink-0">
                           <CancelIcon />
                         </Link>
                       </form>
                     ) : (
-                      <div className={`flex items-center ${active ? "bg-[var(--gold)]" : "bg-[var(--panel)]"}`}>
+                      <div className="section-video-item flex items-center" data-active={active}>
                         <Link
                           href={`/library/video?id=${video.id}&page=${currentPage}`}
+                          scroll={false}
                           aria-current={active ? "page" : undefined}
-                          className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-sm"
+                          className="flex min-w-0 flex-1 items-center gap-2 px-6 py-4 text-sm"
                         >
-                          <span className={`inline-flex h-7 min-w-16 shrink-0 items-center justify-center border-2 border-[var(--ink)] px-2 text-sm font-semibold ${categoryStyles[category]}`}>
+                          <span className={`inline-flex h-7 min-w-16 shrink-0 items-center justify-center rounded-md px-2 text-sm font-semibold ${categoryStyles[category]}`}>
                             {category}
                           </span>
                           <span className="min-w-0 truncate">{title}</span>
                         </Link>
                         <Link
                           href={`/library/video?id=${video.id}&page=${currentPage}&edit=${video.id}`}
+                          scroll={false}
                           aria-label={`编辑${title}`}
-                          className="mr-2 inline-flex size-8 shrink-0 items-center justify-center border-2 border-transparent hover:border-[var(--ink)]"
+                          className="section-button mr-4 size-9 shrink-0"
                         >
                           <EditIcon />
                         </Link>
@@ -187,21 +189,21 @@ export default async function VideoLibraryPage({
             </ul>
           )}
           {totalPages > 1 ? (
-            <nav className="flex shrink-0 items-center justify-between gap-3 border-t-2 border-[var(--ink)] px-3 py-2 text-xs" aria-label="片单分页">
+            <nav className="section-video-pagination flex shrink-0 items-center justify-between gap-3 text-xs" aria-label="片单分页">
               {currentPage > 1 ? (
-                <Link href={pageHref(currentPage - 1)} className="border-2 border-[var(--ink)] bg-[var(--panel)] px-2 py-1">
+                <Link href={pageHref(currentPage - 1)} scroll={false} className="section-button">
                   上一页
                 </Link>
               ) : (
-                <span className="border-2 border-[var(--ink)] px-2 py-1 opacity-40">上一页</span>
+                <span className="section-button opacity-40">上一页</span>
               )}
               <span>第 {currentPage} / {totalPages} 页</span>
               {currentPage < totalPages ? (
-                <Link href={pageHref(currentPage + 1)} className="border-2 border-[var(--ink)] bg-[var(--panel)] px-2 py-1">
+                <Link href={pageHref(currentPage + 1)} scroll={false} className="section-button">
                   下一页
                 </Link>
               ) : (
-                <span className="border-2 border-[var(--ink)] px-2 py-1 opacity-40">下一页</span>
+                <span className="section-button opacity-40">下一页</span>
               )}
             </nav>
           ) : null}

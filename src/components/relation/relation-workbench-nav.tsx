@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 const items = [
   { key: "person", label: "人物详情" },
+  { key: "photos", label: "照片墙" },
   { key: "chat", label: "原文查看" },
   { key: "analysis", label: "数据分析" },
   { key: "ai", label: "AI 分析" },
@@ -20,7 +21,7 @@ export function RelationWorkbenchNav({ personId, personName }: { personId: strin
         {items.map((item) => {
           const href = item.key === "person"
             ? base
-            : item.key === "chat"
+            : item.key === "photos" ? `/relation/photos/${personId}` : item.key === "chat"
               ? `/relation/chat/${personId}`
               : item.key === "analysis"
                 ? `/relation/analysis/${personId}`

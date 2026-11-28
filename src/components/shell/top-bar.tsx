@@ -15,7 +15,6 @@ const titles: Record<string, string> = {
   "/mind/profile": "心态",
   "/mind/log": "心态日志",
   "/work/profile": "工作",
-  "/work/log": "工作日志",
   "/relation/profile": "关系",
   "/relation/log": "关系日志",
   "/finance/profile": "财商",
@@ -53,6 +52,7 @@ function titleFor(pathname: string) {
     return label ? `家庭 · ${label}` : "家庭";
   }
   if (pathname.startsWith("/relation/people/")) return "关系 · 人物详情";
+  if (pathname.startsWith("/relation/photos/")) return "关系 · 照片墙";
   if (pathname.startsWith("/relation/chat/")) return "关系 · 原文";
   if (pathname.startsWith("/relation/persona/")) return "关系 · 角色模拟";
   if (pathname.startsWith("/relation/analysis/")) return pathname.endsWith("/ai") ? "关系 · AI 分析" : "关系 · 数据分析";
@@ -60,12 +60,13 @@ function titleFor(pathname: string) {
   return titles[pathname] ?? "身体";
 }
 
-export function TopBar() {
+export function TopBar({ navigationToggle }: { navigationToggle?: React.ReactNode }) {
   const pathname = usePathname();
   const isRelationPerson = pathname.startsWith("/relation/people/");
 
   return (
-    <header className="flex h-14 shrink-0 items-center border-b-4 border-[var(--ink)] bg-[var(--panel)] px-5">
+    <header className="section-topbar flex h-14 shrink-0 items-center border-b-4 border-[var(--ink)] bg-[var(--panel)] px-5">
+      {navigationToggle}
       <div className="flex min-w-0 items-center gap-2">
         {isRelationPerson ? (
           <Link

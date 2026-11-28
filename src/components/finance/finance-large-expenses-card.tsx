@@ -8,7 +8,9 @@ import type { FinanceLargeExpense } from "@prisma/client";
 import { createFinanceLargeExpense, updateFinanceLargeExpense } from "@/app/actions/data";
 import { financeCardPadding, financeDarkCard } from "@/components/finance/finance-ui-tokens";
 import { FinanceDropdown } from "@/components/finance/finance-dropdown";
+import { SectionStatus } from "@/components/ui/section-ui";
 import { calendarDateInTimezone } from "@/lib/dates";
+import { financeLargeExpenseCategoryStatus } from "@/lib/finance-large-expense-limits";
 
 function formatDate(date: Date) {
   return date.toLocaleDateString("zh-CN", {
@@ -20,7 +22,7 @@ function formatDate(date: Date) {
 }
 
 function formatYuan(minor: number) {
-  return `¥${(minor / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `¥${Math.round(minor / 100).toLocaleString("zh-CN")}`;
 }
 
 function fieldClassName() {
@@ -73,13 +75,14 @@ function FinanceLargeExpenseTypePie({
       type,
       amountMinor: typeTotals.find((item) => item.type === type)?.amountMinor ?? 0,
     }))
+    .map((item) => ({ ...item, status: financeLargeExpenseCategoryStatus(item.type, item.amountMinor) }))
     .filter((item) => item.amountMinor > 0);
   const total = totalMinor > 0 ? totalMinor : visibleTotals.reduce((sum, item) => sum + item.amountMinor, 0);
   const size = 200;
   const stroke = 24;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
-  const arcs = visibleTotals.reduce<Array<{ type: LargeExpenseType; amountMinor: number; offset: number; length: number }>>(
+  const arcs = visibleTotals.reduce<Array<{ type: LargeExpenseType; amountMinor: number; status: "normal" | "over" | null; offset: number; length: number }>>(
     (items, item) => {
       const length = total > 0 ? (item.amountMinor / total) * circumference : 0;
       const previous = items.at(-1);
@@ -120,7 +123,7 @@ function FinanceLargeExpenseTypePie({
                 className="cursor-pointer transition-[opacity,stroke-width] duration-200 focus:outline-none"
                 tabIndex={0}
                 role="button"
-                aria-label={`${largeExpenseTypeLabels[arc.type]}，${formatYuan(arc.amountMinor)}，${percentage}%`}
+                aria-label={`${largeExpenseTypeLabels[arc.type]}，${formatYuan(arc.amountMinor)}，${percentage}%${arc.status === "over" ? "，超限" : arc.status === "normal" ? "，正常" : ""}`}
                 onPointerEnter={() => setActiveType(arc.type)}
                 onPointerLeave={() => setActiveType(null)}
                 onFocus={() => setActiveType(arc.type)}
@@ -142,7 +145,7 @@ function FinanceLargeExpenseTypePie({
         </div>
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-h-0 min-w-0 flex-1 self-stretch overflow-y-auto">
         <h3 className="text-base font-semibold text-[var(--panel)]">类型分布</h3>
         <ul className="mt-3 space-y-1">
           {visibleTotals.map((item) => {
@@ -165,7 +168,10 @@ function FinanceLargeExpenseTypePie({
                       <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: largeExpenseTypeColors[item.type] }} aria-hidden />
                       <span className="truncate text-[var(--panel)]">{largeExpenseTypeLabels[item.type]}</span>
                     </span>
-                    <span className="shrink-0 tabular-nums text-[var(--panel)]/70">{formatYuan(item.amountMinor)}</span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="tabular-nums text-[var(--panel)]/70">{formatYuan(item.amountMinor)}</span>
+                      {item.status ? <SectionStatus tone={item.status === "over" ? "danger" : "success"}>{item.status === "over" ? "超限" : "正常"}</SectionStatus> : null}
+                    </span>
                   </div>
                   <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--panel)]/10">
                     <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${percentage}%`, backgroundColor: largeExpenseTypeColors[item.type] }} />
@@ -230,12 +236,6 @@ export function FinanceLargeExpensesCard({
         </h2>
         <div className="flex items-center gap-3">
           {selectedYear == null ? <span className="text-xs tabular-nums text-[var(--panel)]/55">共 {total} 条</span> : null}
-          <FinanceDropdown
-            compact label="按年份筛选历史大额消费"
-            options={[{ value: "", label: "全部年份" }, ...yearOptions.map((option) => ({ value: String(option.year), label: `${option.year}年` }))]}
-            value={selectedYear == null ? "" : String(selectedYear)}
-            onChange={handleYearChange}
-          />
           {selectedYear == null ? (
             <button
               type="submit"
@@ -245,6 +245,12 @@ export function FinanceLargeExpensesCard({
               新增
             </button>
           ) : null}
+          <FinanceDropdown
+            compact label="按年份筛选历史大额消费"
+            options={[{ value: "", label: "全部年份" }, ...yearOptions.map((option) => ({ value: String(option.year), label: `${option.year}年` }))]}
+            value={selectedYear == null ? "" : String(selectedYear)}
+            onChange={handleYearChange}
+          />
         </div>
       </div>
 

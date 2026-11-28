@@ -18,7 +18,7 @@ export function TravelScenes() {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
       <nav aria-label="旅行场景" className="flex flex-col gap-3">
         {travelScenes.map((s) => {
           const active = s.id === scene.id;
@@ -28,56 +28,37 @@ export function TravelScenes() {
               type="button"
               onClick={() => pickScene(s.id)}
               aria-pressed={active}
-              className={`group relative border-2 border-[var(--ink)] p-3 text-left transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)] ${
-                active
-                  ? "translate-x-1 bg-[var(--gold)] shadow-[4px_4px_0_var(--ink)]"
-                  : "bg-[var(--panel)] hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--ink)]"
-              }`}
+              className="section-inset-card section-scene-option text-left transition-colors"
             >
               <div className="flex items-start gap-3">
-                <span className="font-mono text-2xl font-bold leading-none tabular-nums">{s.index}</span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold">{s.title}</p>
                   <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{s.subtitle}</p>
                 </div>
               </div>
-              <p className="mt-3 border-t-2 border-dashed border-[var(--ink)]/40 pt-2 font-mono text-[10px] uppercase tracking-[0.2em]">
-                {s.place} · {s.topics.length} 项
-              </p>
             </button>
           );
         })}
       </nav>
 
-      <section className="pixel-box min-w-0 overflow-hidden">
-        <header className="relative border-b-4 border-[var(--ink)] bg-[var(--ink)] px-5 py-4 text-[var(--panel)]">
-          <p className="font-mono text-[10px] uppercase tracking-[0.3em] opacity-70">Scene {scene.index}</p>
-          <h3 className="mt-1 text-lg font-semibold">{scene.title}</h3>
+      <section className="section-card section-english-content min-w-0 overflow-hidden">
+        <header className="section-english-header bg-[var(--ink)] text-[var(--panel)]">
+          <h3 className="section-module-title">{scene.title}</h3>
           <p className="mt-0.5 text-xs opacity-80">{scene.subtitle}</p>
-          <span
-            aria-hidden
-            className="absolute top-3 right-4 border-2 border-[var(--panel)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest"
-          >
-            {scene.place}
-          </span>
         </header>
 
         {scene.topics.length > 1 ? (
-          <div role="tablist" aria-label="子项" className="flex flex-wrap gap-2 border-b-2 border-[var(--ink)] bg-[#faf6eb] px-4 py-3">
-            {scene.topics.map((t, i) => {
+          <div role="group" aria-label="话题" className="section-english-tabs flex flex-wrap gap-3">
+            {scene.topics.map((t) => {
               const active = t.id === topic.id;
               return (
                 <button
                   key={t.id}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
+                  aria-pressed={active}
                   onClick={() => setTopicId(t.id)}
-                  className={`flex h-8 items-center gap-1.5 border-2 border-[var(--ink)] px-3 text-sm leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)] ${
-                    active ? "bg-[var(--gold)] shadow-[2px_2px_0_var(--ink)]" : "bg-[var(--panel)] hover:bg-[#f3e6cc]"
-                  }`}
+                  className="section-button section-tab"
                 >
-                  <span className="font-mono text-[10px] opacity-60">{String(i + 1).padStart(2, "0")}</span>
                   {t.title}
                 </button>
               );
@@ -85,8 +66,8 @@ export function TravelScenes() {
           </div>
         ) : null}
 
-        <div className="p-4 sm:p-5">
-          <h4 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+        <div className="p-6">
+          <h4 className="section-module-title mb-6 flex items-center gap-2">
             <span aria-hidden className="size-2 bg-[var(--gold-deep)]" />
             {topic.title}
           </h4>
@@ -96,12 +77,10 @@ export function TravelScenes() {
               return (
                 <li key={i} className={`flex ${staff ? "justify-start" : "justify-end"}`}>
                   <div
-                    className={`max-w-[34rem] border-2 border-[var(--ink)] px-4 py-3 ${
-                      staff ? "bg-[var(--panel)] shadow-[3px_3px_0_var(--ink)]" : "bg-[#fff4d6] shadow-[-3px_3px_0_var(--ink)]"
-                    }`}
+                    className={`section-inset-card max-w-[34rem] ${staff ? "" : "section-english-self"}`}
                   >
-                    <p className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[var(--muted)]">
-                      {staff ? "Staff · 对方" : "Me · 我"}
+                    <p className="mb-1 text-xs text-[var(--muted)]">
+                      {staff ? "对方" : "我"}
                     </p>
                     <p className="text-[15px] font-medium leading-6">{p.en}</p>
                     <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{p.zh}</p>

@@ -1,0 +1,100 @@
+.relation-photo-album { --rose: #864c59; --paper: #fffaf4; color: #503d3d; border: 1px solid #dfd1c8; border-radius: 16px; background: radial-gradient(ellipse at 100% 0, #e6c1c455, transparent 55%), radial-gradient(ellipse at 0 100%, #ead4b944, transparent 50%), #f8f3ec; box-shadow: 0 8px 30px #54332b08; padding: 24px; min-width: 0; }
+.relation-photo-header { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid #dfd1c8; }
+.relation-photo-album { position: relative; isolation: isolate; }
+.relation-photo-ornament { position: absolute; pointer-events: none; width: 56px; height: 56px; overflow: visible; filter: drop-shadow(0 1px 1px #7a58421a); }
+.relation-photo-albumFloral { width: 112px; height: 112px; right: -7px; top: -11px; z-index: -1; opacity: .8; }
+.relation-photo-albumMoon { width: 88px; height: 88px; left: -10px; bottom: -7px; transform: rotate(180deg); z-index: -1; opacity: .7; }
+.relation-photo-cornerFlower { top: -12px; right: -10px; z-index: 3; }
+.relation-photo-cornerMoon { bottom: -10px; left: -8px; transform: rotate(180deg); z-index: 3; width: 44px; height: 44px; }
+.relation-photo-print:has(.relation-photo-cornerFlower)::before, .relation-photo-print:has(.relation-photo-cornerMoon)::after { display: none; }
+.relation-photo-glint { animation: relation-photo-glimmer 5s ease-in-out infinite; }
+.relation-photo-cornerMoon .relation-photo-glint { animation-delay: -2s; }
+.relation-photo-cornerIce { top: -10px; right: -9px; width: 58px; height: 58px; z-index: 3; filter: drop-shadow(0 1px 2px #8cb6d244); }
+.relation-photo-cornerCrown { bottom: -10px; left: -8px; width: 58px; height: 58px; transform: rotate(180deg); z-index: 3; }
+.relation-photo-print:has(.relation-photo-cornerIce) { border-color: #bfd0dc; box-shadow: 1px 3px 5px #577b9714, inset 0 0 0 1px #edf6fb; }
+.relation-photo-print:has(.relation-photo-cornerCrown) { border-color: #d6c7a9; box-shadow: 1px 3px 5px #8c704b14, inset 0 0 0 1px #fff8e5; }
+.relation-photo-print:has(.relation-photo-cornerIce)::before, .relation-photo-print:has(.relation-photo-cornerCrown)::after { display: none; }
+.relation-photo-cornerIce .relation-photo-glint { animation-delay: -1s; }
+.relation-photo-cornerCrown .relation-photo-glint { animation-delay: -3s; }
+@media (max-width: 700px) { .relation-photo-cornerIce, .relation-photo-cornerCrown { width: 38px; height: 38px; } .relation-photo-cornerIce { top: -7px; right: -6px; } .relation-photo-cornerCrown { bottom: -7px; left: -5px; } }
+@keyframes relation-photo-glimmer { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (max-width: 700px) { .relation-photo-cornerFlower { width: 36px; height: 36px; top: -8px; right: -6px; } .relation-photo-cornerMoon { width: 30px; height: 30px; left: -5px; bottom: -6px; } .relation-photo-albumFloral { width: 80px; height: 80px; } }
+@media (prefers-reduced-motion: reduce) { .relation-photo-glint { animation: none; opacity: .7; } }
+.relation-photo-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.relation-photo-identity h1 { font-family: "Songti SC", "SimSun", serif; font-size: 22px; font-weight: 500; letter-spacing: .08em; overflow-wrap: anywhere; }
+.relation-photo-identity span:not(.relation-photo-heart) { display: block; margin-top: 4px; color: #8a7771; font-size: 12px; }
+.relation-photo-heart { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 1px solid #d8bcb7; border-radius: 50%; color: var(--rose); }
+.relation-photo-heart svg { width: 26px; }
+.relation-photo-primary { border: 1px solid var(--rose); background: var(--rose); color: #fffaf4; border-radius: 8px; padding: 10px 18px; font-size: 14px; white-space: nowrap; transition: background .2s; }
+.relation-photo-primary:hover:not(:disabled) { background: #693947; }
+.relation-photo-album button:focus-visible, .relation-photo-album input:focus-visible { outline: 2px solid #a65f73; outline-offset: 4px; }
+.relation-photo-album button:disabled { opacity: .5; cursor: not-allowed; }
+.relation-photo-status { color: #756352; font-size: 13px; }
+.relation-photo-status:not(:empty), .relation-photo-error { margin-top: 12px; }
+.relation-photo-error { color: #a23540; font-size: 14px; }
+.relation-photo-upload { display: grid; gap: 12px; margin-top: 24px; padding: 24px; border: 1px solid #dfd1c8; border-radius: 12px; background: var(--paper); }
+.relation-photo-upload label { display: grid; gap: 8px; font-size: 14px; }
+.relation-photo-upload input { min-width: 0; width: 100%; border: 1px solid #d9cbc3; border-radius: 8px; padding: 12px; background: #fffdfa; font: inherit; }
+.relation-photo-fileLabel input::file-selector-button { border: 0; border-radius: 4px; padding: 6px 12px; margin-right: 12px; background: #efdfda; color: #673d48; cursor: pointer; }
+.relation-photo-uploadFooter { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.relation-photo-uploadFooter > span { font-size: 12px; color: #82706b; }
+.relation-photo-fineLine { display: block; width: 32px; height: 1px; background: #ba9390; }
+.relation-photo-dedication { display: flex; align-items: center; gap: 16px; padding: 14px 0 20px; font-family: "Songti SC", "SimSun", serif; font-size: 14px; font-style: italic; letter-spacing: .12em; color: #9b6872; }
+.relation-photo-dedication i { flex: 1; height: 1px; background: linear-gradient(90deg, #c99fa755, transparent); }
+.relation-photo-dedication > span:last-child { font-size: 12px; flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.relation-photo-wall { columns: 6; column-gap: 14px; padding: 4px; }
+.relation-photo-print { position: relative; display: inline-block; vertical-align: top; break-inside: avoid; width: 100%; min-width: 0; margin: 0 0 14px; padding: 5px 5px 12px; border: 1px solid #e3d6ce; background: #fffcf7; box-shadow: 1px 3px 5px #664c3e12, 3px 8px 14px #664c3e0b; text-align: left; transform: rotate(-1.4deg); animation: relation-photo-reveal .4s both; transition: box-shadow .2s, border-color .2s; }
+.relation-photo-print:nth-child(3n + 2) { transform: rotate(1.8deg); margin-top: 5px; background: #fff6ee; }
+.relation-photo-print:nth-child(3n) { transform: rotate(-.5deg); }
+.relation-photo-print:nth-child(5n + 1)::before { content: ""; position: absolute; z-index: 1; width: 34%; height: 13px; left: 33%; top: -6px; transform: rotate(-5deg); background: #d9bba183; border-left: 1px dashed #c5a58680; border-right: 1px dashed #c5a58680; box-shadow: 0 1px 2px #72583c09; pointer-events: none; }
+.relation-photo-print:nth-child(7n + 3)::after { content: "♡"; position: absolute; right: 8px; bottom: -5px; font-family: Georgia, serif; font-size: 22px; color: #a25b70; transform: rotate(-15deg); pointer-events: none; }
+.relation-photo-print:hover, .relation-photo-print:focus-visible { z-index: 2; box-shadow: 0 8px 25px #664c3e26; border-color: #bd9497; }
+.relation-photo-print img { display: block; width: 100%; height: auto; max-height: 250px; object-fit: cover; background: #ece3db; }
+.relation-photo-printCaption { display: block; padding: 7px 2px 0; font-family: "Songti SC", "SimSun", serif; font-size: 12px; line-height: 1.6; color: #87666b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.relation-photo-printCaption > span { display: block; text-align: center; color: #ba9390; }
+.relation-photo-empty { min-height: 540px; display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 48px; max-width: 850px; margin: 0 auto; padding: 60px 24px; }
+.relation-photo-emptyArtwork { position: relative; height: 330px; width: 260px; max-width: 100%; justify-self: center; }
+.relation-photo-paperBack, .relation-photo-paperFront { position: absolute; inset: 0; background: #fffaf3; border: 1px solid #dcccc2; box-shadow: 0 14px 40px #70514a15; }
+.relation-photo-paperBack { transform: rotate(-9deg); background: #e8d9d3; }
+.relation-photo-paperFront { transform: rotate(5deg); padding: 14px; display: flex; flex-direction: column; gap: 20px; align-items: center; }
+.relation-photo-paperWindow { display: grid; place-items: center; width: 100%; flex: 1; background: radial-gradient(ellipse at 32% 30%, #f8ece6 0%, #d8afb0 58%, #b88592 100%); }
+.relation-photo-paperWindow svg { width: 80px; color: #fff6eb; }
+.relation-photo-paperFront > span { font-family: "Songti SC", "SimSun", serif; font-size: 14px; letter-spacing: .2em; color: #98767a; padding-bottom: 8px; max-width: 100%; overflow-wrap: anywhere; }
+.relation-photo-emptyText { display: grid; justify-items: start; gap: 24px; }
+.relation-photo-textButton { padding: 12px 0; border: 0; border-bottom: 1px solid #ba9390; background: transparent; color: #864c59; font-size: 14px; }
+.relation-photo-textButton span { margin-left: 24px; }
+.relation-photo-lightbox { position: fixed; inset: 0; margin: auto; width: min(1200px, 94vw); max-width: 94vw; max-height: 94dvh; border: 1px solid #66534f; border-radius: 16px; padding: 24px; background: #251f21; color: #fff5ee; box-shadow: 0 30px 100px #0005; }
+.relation-photo-lightbox::backdrop { background: #20171cde; backdrop-filter: blur(10px); }
+.relation-photo-viewerToolbar { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #dbc7c5; }
+.relation-photo-lightbox button { min-width: 44px; min-height: 44px; border: 1px solid #ffffff26; border-radius: 8px; color: #fff5ee; background: transparent; padding: 8px 12px; }
+.relation-photo-viewerToolbar button { font-size: 24px; }
+.relation-photo-viewerImage { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 12px; align-items: center; margin-top: 12px; }
+.relation-photo-viewerImage img { display: block; width: 100%; height: min(65dvh, 760px); object-fit: contain; }
+.relation-photo-viewerImage button { font-size: 24px; padding: 0; }
+.relation-photo-viewerFooter { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; font-size: 14px; }
+.relation-photo-viewerFooter p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.relation-photo-viewerFooter > button { flex-shrink: 0; }
+.relation-photo-viewerFooter > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+@keyframes relation-photo-reveal { from { opacity: 0; } to { opacity: 1; } }
+.relation-workbench .relation-photo-album .relation-photo-emptyText h2 { font-family: "Songti SC", "SimSun", serif; font-size: clamp(28px, 3vw, 44px); font-weight: 400; line-height: 1.65; letter-spacing: .1em; color: #69424b; }
+@media (min-width: 1700px) { .relation-photo-wall { columns: 7; } }
+@media (max-width: 1200px) { .relation-photo-wall { columns: 5; } .relation-photo-empty { gap: 24px; } }
+@media (max-width: 950px) { .relation-photo-wall { columns: 4; } }
+@media (max-width: 700px) {
+  .relation-photo-header { flex-wrap: wrap; gap: 12px; }
+  .relation-photo-identity h1 { font-size: 18px; }
+  .relation-photo-wall { columns: 3; column-gap: 10px; }
+  .relation-photo-print { padding: 3px 3px 9px; margin-bottom: 10px; }
+  .relation-photo-print img { max-height: 180px; }
+  .relation-photo-print:nth-child(5n + 1)::before { height: 10px; top: -4px; }
+  .relation-photo-dedication { font-size: 12px; gap: 8px; letter-spacing: .04em; }
+  .relation-photo-empty { grid-template-columns: 1fr; gap: 48px; padding: 48px 0; }
+  .relation-photo-emptyArtwork { width: 210px; height: 270px; }
+  .relation-photo-emptyText { justify-items: center; text-align: center; }
+  .relation-photo-uploadFooter { flex-wrap: wrap; }
+  .relation-photo-lightbox { padding: 12px; }
+  .relation-photo-viewerImage { gap: 4px; grid-template-columns: 36px minmax(0,1fr) 36px; }
+  .relation-photo-viewerImage button { min-width: 36px; }
+  .relation-photo-viewerFooter { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .relation-photo-print { animation: none; transition: none; } }

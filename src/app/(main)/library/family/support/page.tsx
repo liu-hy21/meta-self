@@ -57,8 +57,7 @@ export default async function FamilySupportPage({
             <PhoneIcon />
           </span>
           <div>
-            <h2 className="text-lg font-bold text-[#4a3326]">家里的客服本</h2>
-            <p className="text-xs text-[#4a3326]/70">坏了找谁，一眼就能看到</p>
+            <h2 className="section-module-title">客服</h2>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

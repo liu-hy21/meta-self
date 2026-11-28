@@ -21,13 +21,12 @@ export default async function FinanceAnalysisPage({
         <div className="space-y-6">
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h2 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">数据分析</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">从市场信号和你的五层策略两个角度，逐步形成财商研究工作区。</p>
+              <h2 className="section-module-title">数据分析</h2>
             </div>
             <div className="flex items-center gap-2">
               <Link
                 href="/finance/profile"
-                className="inline-flex h-9 items-center border-2 border-[var(--ink)] bg-[var(--panel)] px-3 text-sm text-[var(--ink)] transition-colors hover:bg-[var(--gold)]"
+                className="section-button"
               >
                 返回资产结构
               </Link>

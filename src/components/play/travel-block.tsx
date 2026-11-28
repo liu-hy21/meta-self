@@ -3,6 +3,7 @@ import type { Trip, TripEntry } from "@prisma/client";
 
 import { createTrip, createTripEntry } from "@/app/actions/data";
 import { SaveButton } from "@/components/body/save-button";
+import { SectionCard } from "@/components/ui/section-ui";
 import { backClass, fieldClass, labelClass, submitClass } from "@/components/ui/form-shell";
 
 type TripWithEntries = Trip & { entries: TripEntry[] };
@@ -24,11 +25,11 @@ export function TravelBlock({
   const trip = trips.find((item) => item.id === tripId) ?? null;
 
   return (
-    <section className="pixel-box p-4">
+    <SectionCard>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold">旅游</h2>
         {editing ? (
-          <Link href={trip && add ? `${base}?edit=travel&trip=${trip.id}` : base} className={backClass}>
+          <Link href={trip && add ? `${base}?edit=travel&trip=${trip.id}` : "/play?tab=places"} className={backClass}>
             返回
           </Link>
         ) : (
@@ -57,7 +58,7 @@ export function TravelBlock({
       ) : (
         <TripList trips={trips} />
       )}
-    </section>
+    </SectionCard>
   );
 }
 
@@ -67,7 +68,7 @@ function TripList({ trips }: { trips: TripWithEntries[] }) {
       {trips.map((trip) => {
         const money = totals(trip.entries);
         return (
-          <Link key={trip.id} href={`${base}?edit=travel&trip=${trip.id}`} className="block border-2 border-[var(--ink)] bg-[var(--panel)] px-4 py-3">
+          <Link key={trip.id} href={`${base}?edit=travel&trip=${trip.id}`} className="section-inset-card block">
             <p className="text-sm font-semibold">{trip.title}</p>
             <p className="mt-1 text-xs text-[var(--muted)]">
               {[trip.traveler, span(trip.entries)].filter(Boolean).join(" · ")}
@@ -107,7 +108,7 @@ function TripBoard({ trip }: { trip: TripWithEntries }) {
       ) : (
         <ol className="grid gap-3">
           {dayGroups(trip.entries).map((group) => (
-            <li key={group.day} className="border-2 border-[var(--ink)] bg-[var(--panel)] px-4 py-3">
+            <li key={group.day} className="section-inset-card">
               <p className="text-sm font-semibold">{dayHeading(group.day)}</p>
               <ul className="mt-3 grid gap-3">
                 {group.entries.map((entry) => {

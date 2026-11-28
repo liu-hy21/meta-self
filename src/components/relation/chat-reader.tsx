@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SectionDropdown } from "@/components/ui/section-dropdown";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
@@ -157,11 +158,7 @@ export function ChatReader({ personId, page, filters }: { personId: string; page
         </label>
         <label>
           <span>发送者</span>
-          <select name="sender" defaultValue={filters.sender}>
-            <option value="all">全部</option>
-            <option value="self">我</option>
-            <option value="other">bc</option>
-          </select>
+          <SectionDropdown name="sender" label="发送者" defaultValue={filters.sender} options={[{ value: "all", label: "全部" }, { value: "self", label: "我" }, { value: "other", label: "bc" }]} />
         </label>
         <button type="submit" className="relation-action relation-action--dark">应用筛选</button>
         {page.total > 0 ? <nav className="relation-ledger-pagination relation-chat-pagination relation-chat-pagination--top" aria-label="原文分页">

@@ -1,6 +1,7 @@
 import type { SeasoningUsageFrequency } from "@prisma/client";
 
 import { fieldClass, labelClass } from "@/components/ui/form-shell";
+import { SectionDropdown } from "@/components/ui/section-dropdown";
 import { kitchenUsageFrequencies } from "@/lib/kitchen";
 
 export function KitchenPantryFields({
@@ -35,13 +36,7 @@ export function KitchenPantryFields({
             <label className={labelClass()} htmlFor={freqId}>
               使用频率
             </label>
-            <select id={freqId} name="usageFrequency" className={fieldClass()} defaultValue={usageFrequency} required>
-              {kitchenUsageFrequencies.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <SectionDropdown id={freqId} name="usageFrequency" label="使用频率" defaultValue={usageFrequency} options={kitchenUsageFrequencies.map((opt) => ({ value: opt.value, label: opt.label }))} />
           </div>
         </div>
       </div>
