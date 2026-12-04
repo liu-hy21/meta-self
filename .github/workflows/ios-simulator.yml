@@ -1,0 +1,32 @@
+name: iOS Simulator
+
+on:
+  push:
+    branches: [codex/ios-native-api]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-simulator.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compile iOS app and UI tests without signing
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/MetaSelfApp.xcodeproj -scheme MetaSelfApp \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Check Swift core without a backend
+        working-directory: ios/MetaSelfCore
+        run: |
+          swift run MetaSelfAPIChecks --workspace-only
+          swift run MetaSelfAPIChecks --offline-only
+          swift run MetaSelfAPIChecks --server-url-only
