@@ -5,6 +5,10 @@
 	objectVersion = 60;
 	objects = {
 /* Begin PBXBuildFile section */
+		E20000000000000000000001 /* MusicScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30000000000000000000001; };
+		E20000000000000000000002 /* MusicLibrarySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30000000000000000000002; };
+		E20000000000000000000003 /* MusicPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30000000000000000000003; };
+		E20000000000000000000004 /* MusicFileLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30000000000000000000004; };
 		D20000000000000000000005 /* FinanceDashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000005; };
 		D20000000000000000000004 /* OfflineSyncScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000004; };
 		D20000000000000000000001 /* MetaSelfHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000001; };
@@ -53,6 +57,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		E30000000000000000000001 /* MusicScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicScreen.swift; sourceTree = "<group>"; };
+		E30000000000000000000002 /* MusicLibrarySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicLibrarySheet.swift; sourceTree = "<group>"; };
+		E30000000000000000000003 /* MusicPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPlayer.swift; sourceTree = "<group>"; };
+		E30000000000000000000004 /* MusicFileLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicFileLibrary.swift; sourceTree = "<group>"; };
 		D30000000000000000000005 /* FinanceDashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Features/FinanceDashboardViews.swift; sourceTree = "<group>"; };
 		D30000000000000000000004 /* OfflineSyncScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Features/OfflineSyncScreen.swift; sourceTree = "<group>"; };
 		D30000000000000000000001 /* MetaSelfHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfHomeScreen.swift; sourceTree = "<group>"; };
@@ -124,6 +132,7 @@
 				A50000000000000000000003 /* App */,
 				A50000000000000000000004 /* Core */,
 				A50000000000000000000005 /* Features */,
+				E50000000000000000000001 /* Music */,
 				A30000000000000000000008 /* Info.plist */,
 				C30000000000000000000001 /* Assets.xcassets */,
 			);
@@ -162,6 +171,18 @@
 			isa = PBXGroup;
 			children = (B30000000000000000000001 /* MetaSelfAppUITests.swift */, );
 			path = MetaSelfAppUITests;
+			sourceTree = "<group>";
+		};
+		E50000000000000000000001 /* Music */ = {
+			isa = PBXGroup;
+			children = (
+				E30000000000000000000001 /* MusicScreen.swift */,
+				E30000000000000000000002 /* MusicLibrarySheet.swift */,
+				E30000000000000000000003 /* MusicPlayer.swift */,
+				E30000000000000000000004 /* MusicFileLibrary.swift */,
+			);
+			name = Music;
+			path = Features/Music;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -216,6 +237,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				A20000000000000000000001 /* MetaSelfApp.swift in Sources */,
+				E20000000000000000000001 /* MusicScreen.swift in Sources */,
+				E20000000000000000000002 /* MusicLibrarySheet.swift in Sources */,
+				E20000000000000000000003 /* MusicPlayer.swift in Sources */,
+				E20000000000000000000004 /* MusicFileLibrary.swift in Sources */,
 				D20000000000000000000005 /* FinanceDashboardViews.swift in Sources */,
 				D20000000000000000000004 /* OfflineSyncScreen.swift in Sources */,
 				D20000000000000000000001 /* MetaSelfHomeScreen.swift in Sources */,

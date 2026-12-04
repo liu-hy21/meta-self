@@ -4,6 +4,7 @@ import MetaSelfCore
 enum WorkspaceChecks {
     static func run() throws {
         try checkRelationDirectory()
+        try MusicChecks.run()
         let initial = try plan(version: 2, group: "初始内容")
         var local = PlanWorkspace(server: initial)
         var draft = initial.content

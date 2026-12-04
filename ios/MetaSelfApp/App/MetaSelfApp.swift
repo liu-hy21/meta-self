@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftData
 import SwiftUI
 
@@ -27,7 +28,7 @@ struct MetaSelfApp: App {
             if !session.restored {
                 ProgressView("正在恢复会话")
             } else if let active = session.active {
-                HomeTabs().id(active.scope)
+                HomeTabs(scope: active.scope).id(active.scope)
             } else {
                 NavigationStack { LoginScreen() }
             }
@@ -42,9 +43,15 @@ private struct HomeTabs: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("metaself.offlineMode") private var offlineMode = false
     @State private var selectedTab = 1
+    @State private var music: MusicPlayer
     // Keep the board implementation available while hiding its tab entry.
     private let showsBoard = false
     private let showsLibrary = false
+
+    init(scope: String) {
+        _music = State(initialValue: MusicPlayer(scope: scope))
+    }
+
     var body: some View {
         TabView(selection: $selectedTab) {
             if showsBoard {
@@ -61,12 +68,16 @@ private struct HomeTabs: View {
             NavigationStack { AccountScreen() }
                 .tag(3)
                 .tabItem { Label("个人", systemImage: "person.crop.circle") }
+            NavigationStack { MusicScreen(player: music) }
+                .tag(5)
+                .tabItem { Label("音乐", systemImage: "music.note") }
             if showsLibrary {
               NavigationStack { LibraryScreen().metaselfSurface() }
                 .tag(4)
                 .tabItem { Label("资料库", systemImage: "archivebox") }
             }
         }
+        .tint(selectedTab == 5 ? MusicStyle.control : MetaSelfStyle.accent)
         .task(id: connectivity.isOnline && !offlineMode) {
             session.isNetworkAvailable = connectivity.isOnline && !offlineMode
             await session.refreshOfflineStatus()
@@ -74,6 +85,25 @@ private struct HomeTabs: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active && session.isNetworkAvailable { Task { await session.synchronize() } }
+        }
+        .task { await music.loadLibrary() }
+        .onDisappear { music.close() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            if type == .began {
+                music.interrupt()
+            } else {
+                let options = AVAudioSession.InterruptionOptions(
+                    rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+                )
+                music.endInterruption(shouldResume: options.contains(.shouldResume))
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { note in
+            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                music.pause()
+            }
         }
     }
 }

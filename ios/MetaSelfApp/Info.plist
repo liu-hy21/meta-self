@@ -6,6 +6,10 @@
     <string>http://192.168.1.93:3000</string>
     <key>CFBundleDisplayName</key>
     <string>MetaSelf</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>audio</string>
+    </array>
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>
