@@ -20,8 +20,17 @@ final class MetaSelfAppUITests: XCTestCase {
         tapWhenReady(app.tabBars.buttons["个人"], in: app)
 
         func back() { app.navigationBars.firstMatch.buttons.firstMatch.tap() }
+        func openDefaultBC() {
+            tapWhenReady(app.buttons["home-entry-BC"], in: app)
+            XCTAssertTrue(app.buttons["relation-photo-add"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["relation-person-ava"].exists)
+            XCTAssertFalse(app.buttons["relation-wall-XX"].exists)
+            XCTAssertFalse(app.buttons["relation-wall-YY"].exists)
+        }
         func openContact(_ id: String) {
             tapWhenReady(app.buttons["home-entry-BC"], in: app)
+            XCTAssertTrue(app.buttons["relation-wall-XX"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["relation-wall-YY"].exists)
             tapWhenReady(app.buttons["relation-person-" + id], in: app)
             XCTAssertTrue(app.buttons["relation-photo-add"].waitForExistence(timeout: 10))
         }
@@ -36,11 +45,10 @@ final class MetaSelfAppUITests: XCTestCase {
         back()
 
         let profile = app.buttons["relation-profile-tab"]
-        openContact("bc")
+        openDefaultBC()
         XCTAssertFalse(app.navigationBars["BC"].exists)
         XCTAssertFalse(app.staticTexts["bc"].exists)
         XCTAssertFalse(profile.exists)
-        back()
         back()
 
         setPrivateView(in: app)
@@ -48,6 +56,8 @@ final class MetaSelfAppUITests: XCTestCase {
         tapWhenReady(profile, in: app)
         XCTAssertTrue(app.buttons["聊天原文"].exists)
         XCTAssertTrue(app.buttons["数据分析"].exists)
+        XCTAssertTrue(app.buttons["AI 分析"].exists)
+        XCTAssertTrue(app.buttons["角色模拟"].exists)
         XCTAssertFalse(app.navigationBars["BC"].exists)
         back()
         back()
@@ -75,10 +85,10 @@ final class MetaSelfAppUITests: XCTestCase {
         app.terminate()
         app.launch()
         tapWhenReady(app.tabBars.buttons["个人"], in: app)
-        openContact("bc")
+        openDefaultBC()
         XCTAssertFalse(profile.exists)
         back()
-        back()
+        setPrivateView(in: app)
         openContact("ava")
         tapWhenReady(otherPhoto, in: app)
         XCTAssertTrue(app.images["relation-photo-preview"].waitForExistence(timeout: 8))

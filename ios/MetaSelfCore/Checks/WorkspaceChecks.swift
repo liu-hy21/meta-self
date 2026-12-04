@@ -3,6 +3,7 @@ import MetaSelfCore
 
 enum WorkspaceChecks {
     static func run() throws {
+        try checkRelationDirectory()
         let initial = try plan(version: 2, group: "初始内容")
         var local = PlanWorkspace(server: initial)
         var draft = initial.content
@@ -50,6 +51,28 @@ enum WorkspaceChecks {
         photoWork.removeDraft(secondPhoto.clientOperationId)
         try require(photoWork.drafts.isEmpty && !photoWork.queued)
         print("Swift workspace check passed: draft reload, version conflict, both choices, and acknowledgement.")
+    }
+
+    private static func checkRelationDirectory() throws {
+        let people = try JSONDecoder().decode([RelationPersonRecord].self, from: Data("""
+        [{"id":"other","name":"已有角色","kinds":["OTHER"]},
+         {"id":"xx","name":" ｘｘ ","kinds":["OTHER"]},
+         {"id":"bc","name":" bc ","kinds":["OTHER"]}]
+        """.utf8))
+
+        let standard = RelationDirectory(people: people, showsPrivateDetails: false)
+        try require(standard.primary?.id == "bc")
+        try require(standard.photoWalls.isEmpty && standard.otherPeople.isEmpty)
+
+        let privateView = RelationDirectory(people: people, showsPrivateDetails: true)
+        try require(privateView.primary?.id == "bc")
+        try require(privateView.photoWalls.map(\.name) == ["XX", "YY"])
+        try require(privateView.photoWalls.first?.person?.id == "xx")
+        try require(privateView.photoWalls.last?.person == nil)
+        try require(privateView.otherPeople.map(\.id) == ["other"])
+
+        let missingBC = RelationDirectory(people: people.filter { $0.id != "bc" }, showsPrivateDetails: false)
+        try require(missingBC.primary == nil && missingBC.photoWalls.isEmpty && missingBC.otherPeople.isEmpty)
     }
 
     private struct LegacyPhotoCache: Encodable {

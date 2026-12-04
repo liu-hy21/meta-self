@@ -939,7 +939,7 @@ struct FinanceModelSettingsScreen: View {
                     } label: {
                         Image(systemName: session.showsPrivateDetails ? "shield.fill" : "shield")
                     }
-                    .accessibilityLabel("完整视图")
+                    .accessibilityLabel("安全模式")
                     .accessibilityAddTraits(session.showsPrivateDetails ? .isSelected : [])
                     .accessibilityIdentifier("model-private-view")
                 }

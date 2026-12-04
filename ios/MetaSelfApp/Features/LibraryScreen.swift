@@ -122,7 +122,7 @@ private struct LibraryArticleScreen: View {
         message = nil
         if !current.contains(where: { $0.id == article.id }) {
             let lines = article.body.utf8.count(where: { $0 == 10 })
-            let index = current.firstIndex { $0.body.utf8.count(where: { $0 == 10 }) > lines } ?? current.endIndex
+            let index = current.firstIndex(where: { $0.body.utf8.count(where: { $0 == 10 }) > lines }) ?? current.endIndex
             current.insert(article, at: index)
         }
         articles = current

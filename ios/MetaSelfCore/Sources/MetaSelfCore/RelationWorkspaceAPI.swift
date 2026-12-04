@@ -333,6 +333,18 @@ extension APIClient {
         try await send(relationPath(id), accessToken: token)
     }
 
+    public func openRelationPhotoWall(named name: String, token: String) async throws -> RelationPersonRecord {
+        // Recheck on the server before creating a wall from an older cached directory.
+        var remote = self
+        remote.networkOnly = true
+        let people = try await remote.relationPeople(token: token)
+        if let existing = people.first(where: { RelationDirectory.matches($0.name, name) }) {
+            return existing
+        }
+        try Task.checkCancellation()
+        return try await remote.saveRelationPerson(nil, fields: ["name": name], kinds: [.other], token: token)
+    }
+
     public func saveRelationPerson(_ id: String?, fields: [String: String], kinds: [RelationKind], token: String) async throws -> RelationPersonRecord {
         var values: [String: Any] = ["name": fields["name"] ?? "", "kinds": kinds.map(\.rawValue)]
         if id != nil {
