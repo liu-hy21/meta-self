@@ -1,54 +1,22 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
-
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-
-import { prisma } from "@/lib/db";
-import { isLibraryVideoCategory, libraryVideoDir, libraryVideoLimit, libraryVideoMime } from "@/lib/library-video";
-import { getAppUser } from "@/lib/user";
+import { createLibraryVideo, VideoUploadError } from "@/lib/library-video-store";
+import { webRoute } from "@/lib/web-route";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request) {
-  const user = await getAppUser();
+export const POST = webRoute(async (userId, request: Request) => {
   const form = await request.formData();
   const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) redirect("/library/video?error=file");
-  if (file.size > libraryVideoLimit()) redirect("/library/video?error=size");
-
-  const kind = libraryVideoMime(file);
-  if (!kind) redirect("/library/video?error=type");
-
-  const rawTitle = String(form.get("title") ?? "").trim();
+  if (!(file instanceof File)) redirect("/library/video?error=file");
+  const title = String(form.get("title") ?? "");
   const category = String(form.get("category") ?? "");
-  if (!isLibraryVideoCategory(category)) redirect("/library/video?error=category");
-  const title = (rawTitle || file.name.replace(/\.[^.]+$/, "")).slice(0, 80);
-  const storedName = `${randomUUID()}.${kind.ext}`;
-  const dir = libraryVideoDir();
-  const fullPath = path.join(dir, storedName);
-  await mkdir(dir, { recursive: true });
-  await writeFile(fullPath, Buffer.from(await file.arrayBuffer()));
-
-  let createdId = "";
   try {
-    const created = await prisma.libraryVideo.create({
-      data: {
-        userId: user.id,
-        title,
-        category,
-        storedName,
-        mime: kind.mime,
-        sizeBytes: file.size,
-      },
-    });
-    createdId = created.id;
+    const video = await createLibraryVideo(userId, { filename: file.name, title, category, body: file.stream(), size: file.size });
+    revalidatePath("/library/video");
+    redirect(`/library/video?id=${video.id}`);
   } catch (error) {
-    await unlink(fullPath).catch(() => undefined);
+    if (error instanceof VideoUploadError) redirect(`/library/video?error=${error.code}`);
     throw error;
   }
-
-  revalidatePath("/library/video");
-  redirect(`/library/video?id=${createdId}`);
-}
+});

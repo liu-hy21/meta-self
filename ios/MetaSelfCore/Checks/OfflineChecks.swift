@@ -1,0 +1,98 @@
+import CoreGraphics
+import Foundation
+import MetaSelfCore
+
+enum OfflineChecks {
+    static func run() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try OfflineStore(scope: "https://a.example\nowner", root: root)
+        let snapshot = Data(#"{"data":{"profile":null,"logs":[],"page":1,"hasMore":false}}"#.utf8)
+        try await store.save(snapshot, key: "/mind?page=1")
+        let client = try APIClient(baseURL: URL(string: "https://must-not-connect.invalid")!)
+            .usingOfflineStore(store).disallowingNetwork(true)
+        let profile = try await client.mindWorkspace(accessToken: "expired-token")
+        try expect(profile.logs.isEmpty, "Local reads must not require a live token")
+        let log: MindLog
+        do { log = try await client.addMindLog(emotion: "离线心情", psyche: "断网保存", accessToken: "expired-token") }
+        catch { throw Failure(message: "Local log response failed: \(error); fixture: \(String(decoding: await store.status().pending.first?.result ?? Data(), as: UTF8.self))") }
+        let reopened = try OfflineStore(scope: "https://a.example\nowner", root: root)
+        try expect(await reopened.status().pending.count == 1, "Outbox must survive process restart")
+        let restored = try await client.mindWorkspace(accessToken: "expired-token")
+        try expect(restored.logs.first?.id == log.id, "Record and operation must commit together")
+        try await store.save(snapshot, key: "/mind?page=1")
+        let pendingView = try await client.mindWorkspace(accessToken: "expired-token")
+        try expect(pendingView.logs.count == 1, "A remote refresh cannot overwrite pending edits")
+        let other = try OfflineStore(scope: "https://a.example\nother", root: root)
+        let otherServer = try OfflineStore(scope: "https://b.example\nowner", root: root)
+        try expect(await other.read("/mind?page=1") == nil, "Accounts must be isolated")
+        try expect(await otherServer.read("/mind?page=1") == nil, "Servers must be isolated")
+        do {
+            _ = try await client.workWorkspace(accessToken: "expired-token")
+            throw Failure(message: "Missing offline data must not become an empty workspace")
+        } catch OfflineError.unavailable {}
+
+        try expect(HouseholdAsset.parseYuan("12.34") == 1234, "Currency must preserve cents")
+        try expect(HouseholdAsset.parseYuan("0") == 0 && HouseholdAsset.parseYuan("1.001") == nil,
+                   "An asset may be worth zero, but cannot contain fractional cents")
+        let bounds = CGRect(x: 0, y: 0, width: 350, height: 340)
+        let tiles = HouseholdAssetMap.frames(values: [8_000, 4_000, 0], in: bounds)
+        let areas = tiles.map { $0.width * $0.height }
+        try expect(areas.count == 3 && areas[0] > areas[1] && areas[1] > areas[2] && areas[2] > 0,
+                   "The asset map must weight tiles while giving zero-value objects room")
+        try expect(abs(areas.reduce(0, +) - bounds.width * bounds.height) < 0.01, "Tiles must fill the map")
+
+        let assetStore = try OfflineStore(scope: "household-assets", root: root)
+        let localAssets = client.usingOfflineStore(assetStore)
+        let asset = try await localAssets.saveHouseholdAsset(existing: nil, name: "Camera", valueFen: 450099, accessToken: "expired-token")
+        _ = try await localAssets.saveHouseholdAsset(existing: asset, name: asset.name, valueFen: 500000, accessToken: "expired-token")
+        let reopenedAssets = try OfflineStore(scope: "household-assets", root: root)
+        let offlineAssets = client.usingOfflineStore(reopenedAssets)
+        let assets = try await offlineAssets.householdAssets(accessToken: "expired-token")
+        try expect(assets.count == 1 && assets.first?.valueFen == 500000, "An offline asset and its edited value must survive restart")
+
+        let source = root.appendingPathComponent("original")
+        try Data("attachment".utf8).write(to: source)
+        let saved = try await store.saveAsset(source: source, key: "private-photo", ext: "jpg")
+        let cached = try await reopened.assetURL(key: "private-photo", ext: "jpg", expectedSize: 10)
+        try expect(cached == saved, "Attachments must survive a store restart")
+        try Data("corruption".utf8).write(to: saved)
+        try expect(try await store.assetURL(key: "private-photo", ext: "jpg") == nil, "Corrupt attachments must not be shown")
+
+        let messages = (1...161).map { index -> [String: Any] in
+            ["id": "msg-\(index)", "time": "2026-10-01 12:00:00", "sender": index % 2 == 0 ? "我" : "bc",
+             "isSelf": index % 2 == 0, "kind": "text", "text": "消息\(index)"]
+        }
+        let archiveData = try JSONSerialization.data(withJSONObject: ["messages": messages, "total": 161,
+            "nextCursor": NSNull(), "meta": ["available": true]])
+        let archive = try JSONDecoder().decode(RelationChatPage.self, from: archiveData)
+        try expect(archive.filtered(["page": "2"]).messages.count == 80, "Local chat pagination must preserve page size")
+        try expect(archive.filtered(["page": "3"]).messages.count == 1, "Final chat page must be complete")
+        try expect(archive.filtered(["sender": "self"]).total == 80, "Local sender filter must match the server")
+        try expect(archive.filtered(["search": "消息161"]).messages.first?.id == "msg-161", "Search must work across the complete archive")
+        try expect(archive.filtered(["start": "2026-10-02"]).total == 0, "Date filters must exclude out-of-range records")
+
+        // Force a disk commit failure and prove in-memory state is not published.
+        let blocked = try OfflineStore(scope: "blocked", root: root)
+        try await blocked.save(snapshot, key: "/mind?page=1")
+        let directory = await blocked.directory
+        let moved = root.appendingPathComponent("moved")
+        try FileManager.default.moveItem(at: directory, to: moved)
+        try Data().write(to: directory)
+        do {
+            _ = try await blocked.enqueue(path: ["mind", "logs"], method: "POST", body: Data(#"{"emotion":"must fail"}"#.utf8))
+            throw Failure(message: "Disk failure must reject local save")
+        } catch let failure as Failure { throw failure } catch {}
+        try expect(await blocked.status().pending.isEmpty, "Disk failure must not publish a queued operation")
+        try expect(await blocked.read("/mind?page=1") == snapshot, "Disk failure must preserve the last committed record")
+
+        try await store.acknowledge(log.id)
+        try expect(await store.status().pending.isEmpty, "Confirmed operations must leave the outbox")
+        print("Offline checks passed: restart, atomic writes, account isolation, expired-token reads, attachments and chat filtering.")
+    }
+
+    private static func expect(_ value: Bool, _ message: String) throws {
+        if !value { throw Failure(message: message) }
+    }
+    private struct Failure: Error { let message: String }
+}

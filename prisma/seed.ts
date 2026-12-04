@@ -11,6 +11,8 @@ async function main() {
     return;
   }
 
+  if (bcrypt.truncates(password)) throw new Error("SEED_PASSWORD 不能超过 72 个 UTF-8 字节");
+
   const passwordHash = await bcrypt.hash(password, 12);
   const user = await prisma.user.upsert({
     where: { email },
@@ -21,6 +23,11 @@ async function main() {
       reportSchedule: { create: {} },
     },
     update: {},
+  });
+
+  await prisma.user.updateMany({
+    where: { id: user.id, passwordHash: "local" },
+    data: { passwordHash },
   });
 
   await prisma.bodyProfile.upsert({

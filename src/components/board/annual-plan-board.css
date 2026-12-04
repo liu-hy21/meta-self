@@ -1,7 +1,7 @@
 .annual-board { --annual-line:#d9cebd; --annual-muted:#76664f; padding:20px 24px; max-width:1600px; margin:auto; color:var(--ink); font-family:"PingFang SC","Microsoft YaHei",sans-serif; }
 .annual-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:24px; margin-bottom:24px; }
 .annual-header h1 { font-size:20px; font-weight:600; letter-spacing:.02em; }
-.annual-actions { display:flex; align-items:center; gap:12px; }
+.annual-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 .annual-actions span { font-size:13px; }
 .annual-actions button { background:#29251f; color:#fff8ec; padding:10px 20px; border:1px solid #29251f; border-radius:8px; cursor:pointer; }
 .annual-actions button:disabled { opacity:.6; cursor:wait; }

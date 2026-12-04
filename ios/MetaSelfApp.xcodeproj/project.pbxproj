@@ -1,0 +1,394 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+/* Begin PBXBuildFile section */
+		D20000000000000000000005 /* FinanceDashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000005; };
+		D20000000000000000000004 /* OfflineSyncScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000004; };
+		D20000000000000000000001 /* MetaSelfHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000001; };
+		D20000000000000000000002 /* MetaSelfHomeEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002; };
+		D20000000000000000000003 /* MetaSelfHomePressStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000003; };
+		C20000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000001; };
+		A20000000000000000000001 /* MetaSelfApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000001 /* MetaSelfApp.swift */; };
+		A20000000000000000000002 /* AppSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* AppSession.swift */; };
+		A20000000000000000000003 /* SessionVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000003 /* SessionVault.swift */; };
+		A20000000000000000000004 /* AppCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000004 /* AppCache.swift */; };
+		A20000000000000000000005 /* Connectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000005 /* Connectivity.swift */; };
+		A20000000000000000000006 /* AccountScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000006 /* AccountScreens.swift */; };
+		A20000000000000000000007 /* AnnualPlanScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000007 /* AnnualPlanScreen.swift */; };
+		A20000000000000000000008 /* MetaSelfCore in Frameworks */ = {isa = PBXBuildFile; productRef = A80000000000000000000002 /* MetaSelfCore */; };
+		B20000000000000000000001 /* MetaSelfAppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001; };
+		A20000000000000000000009 /* FamilyScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000A; };
+		A2000000000000000000000A /* BodyScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000B; };
+		A2000000000000000000000B /* RelationScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000C; };
+		A2000000000000000000000C /* PlayPlacesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000D; };
+		A20000000000000000000010 /* PlayHubScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000010; };
+		A20000000000000000000011 /* EnglishTravelScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000011; };
+		A20000000000000000000012 /* PlayCommerceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000012; };
+		A20000000000000000000013 /* PlayEditors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000013; };
+		A20000000000000000000014 /* PlayVideoScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000014; };
+		A20000000000000000000015 /* FinanceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000015; };
+		A20000000000000000000020 /* MindWorkspaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000020; };
+		A20000000000000000000021 /* BodyWorkspaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000021; };
+		D20000000000000000000006 /* BodyDashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000006; };
+		A20000000000000000000022 /* WorkWorkspaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000022; };
+		D2000000000000000000000A /* ImportedPhotoFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000000A; };
+		D2000000000000000000000F /* PhotoViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000000F; };
+		D2000000000000000000000B /* WorkCredentialGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000000B; };
+		D2000000000000000000000C /* PlayQuotesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000000C; };
+		D2000000000000000000000D /* BodyReimbursementsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000000D; };
+		D2000000000000000000000E /* HouseholdAssetsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000000E; };
+		D20000000000000000000009 /* WorkAssetsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000009; };
+		A20000000000000000000023 /* RelationWorkspaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000023; };
+		A20000000000000000000024 /* RelationPersonScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000024; };
+		A20000000000000000000025 /* RelationAnalysisScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000025; };
+		A20000000000000000000026 /* RelationPersonaScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000026; };
+		A20000000000000000000028 /* LibraryScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000028; };
+		A20000000000000000000029 /* KitchenWorkspaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000029; };
+		D20000000000000000000007 /* KitchenDashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000007; };
+		A2000000000000000000002A /* FamilyChoresSupportScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000002A; };
+		D20000000000000000000008 /* ChoresDashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000008; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		D30000000000000000000005 /* FinanceDashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Features/FinanceDashboardViews.swift; sourceTree = "<group>"; };
+		D30000000000000000000004 /* OfflineSyncScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Features/OfflineSyncScreen.swift; sourceTree = "<group>"; };
+		D30000000000000000000001 /* MetaSelfHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfHomeScreen.swift; sourceTree = "<group>"; };
+		D30000000000000000000002 /* MetaSelfHomeEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfHomeEntry.swift; sourceTree = "<group>"; };
+		D30000000000000000000003 /* MetaSelfHomePressStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfHomePressStyle.swift; sourceTree = "<group>"; };
+		C30000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A30000000000000000000001 /* MetaSelfApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfApp.swift; sourceTree = "<group>"; };
+		A30000000000000000000002 /* AppSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSession.swift; sourceTree = "<group>"; };
+		A30000000000000000000003 /* SessionVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionVault.swift; sourceTree = "<group>"; };
+		A30000000000000000000004 /* AppCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCache.swift; sourceTree = "<group>"; };
+		A30000000000000000000005 /* Connectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connectivity.swift; sourceTree = "<group>"; };
+		A30000000000000000000006 /* AccountScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountScreens.swift; sourceTree = "<group>"; };
+		A30000000000000000000007 /* AnnualPlanScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnualPlanScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A30000000000000000000009 /* MetaSelfApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MetaSelfApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B30000000000000000000001 /* MetaSelfAppUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfAppUITests.swift; sourceTree = "<group>"; };
+		B30000000000000000000002 /* MetaSelfAppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MetaSelfAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A3000000000000000000000A /* FamilyScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyScreen.swift; sourceTree = "<group>"; };
+		A3000000000000000000000B /* BodyScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyScreen.swift; sourceTree = "<group>"; };
+		A3000000000000000000000C /* RelationScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationScreen.swift; sourceTree = "<group>"; };
+		A3000000000000000000000D /* PlayPlacesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayPlacesScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000010 /* PlayHubScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayHubScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000011 /* EnglishTravelScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnglishTravelScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000012 /* PlayCommerceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayCommerceScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000013 /* PlayEditors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayEditors.swift; sourceTree = "<group>"; };
+		A30000000000000000000014 /* PlayVideoScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayVideoScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000015 /* FinanceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000020 /* MindWorkspaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MindWorkspaceScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000021 /* BodyWorkspaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyWorkspaceScreen.swift; sourceTree = "<group>"; };
+		D30000000000000000000006 /* BodyDashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyDashboardViews.swift; sourceTree = "<group>"; };
+		A30000000000000000000022 /* WorkWorkspaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkWorkspaceScreen.swift; sourceTree = "<group>"; };
+		D3000000000000000000000A /* ImportedPhotoFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportedPhotoFile.swift; sourceTree = "<group>"; };
+		D3000000000000000000000F /* PhotoViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoViewer.swift; sourceTree = "<group>"; };
+		D3000000000000000000000B /* WorkCredentialGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkCredentialGallery.swift; sourceTree = "<group>"; };
+		D3000000000000000000000C /* PlayQuotesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayQuotesScreen.swift; sourceTree = "<group>"; };
+		D3000000000000000000000D /* BodyReimbursementsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyReimbursementsScreen.swift; sourceTree = "<group>"; };
+		D3000000000000000000000E /* HouseholdAssetsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdAssetsScreen.swift; sourceTree = "<group>"; };
+		D30000000000000000000009 /* WorkAssetsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkAssetsScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000023 /* RelationWorkspaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationWorkspaceScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000024 /* RelationPersonScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationPersonScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000025 /* RelationAnalysisScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationAnalysisScreens.swift; sourceTree = "<group>"; };
+		A30000000000000000000026 /* RelationPersonaScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationPersonaScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000028 /* LibraryScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreen.swift; sourceTree = "<group>"; };
+		A30000000000000000000029 /* KitchenWorkspaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitchenWorkspaceScreen.swift; sourceTree = "<group>"; };
+		D30000000000000000000007 /* KitchenDashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitchenDashboardViews.swift; sourceTree = "<group>"; };
+		A3000000000000000000002A /* FamilyChoresSupportScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyChoresSupportScreens.swift; sourceTree = "<group>"; };
+		D30000000000000000000008 /* ChoresDashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChoresDashboardViews.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C40000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C20000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+		A40000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A20000000000000000000008 /* MetaSelfCore in Frameworks */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A50000000000000000000001 = {
+			isa = PBXGroup;
+			children = (A50000000000000000000002 /* MetaSelfApp */, B50000000000000000000001 /* MetaSelfAppUITests */, A50000000000000000000006 /* Products */, );
+			sourceTree = "<group>";
+		};
+		A50000000000000000000002 /* MetaSelfApp */ = {
+			isa = PBXGroup;
+			children = (
+				A50000000000000000000003 /* App */,
+				A50000000000000000000004 /* Core */,
+				A50000000000000000000005 /* Features */,
+				A30000000000000000000008 /* Info.plist */,
+				C30000000000000000000001 /* Assets.xcassets */,
+			);
+			path = MetaSelfApp;
+			sourceTree = "<group>";
+		};
+		A50000000000000000000003 /* App */ = {
+			isa = PBXGroup;
+			children = (A30000000000000000000001 /* MetaSelfApp.swift */, A30000000000000000000002 /* AppSession.swift */, D30000000000000000000001 /* MetaSelfHomeScreen.swift */, D30000000000000000000002 /* MetaSelfHomeEntry.swift */, D30000000000000000000003 /* MetaSelfHomePressStyle.swift */, D30000000000000000000004 /* OfflineSyncScreen.swift */, D30000000000000000000005 /* FinanceDashboardViews.swift */, );
+			path = App;
+			sourceTree = "<group>";
+		};
+		A50000000000000000000004 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				A30000000000000000000003 /* SessionVault.swift */,
+				A30000000000000000000004 /* AppCache.swift */,
+				A30000000000000000000005 /* Connectivity.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		A50000000000000000000005 /* Features */ = {
+			isa = PBXGroup;
+			children = (A30000000000000000000006 /* AccountScreens.swift */, A30000000000000000000007 /* AnnualPlanScreen.swift */, A3000000000000000000000A /* FamilyScreen.swift */, A3000000000000000000000B /* BodyScreen.swift */, A3000000000000000000000C /* RelationScreen.swift */, A3000000000000000000000D /* PlayPlacesScreen.swift */, A30000000000000000000015 /* FinanceScreen.swift */, A30000000000000000000014 /* PlayVideoScreen.swift */, A30000000000000000000013 /* PlayEditors.swift */, A30000000000000000000012 /* PlayCommerceScreen.swift */, A30000000000000000000011 /* EnglishTravelScreen.swift */, A30000000000000000000010 /* PlayHubScreen.swift */, D3000000000000000000000C /* PlayQuotesScreen.swift */, D3000000000000000000000D /* BodyReimbursementsScreen.swift */, D3000000000000000000000E /* HouseholdAssetsScreen.swift */, A30000000000000000000026 /* RelationPersonaScreen.swift */, A3000000000000000000002A /* FamilyChoresSupportScreens.swift */, D30000000000000000000008 /* ChoresDashboardViews.swift */, A30000000000000000000029 /* KitchenWorkspaceScreen.swift */, D30000000000000000000007 /* KitchenDashboardViews.swift */, A30000000000000000000028 /* LibraryScreen.swift */, A30000000000000000000025 /* RelationAnalysisScreens.swift */, A30000000000000000000024 /* RelationPersonScreen.swift */, A30000000000000000000023 /* RelationWorkspaceScreen.swift */, A30000000000000000000022 /* WorkWorkspaceScreen.swift */, D30000000000000000000009 /* WorkAssetsScreen.swift */, D3000000000000000000000A /* ImportedPhotoFile.swift */, D3000000000000000000000F /* PhotoViewer.swift */, D3000000000000000000000B /* WorkCredentialGallery.swift */, A30000000000000000000021 /* BodyWorkspaceScreen.swift */, D30000000000000000000006 /* BodyDashboardViews.swift */, A30000000000000000000020 /* MindWorkspaceScreen.swift */, );
+			path = Features;
+			sourceTree = "<group>";
+		};
+		A50000000000000000000006 /* Products */ = {
+			isa = PBXGroup;
+			children = (A30000000000000000000009 /* MetaSelfApp.app */, B30000000000000000000002 /* MetaSelfAppUITests.xctest */, );
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B50000000000000000000001 /* MetaSelfAppUITests */ = {
+			isa = PBXGroup;
+			children = (B30000000000000000000001 /* MetaSelfAppUITests.swift */, );
+			path = MetaSelfAppUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000002 /* MetaSelfApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A70000000000000000000002;
+			buildPhases = (A40000000000000000000002 /* Sources */, A40000000000000000000001 /* Frameworks */, C40000000000000000000001 /* Resources */, );
+			buildRules = ();
+			dependencies = ();
+			name = MetaSelfApp;
+			packageProductDependencies = (A80000000000000000000002 /* MetaSelfCore */, );
+			productName = MetaSelfApp;
+			productReference = A30000000000000000000009 /* MetaSelfApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B10000000000000000000001 /* MetaSelfAppUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B70000000000000000000001;
+			buildPhases = (B40000000000000000000001 /* Sources */, );
+			buildRules = ();
+			dependencies = (B90000000000000000000001, );
+			name = MetaSelfAppUITests;
+			productName = MetaSelfAppUITests;
+			productReference = B30000000000000000000002;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {LastSwiftUpdateCheck = 1530; LastUpgradeCheck = 1530; };
+			buildConfigurationList = A70000000000000000000001;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ("zh-Hans", Base, );
+			mainGroup = A50000000000000000000001;
+			packageReferences = (A80000000000000000000001 /* MetaSelfCore */, );
+			productRefGroup = A50000000000000000000006 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A10000000000000000000002 /* MetaSelfApp */, B10000000000000000000001 /* MetaSelfAppUITests */, );
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A40000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A20000000000000000000001 /* MetaSelfApp.swift in Sources */,
+				D20000000000000000000005 /* FinanceDashboardViews.swift in Sources */,
+				D20000000000000000000004 /* OfflineSyncScreen.swift in Sources */,
+				D20000000000000000000001 /* MetaSelfHomeScreen.swift in Sources */,
+				D20000000000000000000002 /* MetaSelfHomeEntry.swift in Sources */,
+				D20000000000000000000003 /* MetaSelfHomePressStyle.swift in Sources */,
+				A20000000000000000000002 /* AppSession.swift in Sources */,
+				A20000000000000000000003 /* SessionVault.swift in Sources */,
+				A20000000000000000000004 /* AppCache.swift in Sources */,
+				A20000000000000000000005 /* Connectivity.swift in Sources */,
+				A20000000000000000000006 /* AccountScreens.swift in Sources */,
+				A20000000000000000000007 /* AnnualPlanScreen.swift in Sources */,
+				A20000000000000000000009 /* FamilyScreen.swift in Sources */,
+				A2000000000000000000000A /* BodyScreen.swift in Sources */,
+				A2000000000000000000000B /* RelationScreen.swift in Sources */,
+				A2000000000000000000000C /* PlayPlacesScreen.swift in Sources */,
+				A20000000000000000000015 /* FinanceScreen.swift in Sources */,
+				A20000000000000000000014 /* PlayVideoScreen.swift in Sources */,
+				A20000000000000000000013 /* PlayEditors.swift in Sources */,
+				A20000000000000000000012 /* PlayCommerceScreen.swift in Sources */,
+				A20000000000000000000011 /* EnglishTravelScreen.swift in Sources */,
+				A20000000000000000000010 /* PlayHubScreen.swift in Sources */,
+				D2000000000000000000000C /* PlayQuotesScreen.swift in Sources */,
+				D2000000000000000000000D /* BodyReimbursementsScreen.swift in Sources */,
+				D2000000000000000000000E /* HouseholdAssetsScreen.swift in Sources */,
+				A20000000000000000000026 /* RelationPersonaScreen.swift in Sources */,
+				A2000000000000000000002A /* FamilyChoresSupportScreens.swift in Sources */,
+				D20000000000000000000008 /* ChoresDashboardViews.swift in Sources */,
+				A20000000000000000000029 /* KitchenWorkspaceScreen.swift in Sources */,
+				D20000000000000000000007 /* KitchenDashboardViews.swift in Sources */,
+				A20000000000000000000028 /* LibraryScreen.swift in Sources */,
+				A20000000000000000000025 /* RelationAnalysisScreens.swift in Sources */,
+				A20000000000000000000024 /* RelationPersonScreen.swift in Sources */,
+				A20000000000000000000023 /* RelationWorkspaceScreen.swift in Sources */,
+				A20000000000000000000022 /* WorkWorkspaceScreen.swift in Sources */,
+				D20000000000000000000009 /* WorkAssetsScreen.swift in Sources */,
+				D2000000000000000000000A /* ImportedPhotoFile.swift in Sources */,
+				D2000000000000000000000F /* PhotoViewer.swift in Sources */,
+				D2000000000000000000000B /* WorkCredentialGallery.swift in Sources */,
+				A20000000000000000000021 /* BodyWorkspaceScreen.swift in Sources */,
+				D20000000000000000000006 /* BodyDashboardViews.swift in Sources */,
+				A20000000000000000000020 /* MindWorkspaceScreen.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B40000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (B20000000000000000000001 /* MetaSelfAppUITests.swift in Sources */, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B90000000000000000000001 = {isa = PBXTargetDependency; target = A10000000000000000000002 /* MetaSelfApp */; };
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A60000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				SDKROOT = iphoneos;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A60000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.4;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A60000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MetaSelfApp/Info.plist;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.metaself.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A60000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MetaSelfApp/Info.plist;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.metaself.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B60000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.metaself.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MetaSelfApp;
+			};
+			name = Debug;
+		};
+		B60000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.metaself.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MetaSelfApp;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A70000000000000000000001 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A60000000000000000000001 /* Debug */, A60000000000000000000002 /* Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A70000000000000000000002 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A60000000000000000000003 /* Debug */, A60000000000000000000004 /* Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B70000000000000000000001 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (B60000000000000000000001 /* Debug */, B60000000000000000000002 /* Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A80000000000000000000001 /* MetaSelfCore */ = {isa = XCLocalSwiftPackageReference; relativePath = MetaSelfCore; };
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A80000000000000000000002 /* MetaSelfCore */ = {isa = XCSwiftPackageProductDependency; package = A80000000000000000000001 /* MetaSelfCore */; productName = MetaSelfCore; };
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A10000000000000000000001 /* Project object */;
+}

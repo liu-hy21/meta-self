@@ -6,7 +6,7 @@ import { ChoresLogList } from "@/components/family/chores-log-list";
 import { ChoresModeSwitch } from "@/components/family/chores-mode-switch";
 import { ChoresWeeklyTodoList } from "@/components/family/chores-weekly-todo-list";
 import { choresPageQuery, isWeeklyChoreDone, parseChoresViewMode, type ChoresViewMode } from "@/lib/chores";
-import { prisma } from "@/lib/db";
+import { listChores } from "@/lib/family-chores-store";
 import { pageWrapHome } from "@/components/ui/form-shell";
 import { getAppUser } from "@/lib/user";
 
@@ -170,11 +170,7 @@ export default async function FamilyChoresPage({
   const mode = parseChoresViewMode(modeRaw);
   const boardMode = mode === "board";
 
-  const logs = await prisma.choreLog.findMany({
-    where: { userId: user.id },
-    orderBy: [{ doneOn: "desc" }, { createdAt: "desc" }],
-    take: 80,
-  });
+  const logs = await listChores(user.id);
 
   const editingLog = editId ? logs.find((log) => log.id === editId) ?? null : null;
   const showCreateForm = !editingLog && mode === "record" && (write === "1" || logs.length === 0);

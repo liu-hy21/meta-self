@@ -1,0 +1,401 @@
+import CryptoKit
+import Foundation
+
+public enum OfflineError: LocalizedError {
+    case unavailable, conflict, unsupported, invalidData
+    public var errorDescription: String? {
+        switch self {
+        case .unavailable: "这份数据还没有下载到手机，请联网同步一次。"
+        case .conflict: "服务器已有其他修改。本机内容已保留，请在同步设置中处理。"
+        case .unsupported: "这个操作需要联网完成。"
+        case .invalidData: "本机数据无法读取，原文件已保留，请重试。"
+        }
+    }
+}
+
+public struct OfflineOperation: Codable, Identifiable, Sendable {
+    public let id: String
+    public let path: String
+    public let method: String
+    public let body: Data
+    public let base: Data?
+    public let result: Data
+    public let createdAt: Date
+    public var problem: String?
+}
+
+public struct OfflineStatus: Sendable {
+    public let responses: Int
+    public let pending: [OfflineOperation]
+    public let lastSync: Date?
+    public let bytes: Int
+}
+
+/// A private durable replica, not URLCache. One atomic state write commits optimistic
+/// records and their outbox together. Files are namespaced by server AND account.
+public actor OfflineStore {
+    private struct State: Codable {
+        var responses: [String: Data] = [:]
+        var pending: [OfflineOperation] = []
+        var lastSync: Date?
+        var recovered: [OfflineOperation]?
+    }
+    public let directory: URL
+    private var state: State
+    private let file: URL
+    private var remoteMutationCount = 0
+
+    public func mutationRevision() -> Int { remoteMutationCount }
+    public func noteRemoteMutation() { remoteMutationCount += 1 }
+
+    public init(scope: String, root: URL? = nil) throws {
+        let root = try root ?? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                     appropriateFor: nil, create: true)
+            .appendingPathComponent("MetaSelfOffline", isDirectory: true)
+        directory = root.appendingPathComponent(Self.digest(Data(scope.utf8)), isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                               attributes: [.posixPermissions: 0o700])
+        file = directory.appendingPathComponent("replica.json")
+        if FileManager.default.fileExists(atPath: file.path) {
+            #if os(iOS)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: file.path)
+            #endif
+            do { state = try JSONDecoder().decode(State.self, from: Data(contentsOf: file)) }
+            catch { throw OfflineError.invalidData }
+        } else { state = State() }
+    }
+
+    public static func key(_ path: [String], query: [URLQueryItem] = []) -> String {
+        var parts = URLComponents()
+        parts.path = "/" + path.joined(separator: "/")
+        if !query.isEmpty {
+            parts.queryItems = query.sorted { ($0.name, $0.value ?? "") < ($1.name, $1.value ?? "") }
+        }
+        return parts.string ?? parts.path
+    }
+
+    public func read(_ key: String) -> Data? { state.responses[key] }
+
+    public func assetURL(key: String, ext: String, expectedSize: Int? = nil) throws -> URL? {
+        let url = assetPath(key: key, ext: ext)
+        let manifest = url.appendingPathExtension("sha256")
+        guard FileManager.default.fileExists(atPath: url.path),
+              let checksum = try? String(contentsOf: manifest, encoding: .utf8) else { return nil }
+        if let expectedSize, try url.resourceValues(forKeys: [.fileSizeKey]).fileSize != expectedSize { return nil }
+        guard try fileDigest(url) == checksum else { return nil }
+        return url
+    }
+
+    public func saveAsset(source: URL, key: String, ext: String) throws -> URL {
+        let target = assetPath(key: key, ext: ext)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let checksum = try fileDigest(source)
+        let staging = directory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.copyItem(at: source, to: staging)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        #if os(iOS)
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: staging.path)
+        #endif
+        if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+        try FileManager.default.moveItem(at: staging, to: target)
+        try Data(checksum.utf8).write(to: target.appendingPathExtension("sha256"), options: .atomic)
+        return target
+    }
+
+    public func saveAsset(data: Data, key: String, ext: String) throws {
+        let staging = directory.appendingPathComponent(UUID().uuidString)
+        #if os(iOS)
+        try data.write(to: staging, options: [.atomic, .completeFileProtection])
+        #else
+        try data.write(to: staging, options: .atomic)
+        #endif
+        defer { try? FileManager.default.removeItem(at: staging) }
+        _ = try saveAsset(source: staging, key: key, ext: ext)
+    }
+
+    func archiveCredentialPhoto(data: Data, key: String, ext: String) throws {
+        if let existing = try assetURL(key: key, ext: ext, expectedSize: data.count) {
+            guard try fileDigest(existing) == Self.digest(data) else { throw OfflineError.conflict }
+            return
+        }
+        try saveAsset(data: data, key: key, ext: ext)
+    }
+
+    private func assetPath(key: String, ext: String) -> URL {
+        let suffix = ext.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        return directory.appendingPathComponent("assets", isDirectory: true)
+            .appendingPathComponent(Self.digest(Data(key.utf8)), isDirectory: true)
+            .appendingPathComponent("file").appendingPathExtension(suffix)
+    }
+
+    private func fileDigest(_ url: URL) throws -> String {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var digest = SHA256()
+        while let data = try file.read(upToCount: 1024 * 1024), !data.isEmpty { digest.update(data: data) }
+        return digest.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    public func save(_ bytes: Data, key: String) throws {
+        // Remote refresh cannot overwrite a locally edited workspace.
+        if state.pending.contains(where: { Self.workspace(for: $0.path) == key }) { return }
+        var response = bytes
+        if key == Self.workWorkspaceKey, let previous = state.responses[key] {
+            let savedPhotos = try Self.workPayload(previous).credentials.filter {
+                ($0["mime"] as? String)?.lowercased().hasPrefix("image/") == true
+            }
+            if !savedPhotos.isEmpty {
+                var incoming = try Self.workPayload(bytes)
+                let ids = Set(incoming.credentials.compactMap { $0["id"] as? String })
+                incoming.credentials.insert(contentsOf: savedPhotos.filter {
+                    guard let id = $0["id"] as? String else { return false }
+                    return !ids.contains(id)
+                }, at: 0)
+                response = try Self.encodeWorkPayload(incoming)
+            }
+        } else if key == Self.reimbursementKey, let previous = state.responses[key] {
+            let old = try Self.reimbursementRows(previous)
+            let fresh = try Self.reimbursementRows(response)
+            let ids = Set(fresh.compactMap { $0["id"] as? String })
+            let preserved = old.filter { row in
+                guard let id = row["id"] as? String else { return false }
+                return !ids.contains(id)
+            }
+            response = try JSONSerialization.data(withJSONObject: ["data": fresh + preserved], options: [.sortedKeys])
+        }
+        guard state.responses[key] != response else { return }
+        var next = state
+        next.responses[key] = response
+        try commit(next)
+    }
+
+    func rememberReimbursement(_ record: BodyReimbursement) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let row = try JSONSerialization.jsonObject(with: encoder.encode(record)) as? [String: Any] else {
+            throw OfflineError.invalidData
+        }
+        let rows = try state.responses[Self.reimbursementKey].map(Self.reimbursementRows) ?? []
+        let updated = [row] + rows.filter { $0["id"] as? String != record.id }
+        try save(JSONSerialization.data(withJSONObject: ["data": updated], options: [.sortedKeys]), key: Self.reimbursementKey)
+    }
+
+    private static let reimbursementKey = key(["body", "reimbursements"])
+
+    private static func reimbursementRows(_ bytes: Data) throws -> [[String: Any]] {
+        guard let envelope = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+              let rows = envelope["data"] as? [[String: Any]] else { throw OfflineError.invalidData }
+        return rows
+    }
+
+    func rememberCredentialPhoto(_ photo: WorkCredential) throws {
+        let key = Self.workWorkspaceKey
+        var workspace: WorkPayload = try state.responses[key].map { try Self.workPayload($0) } ?? ([:], [])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let record = try JSONSerialization.jsonObject(with: encoder.encode(photo)) as? [String: Any] else {
+            throw OfflineError.invalidData
+        }
+        workspace.credentials.removeAll { $0["id"] as? String == photo.id }
+        workspace.credentials.insert(record, at: 0)
+        var next = state
+        next.responses[key] = try Self.encodeWorkPayload(workspace)
+        try commit(next)
+    }
+
+    private static let workWorkspaceKey = key(["work", "workspace"])
+    private typealias WorkPayload = (data: [String: Any], credentials: [[String: Any]])
+
+    private static func workPayload(_ bytes: Data) throws -> WorkPayload {
+        guard let envelope = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+              let data = envelope["data"] as? [String: Any],
+              let credentials = data["credentials"] as? [[String: Any]] else {
+            throw OfflineError.invalidData
+        }
+        return (data, credentials)
+    }
+
+    private static func encodeWorkPayload(_ workspace: WorkPayload) throws -> Data {
+        var data = workspace.data
+        data["credentials"] = workspace.credentials
+        if data["logs"] == nil { data["logs"] = [] }
+        return try JSONSerialization.data(withJSONObject: ["data": data], options: [.sortedKeys])
+    }
+
+    public func status() -> OfflineStatus {
+        OfflineStatus(responses: state.responses.count, pending: state.pending, lastSync: state.lastSync,
+                      bytes: state.responses.values.reduce(0) { $0 + $1.count })
+    }
+
+    public func markSynced() throws {
+        var next = state; next.lastSync = .now; try commit(next)
+    }
+
+    public func markProblem(_ id: String, message: String) throws {
+        var next = state
+        if let index = next.pending.firstIndex(where: { $0.id == id }) { next.pending[index].problem = message }
+        try commit(next)
+    }
+
+    public func retry(_ id: String) throws {
+        var next = state
+        if let index = next.pending.firstIndex(where: { $0.id == id }) { next.pending[index].problem = nil }
+        try commit(next)
+    }
+
+    public func acknowledge(_ id: String) throws {
+        var next = state
+        next.pending.removeAll { $0.id == id }
+        try commit(next)
+    }
+
+    public func resolve(_ id: String, serverBase: String?, keepLocal: Bool) throws {
+        guard let operation = state.pending.first(where: { $0.id == id }) else { return }
+        let related = state.pending.filter { $0.path == operation.path }
+        // Keep an independent recovery file before a user resolves local edits.
+        let recovery = directory.appendingPathComponent("recovery-\(UUID().uuidString).json")
+        let backup = try JSONEncoder().encode(related)
+        #if os(iOS)
+        try backup.write(to: recovery, options: [.atomic, .completeFileProtection])
+        #else
+        try backup.write(to: recovery, options: .atomic)
+        #endif
+        var next = state
+        next.recovered = (next.recovered ?? []) + related
+        next.pending.removeAll { $0.path == operation.path }
+        if keepLocal {
+            guard operation.method != "POST", let serverBase else { throw OfflineError.conflict }
+            var merged: [String: Any] = [:]
+            for item in related {
+                let fields = try JSONSerialization.jsonObject(with: item.body) as? [String: Any] ?? [:]
+                merged.merge(fields) { _, latest in latest }
+            }
+            next.pending.append(OfflineOperation(id: UUID().uuidString, path: operation.path, method: operation.method,
+                body: try JSONSerialization.data(withJSONObject: merged, options: [.sortedKeys]),
+                base: Data(serverBase.utf8), result: operation.result, createdAt: .now))
+        }
+        try commit(next)
+    }
+
+    public func exportReplica() throws -> URL {
+        // A consistent point-in-time export, including pending operations.
+        let url = directory.appendingPathComponent("MetaSelf-offline-export.json")
+        #if os(iOS)
+        try JSONEncoder().encode(state).write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try JSONEncoder().encode(state).write(to: url, options: .atomic)
+        #endif
+        return url
+    }
+
+    public static func supports(_ path: [String], method: String) -> Bool {
+        let key = path.joined(separator: "/")
+        if ["mind/profile", "work/profile"].contains(key) { return method == "PATCH" }
+        if ["mind/logs", "work/logs", "family/chores", "family/support", "family/assets", "play/quotes"].contains(key) {
+            return method == "POST"
+        }
+        if path.count == 4 && path.starts(with: ["family", "chores"]) && path.last == "completion" { return method == "PUT" }
+        return path.count == 3 && path[0] == "family" && ["chores", "support", "assets"].contains(path[1]) && method == "PATCH"
+    }
+
+    /// Build a response with the same shape as the existing API so feature views
+    /// consume the local record immediately. All queueable writes go through this,
+    /// even online, to survive a crash between server commit and acknowledgement.
+    public func enqueue(path: [String], method: String, body: Data) throws -> Data {
+        guard Self.supports(path, method: method),
+              var fields = try JSONSerialization.jsonObject(with: body) as? [String: Any] else {
+            throw OfflineError.unsupported
+        }
+        let pathKey = "/" + path.joined(separator: "/")
+        let workspaceKey = Self.workspace(for: pathKey)
+        let isQuote = pathKey == "/play/quotes"
+        let isAsset = workspaceKey == "/family/assets"
+        let arrayResponse = isQuote || isAsset || path.starts(with: ["family", "support"])
+        var envelope: [String: Any]
+        if let bytes = state.responses[workspaceKey],
+           let cached = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] {
+            envelope = cached
+        } else if isQuote || (isAsset && method == "POST") {
+            envelope = ["data": []]
+        } else {
+            throw OfflineError.unavailable
+        }
+        let operationID = UUID().uuidString
+        for (key, value) in fields {
+            if let text = value as? String { fields[key] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? NSNull() : text.trimmingCharacters(in: .whitespacesAndNewlines) as Any }
+        }
+        let isProfile = path.last == "profile"
+        let createdAt = Date.now
+        let now = createdAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        var root = envelope["data"] as? [String: Any] ?? [:]
+        var base: [String: Any]?
+        let field = path[0] == "family" ? "items" : "logs"
+        var items: [[String: Any]] = arrayResponse
+            ? (envelope["data"] as? [[String: Any]] ?? [])
+            : (root[field] as? [[String: Any]] ?? [])
+
+        if isProfile {
+            base = root["profile"] as? [String: Any]
+            var merged = base ?? [:]
+            for (key, value) in fields { merged[key] = value }
+            if path[0] == "mind" { merged["updatedAt"] = now }
+            fields = merged
+            root["profile"] = merged
+        } else if method == "PATCH" || method == "PUT" {
+            let recordID = method == "PUT" ? path[path.count - 2] : path.last
+            guard let index = items.firstIndex(where: { $0["id"] as? String == recordID }) else { throw OfflineError.unavailable }
+            base = items[index]
+            var merged = items[index]
+            if method == "PUT" {
+                let completed = fields["completed"] as? Bool ?? false
+                merged["completedAt"] = completed ? now as Any : NSNull()
+                merged["completedThisWeek"] = completed
+            } else { for (key, value) in fields { merged[key] = value } }
+            fields = merged; items[index] = merged
+        } else {
+            fields["id"] = operationID
+            if isQuote {
+                fields["createdAt"] = now
+            } else if path[0] == "family" && path[1] == "chores" {
+                fields["doneOn"] = now; fields["completedAt"] = NSNull(); fields["completedThisWeek"] = false
+            } else if path[0] != "family" { fields["writtenOn"] = now }
+            items.insert(fields, at: 0)
+        }
+        if !isProfile {
+            if arrayResponse { envelope["data"] = items }
+            else { root[field] = items }
+        }
+        if !arrayResponse { envelope["data"] = root }
+        let result = try JSONSerialization.data(withJSONObject: ["data": fields], options: [.sortedKeys])
+        let operation = OfflineOperation(id: operationID, path: pathKey, method: method, body: body,
+                                        base: try base.map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) },
+                                        result: result, createdAt: createdAt)
+        var next = state
+        next.responses[workspaceKey] = try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
+        next.pending.append(operation)
+        try commit(next)
+        remoteMutationCount += 1
+        return result
+    }
+
+    private static func workspace(for path: String) -> String {
+        if path == "/play/quotes" { return path }
+        if path == "/family/assets" || path.hasPrefix("/family/assets/") { return "/family/assets" }
+        if path.hasPrefix("/mind/") { return "/mind?page=1" }
+        if path.hasPrefix("/work/") { return "/work/workspace" }
+        if path.hasPrefix("/family/support") { return "/family/support" }
+        return "/family/chores"
+    }
+
+    private func commit(_ next: State) throws {
+        let bytes = try JSONEncoder().encode(next)
+        #if os(iOS)
+        try bytes.write(to: file, options: [.atomic, .completeFileProtection])
+        #else
+        try bytes.write(to: file, options: .atomic)
+        #endif
+        state = next // Never publish an optimistic save before disk commit succeeds.
+    }
+
+    public static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+}

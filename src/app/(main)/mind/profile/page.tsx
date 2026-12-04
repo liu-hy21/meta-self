@@ -24,8 +24,7 @@ export default async function MindProfilePage({
       <Block title="情绪" editing={edit === "emotion"} editHref="/mind/profile?edit=emotion">
         {edit === "emotion" ? (
           <form action={upsertMindProfile} className="grid gap-4">
-            <Hidden name="psycheNote" value={profile?.psycheNote} />
-            <Hidden name="stressNote" value={profile?.stressNote} />
+            <input type="hidden" name="section" value="emotion" />
             <div>
               <label className={labelClass()} htmlFor="emotionWords">
                 常见情绪
@@ -68,8 +67,7 @@ export default async function MindProfilePage({
       <Block title="心理" editing={edit === "psyche"} editHref="/mind/profile?edit=psyche">
         {edit === "psyche" ? (
           <form action={upsertMindProfile} className="grid gap-4">
-            <Hidden name="emotionWords" value={profile?.emotionWords} />
-            <Hidden name="emotionLevel" value={profile?.emotionLevel} />
+            <input type="hidden" name="section" value="psyche" />
             <div>
               <label className={labelClass()} htmlFor="psycheNote">
                 当前状态
@@ -97,10 +95,6 @@ export default async function MindProfilePage({
       <MindNpdGuide />
     </div>
   );
-}
-
-function Hidden({ name, value }: { name: string; value?: string | number | null }) {
-  return <input type="hidden" name={name} value={value ?? ""} />;
 }
 
 function Block({

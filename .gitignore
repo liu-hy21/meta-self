@@ -51,3 +51,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Swift package build output
+/ios/MetaSelfCore/.build/
+/ios/MetaSelfCore/.swiftpm/
+
+# Local device archives and signing exports
+/builds/
+
+# Xcode per-user state
+xcuserdata/

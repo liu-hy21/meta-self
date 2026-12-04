@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { signOut } from "@/app/actions/session";
 import { usePathname } from "next/navigation";
 
 import { articleTopicLabel } from "@/lib/library-article";
@@ -83,6 +84,9 @@ export function TopBar({ navigationToggle }: { navigationToggle?: React.ReactNod
         ) : null}
         <h1 className="truncate text-sm font-semibold">{titleFor(pathname)}</h1>
       </div>
+      <form action={signOut} className="ml-auto shrink-0">
+        <button type="submit" className="section-button min-h-11 px-2 text-xs">退出登录</button>
+      </form>
     </header>
   );
 }

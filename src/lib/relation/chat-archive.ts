@@ -79,7 +79,10 @@ async function getCachedArchive(sourceKey: string) {
   if (!cache.has(sourceKey)) {
     cache.set(sourceKey, readArchive(sourceKey));
   }
-  return cache.get(sourceKey)!;
+  const archive = await cache.get(sourceKey)!;
+  // Retry missing files so a restored archive is visible without restarting.
+  if (!archive) cache.delete(sourceKey);
+  return archive;
 }
 
 function unavailableMeta(sourceKey: string, error: string): ChatArchiveMeta {

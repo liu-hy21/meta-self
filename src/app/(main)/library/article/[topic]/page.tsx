@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { createLibraryArticleEntry } from "@/app/actions/data";
 import { SaveButton } from "@/components/body/save-button";
 import { backClass, fieldClass, labelClass, pageWrap, submitClass } from "@/components/ui/form-shell";
-import { prisma } from "@/lib/db";
-import { articleBodyLineCount, articleTopicLabel, articleTopics } from "@/lib/library-article";
+import { articleTopicLabel, articleTopics } from "@/lib/library-article";
+import { readLibraryArticles } from "@/lib/library-article-store";
 import { getAppUser } from "@/lib/user";
 
 export default async function ArticleTopicPage({
@@ -20,11 +20,7 @@ export default async function ArticleTopicPage({
   const label = articleTopicLabel(topic);
   if (!label) notFound();
 
-  const entries = (
-    await prisma.libraryArticleEntry.findMany({
-      where: { userId: user.id, topic },
-    })
-  ).toSorted((a, b) => articleBodyLineCount(a.body) - articleBodyLineCount(b.body));
+  const entries = await readLibraryArticles(user.id, topic);
   const editing = edit === "1";
   const base = `/library/article/${topic}`;
 

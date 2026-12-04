@@ -40,8 +40,8 @@ export function libraryVideoFile(storedName: string) {
   return path.join(VIDEO_DIR, storedName);
 }
 
-export function libraryVideoMime(file: File) {
-  const ext = file.name.split(".").pop()?.toLowerCase();
+export function libraryVideoMime(filename: string) {
+  const ext = /\.([^.]+)$/.exec(filename)?.[1]?.toLowerCase();
   if (ext === "mp4" || ext === "webm" || ext === "mov") return { ext, mime: MIME_BY_EXT[ext] };
   return null;
 }

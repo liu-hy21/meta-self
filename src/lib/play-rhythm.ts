@@ -1,13 +1,7 @@
-export const PLAY_RHYTHM_CATEGORIES = [
-  { key: "moments", label: "如何发朋友圈" },
-  { key: "image", label: "如何做个人形象" },
-  { key: "chat", label: "如何聊天" },
-  { key: "judge", label: "如何判断人" },
-  { key: "advance", label: "如何推进" },
-  { key: "longterm", label: "如何谈的长久" },
-] as const;
+import { categories } from "../../ios/MetaSelfCore/Sources/MetaSelfCore/Resources/PlayGuide.json";
 
-export type PlayRhythmCategory = (typeof PLAY_RHYTHM_CATEGORIES)[number]["key"];
+export type PlayRhythmCategory = "moments" | "image" | "chat" | "judge" | "advance" | "longterm";
+export const PLAY_RHYTHM_CATEGORIES = categories as ReadonlyArray<{ key: PlayRhythmCategory; label: string }>;
 export type PlayTab = "approach" | "places" | "rhythm";
 
 export type PlayRhythmEntryDraft = {

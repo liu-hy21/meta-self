@@ -4,22 +4,58 @@ import { saveAnnualPlan } from "@/app/actions/annual-plan";
 import type { AnnualPlanContent } from "@/lib/annual-plan";
 import "./annual-plan-board.css";
 
-export function AnnualPlanBoard({ initial }: { initial: AnnualPlanContent }) {
+export function AnnualPlanBoard({ initial, initialVersion }: { initial: AnnualPlanContent; initialVersion: number }) {
   const [content, setContent] = useState(initial);
+  const [version, setVersion] = useState(initialVersion);
+  const [conflict, setConflict] = useState<{ content: AnnualPlanContent; version: number } | null>(null);
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
   function change(group: number, value: string, task?: number, step?: number) {
     setContent(current => current.map((item, index) => index !== group ? item : task === undefined ? { ...item, name: value } : { ...item, tasks: item.tasks.map((entry, n) => n !== task ? entry : step === undefined ? { ...entry, title: value } : { ...entry, steps: entry.steps.map((text, s) => s === step ? value : text) }) }));
-    setMessage("未保存");
+    if (!conflict) setMessage("未保存");
   }
+
+  function submit(expectedVersion: number) {
+    startTransition(async () => {
+      try {
+        const result = await saveAnnualPlan({ content, version: expectedVersion });
+        if (result.status === "saved") {
+          setVersion(result.version);
+          setConflict(null);
+          setMessage("已保存");
+        } else if (result.status === "conflict") {
+          setConflict(result.latest);
+          setMessage("服务器上的规划已更新，当前草稿仍保留。");
+        } else {
+          setMessage(result.message);
+        }
+      } catch {
+        setMessage("连接失败，内容已保留，请重试。");
+      }
+    });
+  }
+
   return <form className="annual-board" onSubmit={event => {
     event.preventDefault();
-    startTransition(async () => {
-      try { const result = await saveAnnualPlan(content); setMessage(result.ok ? "已保存" : result.error ?? "保存失败"); }
-      catch { setMessage("连接失败，内容已保留，请重试。"); }
-    });
+    if (!pending && !conflict) submit(version);
   }}>
-    <header className="annual-header"><h1>2027 年三三制年度规划</h1><div className="annual-actions"><span role="status">{message}</span><button disabled={pending}>{pending ? "保存中…" : "保存规划"}</button></div></header>
+    <header className="annual-header">
+      <h1>2027 年三三制年度规划</h1>
+      <div className="annual-actions">
+        <span role="status">{message}</span>
+        {conflict ? <>
+          <button type="button" disabled={pending} onClick={() => {
+            setContent(conflict.content);
+            setVersion(conflict.version);
+            setConflict(null);
+            setMessage("已载入服务器版本");
+          }}>载入服务器版本</button>
+          <button type="button" disabled={pending} onClick={() => submit(conflict.version)}>
+            {pending ? "保存中…" : "用草稿覆盖"}
+          </button>
+        </> : <button disabled={pending}>{pending ? "保存中…" : "保存规划"}</button>}
+      </div>
+    </header>
     <fieldset disabled={pending} className="annual-fields"><table className="annual-table">
       <caption className="sr-only">三个年度板块，每个板块三个子任务，每个子任务三项拆解</caption>
       <colgroup><col className="annual-col-group" /><col className="annual-col-task" /><col /></colgroup>

@@ -3,11 +3,9 @@ import { SectionDropdown } from "@/components/ui/section-dropdown";
 import { SectionDisclosure } from "@/components/ui/section-disclosure";
 
 import { fieldClass, labelClass, pageWrap, submitClass } from "@/components/ui/form-shell";
-import { prisma } from "@/lib/db";
-import { LIBRARY_VIDEO_CATEGORIES, libraryVideoCategory, libraryVideoTitle, type LibraryVideoCategory } from "@/lib/library-video";
+import { LIBRARY_VIDEO_CATEGORIES, type LibraryVideoCategory } from "@/lib/library-video";
 import { getAppUser } from "@/lib/user";
-
-const VIDEO_PAGE_SIZE = 10;
+import { getLibraryVideo, listLibraryVideos } from "@/lib/library-video-store";
 
 const errors: Record<string, string> = {
   file: "先选一个视频文件。",
@@ -55,21 +53,10 @@ export default async function VideoLibraryPage({
   const user = await getAppUser();
   const { id, error, page, edit } = await searchParams;
   const requestedPage = Math.max(1, Number.parseInt(page ?? "1", 10) || 1);
-  const allVideos = (await prisma.libraryVideo.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: "desc" },
-  })).sort((left, right) => {
-    const leftRank = LIBRARY_VIDEO_CATEGORIES.indexOf(libraryVideoCategory(left.title, left.category));
-    const rightRank = LIBRARY_VIDEO_CATEGORIES.indexOf(libraryVideoCategory(right.title, right.category));
-    return leftRank - rightRank || right.createdAt.getTime() - left.createdAt.getTime();
-  });
-  const totalVideos = allVideos.length;
-  const totalPages = Math.max(1, Math.ceil(totalVideos / VIDEO_PAGE_SIZE));
-  const currentPage = Math.min(requestedPage, totalPages);
-  const videos = allVideos.slice((currentPage - 1) * VIDEO_PAGE_SIZE, currentPage * VIDEO_PAGE_SIZE);
-  const selectedVideo = id ? allVideos.find((video) => video.id === id) ?? null : null;
-  const editingVideo = edit ? allVideos.find((video) => video.id === edit) ?? null : null;
-  const current = selectedVideo ?? videos[0] ?? null;
+  const [{ videos, selected: current, page: currentPage, totalPages }, editingVideo] = await Promise.all([
+    listLibraryVideos(user.id, requestedPage, id),
+    edit ? getLibraryVideo(user.id, edit) : null,
+  ]);
   const message = error ? errors[error] : null;
   const pageHref = (nextPage: number) => {
     const params = new URLSearchParams({ page: String(nextPage) });
@@ -144,8 +131,7 @@ export default async function VideoLibraryPage({
               {videos.map((video) => {
                 const active = video.id === current?.id;
                 const editing = video.id === editingVideo?.id;
-                const category = libraryVideoCategory(video.title, video.category);
-                const title = libraryVideoTitle(video.title);
+                const { category, title } = video;
                 return (
                   <li key={video.id} className="section-video-row">
                     {editing ? (

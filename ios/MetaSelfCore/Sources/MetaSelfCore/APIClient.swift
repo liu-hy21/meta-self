@@ -1,0 +1,272 @@
+import Foundation
+
+public enum APIError: Error, Equatable, Sendable {
+    case invalidServerURL
+    case invalidResponse
+    case httpStatus(Int)
+    case server(status: Int, code: String, message: String, requestID: String?)
+}
+
+public struct APIClient: Sendable {
+    private let baseURL: URL
+    let session: URLSession
+    var offlineStore: OfflineStore?
+    var networkOnly = false
+    var offlineOnly = false
+
+    public func disallowingNetwork(_ value: Bool) -> Self {
+        var copy = self; copy.offlineOnly = value; return copy
+    }
+
+    public func usingOfflineStore(_ store: OfflineStore, networkOnly: Bool = false) -> Self {
+        var copy = self
+        copy.offlineStore = store
+        copy.networkOnly = networkOnly
+        return copy
+    }
+
+    public init(baseURL: URL) throws {
+        guard let components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
+              let host = components.host?.lowercased(), !host.isEmpty,
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil else {
+            throw APIError.invalidServerURL
+        }
+
+        let loopback = ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host)
+        var allowsHTTP = loopback
+        #if DEBUG
+        // Physical-device development connects to the Mac over a private LAN.
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        let octets = parts.compactMap { Int($0) }
+        if parts.count == 4 && octets.count == 4 && octets.allSatisfy({ (0...255).contains($0) }) {
+            allowsHTTP = allowsHTTP || octets[0] == 10 ||
+                (octets[0] == 192 && octets[1] == 168) ||
+                (octets[0] == 172 && (16...31).contains(octets[1]))
+        }
+        #endif
+        let scheme = components.scheme?.lowercased()
+        guard scheme == "https" || (scheme == "http" && allowsHTTP) else {
+            throw APIError.invalidServerURL
+        }
+
+        self.baseURL = baseURL.appendingPathComponent("api").appendingPathComponent("v1")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 120
+        session = URLSession(configuration: configuration, delegate: RejectRedirects(), delegateQueue: nil)
+    }
+
+    public func login(email: String, password: String) async throws -> MobileCredentials {
+        let body = try JSONEncoder().encode(LoginInput(email: email, password: password))
+        return try await send(["auth", "login"], method: "POST", body: body)
+    }
+
+    public func refresh(refreshToken: String) async throws -> MobileCredentials {
+        let body = try JSONEncoder().encode(RefreshInput(refreshToken: refreshToken))
+        return try await send(["auth", "refresh"], method: "POST", body: body)
+    }
+
+    public func logout(refreshToken: String) async throws {
+        let body = try JSONEncoder().encode(RefreshInput(refreshToken: refreshToken))
+        let _: LogoutResult = try await send(["auth", "logout"], method: "POST", body: body)
+    }
+
+    public func currentUser(accessToken: String) async throws -> AccountProfile {
+        try await send(["me"], accessToken: accessToken)
+    }
+
+    public func dashboard(accessToken: String) async throws -> Dashboard {
+        try await send(["dashboard"], accessToken: accessToken)
+    }
+
+    public func annualPlan(accessToken: String) async throws -> AnnualPlan {
+        try await send(["annual-plan", "2027"], accessToken: accessToken)
+    }
+
+    public func saveAnnualPlan(content: [AnnualPlan.Section], version: Int, accessToken: String) async throws -> AnnualPlan {
+        let body = try JSONEncoder().encode(PlanUpdate(content: content, version: version))
+        return try await send(["annual-plan", "2027"], method: "PUT", body: body, accessToken: accessToken)
+    }
+
+    public func familyWorld(accessToken: String) async throws -> FamilyWorld {
+        try await send(["family", "lazy-world"], accessToken: accessToken)
+    }
+
+    public func addShoppingItem(name: String, accessToken: String) async throws -> FamilyShoppingItem {
+        let body = try JSONEncoder().encode(ShoppingInput(name: name))
+        return try await send(["family", "shopping-items"], method: "POST", body: body, accessToken: accessToken)
+    }
+
+    public func setShoppingItem(id: String, completed: Bool, accessToken: String) async throws -> FamilyShoppingItem {
+        let body = try JSONEncoder().encode(ShoppingCompletion(completed: completed))
+        return try await send(["family", "shopping-items", id], method: "PATCH", body: body, accessToken: accessToken)
+    }
+
+    public func playPlaces(accessToken: String) async throws -> PlayPlaces {
+        try await send(["play", "places"], accessToken: accessToken)
+    }
+
+    public func recentBodyMeasures(accessToken: String) async throws -> [BodyMeasure] {
+        try await send(["body", "recent"], accessToken: accessToken)
+    }
+
+    public func recordWeight(_ draft: WeightDraft, accessToken: String) async throws -> BodyMeasure {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let body = try encoder.encode(draft)
+        return try await send(["body", "records"], method: "POST", body: body, accessToken: accessToken)
+    }
+
+    public func recentRelationPhotos(accessToken: String) async throws -> RelationPeopleAndPhotos {
+        try await send(["relation", "recent"], accessToken: accessToken)
+    }
+
+    public func uploadRelationPhoto(_ draft: RelationPhotoDraft, accessToken: String) async throws -> RelationPhotoSummary {
+        let boundary = UUID().uuidString
+        var body = Data()
+        for (name, value) in [("clientOperationId", draft.clientOperationId.uuidString), ("caption", draft.caption)] {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8))
+        body.append(draft.jpeg)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        let uploaded: RelationPhotoSummary = try await send(
+            ["relation", "people", draft.personId, "photos"],
+            method: "POST", body: body, contentType: "multipart/form-data; boundary=\(boundary)", accessToken: accessToken
+        )
+        try await offlineStore?.saveAsset(data: draft.jpeg, key: "relation-photo/" + uploaded.id, ext: "image")
+        return uploaded
+    }
+
+    public func relationPhotoData(id: String, accessToken: String) async throws -> Data {
+        let key = "relation-photo/" + id
+        if let saved = try await offlineStore?.assetURL(key: key, ext: "image") { return try Data(contentsOf: saved) }
+        if offlineOnly { throw OfflineError.unavailable }
+        let (data, response) = try await perform(["relation", "photo", id], accept: "image/*", accessToken: accessToken)
+        guard response.mimeType?.hasPrefix("image/") == true else { throw APIError.invalidResponse }
+        try await offlineStore?.saveAsset(data: data, key: key, ext: "image")
+        return data
+    }
+
+    func send<Value: Decodable>(
+        _ path: [String], method: String = "GET", body: Data? = nil, contentType: String = "application/json",
+        accessToken: String? = nil, query: [URLQueryItem] = []
+    ) async throws -> Value {
+        let key = OfflineStore.key(path, query: query)
+        let persist = method == "GET" && path.first != "auth" && path.first != "sync" && path != ["me"]
+        if let offlineStore, !networkOnly {
+            if persist, let cached = await offlineStore.read(key) {
+                return try decode(cached)
+            }
+            if OfflineStore.supports(path, method: method), let body {
+                let local = try await offlineStore.enqueue(path: path, method: method, body: body)
+                return try decode(local)
+            }
+        }
+        if offlineOnly { throw OfflineError.unavailable }
+        let (bytes, _) = try await perform(
+            path, method: method, body: body, contentType: contentType, accessToken: accessToken, query: query
+        )
+        let value: Value = try decode(bytes)
+        if method != "GET", path.first != "auth", path.first != "sync" {
+            await offlineStore?.noteRemoteMutation()
+        }
+        if persist, let offlineStore {
+            if path.last == "archive" {
+                let archive: RelationChatPage = try decode(bytes)
+                guard archive.meta.available, archive.nextCursor == nil, archive.messages.count == archive.total else { throw OfflineError.invalidData }
+            }
+            let envelope = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
+            let stored = try JSONSerialization.data(withJSONObject: ["data": envelope?["data"] ?? NSNull()], options: [.sortedKeys])
+            try await offlineStore.save(stored, key: key)
+        }
+        return value
+    }
+
+    func decode<Value: Decodable>(_ bytes: Data) throws -> Value {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer().decode(String.self)
+            let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+            if let date = try? fractional.parse(value) { return date }
+            return try Date.ISO8601FormatStyle().parse(value)
+        }
+        guard let envelope = try? decoder.decode(SuccessEnvelope<Value>.self, from: bytes) else {
+            throw APIError.invalidResponse
+        }
+        return envelope.data
+    }
+
+    private func perform(
+        _ path: [String], method: String = "GET", body: Data? = nil, contentType: String = "application/json",
+        accept: String = "application/json", accessToken: String?, query: [URLQueryItem] = []
+    ) async throws -> (Data, HTTPURLResponse) {
+        let request = try makeRequest(
+            path, method: method, body: body, contentType: body == nil ? nil : contentType,
+            accept: accept, accessToken: accessToken, query: query
+        )
+        let (bytes, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw APIError.invalidResponse }
+        guard (200..<300).contains(response.statusCode) else {
+            throw responseError(status: response.statusCode, bytes: bytes)
+        }
+        return (bytes, response)
+    }
+
+    func makeRequest(
+        _ path: [String], method: String = "GET", body: Data? = nil, contentType: String? = nil,
+        accept: String = "application/json", accessToken: String? = nil, query: [URLQueryItem] = []
+    ) throws -> URLRequest {
+        let base = path.reduce(baseURL) { $0.appendingPathComponent($1) }
+        let url: URL
+        if query.isEmpty {
+            url = base
+        } else {
+            guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else {
+                throw APIError.invalidServerURL
+            }
+            components.queryItems = query
+            guard let resolved = components.url else { throw APIError.invalidServerURL }
+            url = resolved
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
+        if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    func responseError(status: Int, bytes: Data) -> APIError {
+        let failure = try? JSONDecoder().decode(FailureEnvelope.self, from: bytes)
+        guard let error = failure?.error else { return .httpStatus(status) }
+        return .server(status: status, code: error.code, message: error.message, requestID: failure?.meta?.requestId)
+    }
+}
+
+private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
+private struct LoginInput: Encodable { let email: String; let password: String }
+private struct RefreshInput: Encodable { let refreshToken: String }
+private struct LogoutResult: Decodable { let loggedOut: Bool }
+private struct ShoppingInput: Encodable { let name: String }
+private struct ShoppingCompletion: Encodable { let completed: Bool }
+private struct PlanUpdate: Encodable { let content: [AnnualPlan.Section]; let version: Int }
+private struct SuccessEnvelope<Value: Decodable>: Decodable { let data: Value }
+
+private struct FailureEnvelope: Decodable {
+    struct Problem: Decodable { let code: String; let message: String }
+    struct Meta: Decodable { let requestId: String }
+    let error: Problem?
+    let meta: Meta?
+}

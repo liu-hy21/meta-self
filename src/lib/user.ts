@@ -1,26 +1,15 @@
-import { prisma } from "@/lib/db";
+import { cache } from "react";
+import { redirect } from "next/navigation";
+import { readWebSessionUser } from "@/lib/web-session";
 
-const LOCAL_EMAIL = "owner@metaself.local";
+export const getWebUser = cache(readWebSessionUser);
 
-/** 单人本地使用，不走登录。 */
 export async function getAppUser() {
-  const existing = await prisma.user.findUnique({
-    where: { email: LOCAL_EMAIL },
-  });
-  if (existing) return existing;
-
-  return prisma.user.create({
-    data: {
-      email: LOCAL_EMAIL,
-      passwordHash: "local",
-      displayName: "我",
-      bodyProfile: { create: {} },
-      reportSchedule: { create: {} },
-    },
-  });
+  const user = await getWebUser();
+  if (!user) redirect("/login");
+  return user;
 }
 
 export async function getAppUserId() {
-  const user = await getAppUser();
-  return user.id;
+  return (await getAppUser()).id;
 }

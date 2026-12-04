@@ -4,10 +4,14 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 const requiredDelegates = [
   "annualPlan",
+  "mobileSession",
+  "mobileSyncOperation",
+  "webSession",
   "familyLazyPlan",
   "familyShoppingItem",
   "relationPhoto",
   "medicalVisitLog",
+  "bodyReimbursement",
   "choreLog",
   "kitchenSeasoning",
   "kitchenVegetable",
@@ -15,11 +19,14 @@ const requiredDelegates = [
   "kitchenDish",
   "kitchenCleaning",
   "workCredential",
+  "workAsset",
+  "playQuote",
   "financeHolding",
   "financeHoldingLog",
   "financeQqqPlan",
   "financeGoldPlan",
   "familySupportContact",
+  "householdAsset",
   "relationMetricLedger",
   "bodyMeasureLog",
   "bodyExamLog",
@@ -58,9 +65,7 @@ function getPrismaClient() {
     void cached.$disconnect();
   }
   const client = createPrismaClient();
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.prisma = client;
-  }
+  globalForPrisma.prisma = client;
   return client;
 }
 

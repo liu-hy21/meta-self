@@ -4,6 +4,14 @@ export function normalizeShoppingName(name: string) {
   return name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+export function parseShoppingName(value: unknown) {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  const normalized = normalizeShoppingName(name);
+  if (!normalized || name.length > 120 || normalized.length > 120) return null;
+  return { name, normalized };
+}
+
 export function parseIngredients(text: string) {
   const seen = new Set<string>();
   return text.split(/[\n、，,；;]/).map((line) => {

@@ -1,0 +1,61 @@
+import Foundation
+
+extension APIClient {
+    public func currentOfflineBase(path: String, token: String) async throws -> String? {
+        struct Snapshot: Decodable { let base: String? }
+        let result: Snapshot = try await send(["sync", "mutations"], accessToken: token, query: [URLQueryItem(name: "path", value: path)])
+        return result.base
+    }
+
+    public func sendOfflineOperation(_ operation: OfflineOperation, token: String) async throws {
+        struct Input: Encodable {
+            let id: String
+            let path: String
+            let method: String
+            let body: String
+            let base: String?
+            let createdAt: Date
+        }
+        struct Receipt: Decodable { let accepted: Bool }
+        let input = Input(id: operation.id, path: operation.path, method: operation.method,
+                          body: String(decoding: operation.body, as: UTF8.self),
+                          base: operation.base.map { String(decoding: $0, as: UTF8.self) }, createdAt: operation.createdAt)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var field = encoder.singleValueContainer()
+            try field.encode(date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+        }
+        let _: Receipt = try await send(["sync", "mutations"], method: "POST", body: encoder.encode(input), accessToken: token)
+    }
+
+    public func downloadRelationArchive(_ personID: String, token: String) async throws -> RelationChatPage {
+        try await send(["relation", "people", personID, "archive"], accessToken: token)
+    }
+
+    public func localRelationChat(_ personID: String, filters: [String: String]) async throws -> RelationChatPage? {
+        guard let offlineStore,
+              let bytes = await offlineStore.read(OfflineStore.key(["relation", "people", personID, "archive"])) else { return nil }
+        let archive: RelationChatPage = try decode(bytes)
+        return archive.filtered(filters)
+    }
+}
+
+extension RelationChatPage {
+    public func filtered(_ filters: [String: String]) -> RelationChatPage {
+        let search = (filters["search"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = messages.filter { message in
+            let day = String(message.time.prefix(10))
+            if let start = filters["start"], !start.isEmpty, day < start { return false }
+            if let end = filters["end"], !end.isEmpty, day > end { return false }
+            if filters["sender"] == "self", !message.isSelf { return false }
+            if filters["sender"] == "other", message.isSelf { return false }
+            if let kind = filters["kind"], !kind.isEmpty, kind != "all", message.kind != kind { return false }
+            return search.isEmpty || "\(message.id) \(message.sender) \(message.text)".localizedStandardContains(search)
+        }
+        let page = max(1, min(Int(filters["page"] ?? "1") ?? 1, 100_000))
+        let start = min((page - 1) * 80, matches.count)
+        let end = min(start + 80, matches.count)
+        return RelationChatPage(messages: Array(matches[start..<end]), total: matches.count,
+                                nextCursor: end < matches.count ? end : nil, meta: meta)
+    }
+}

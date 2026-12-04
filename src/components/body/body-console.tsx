@@ -1,6 +1,7 @@
 "use client";
 
-import type { BodyExamLog, BodyExamLogImage, BodyMeasureLog, MedicalVisitLog, SleepLog } from "@prisma/client";
+import type { BodyMeasureSummary } from "@/lib/body-measure-store";
+import type { BodyExamLog, BodyExamLogImage, MedicalVisitLog, SleepLog } from "@prisma/client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -34,7 +35,7 @@ export function BodyConsole({
   identity: React.ReactNode;
   diet: React.ReactNode;
   heightCm: number | null;
-  measures: BodyMeasureLog[];
+  measures: BodyMeasureSummary[];
   exams: BodyExamLogWithImages[];
   sleepLogs: SleepLog[];
   medicalLogs: MedicalVisitLog[];

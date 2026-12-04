@@ -2,6 +2,16 @@ generator client {
   provider = "prisma-client-js"
 }
 
+model MobileSyncOperation {
+  id          String   @id @default(cuid())
+  userId      String
+  operationId String   @db.VarChar(36)
+  fingerprint String   @db.VarChar(64)
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, operationId])
+}
+
 datasource db {
   provider = "mysql"
   url      = env("DATABASE_URL")
@@ -107,6 +117,8 @@ model User {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
+  mobileSessions        MobileSession[]
+  webSessions           WebSession[]
   bodyProfile           BodyProfile?
   bodyDiet              BodyDiet?
   bodySleepHabit        BodySleepHabit?
@@ -115,12 +127,14 @@ model User {
   bodyExamLogs          BodyExamLog[]
   bodyInfoLogs          BodyInfoLog[]
   medicalVisitLogs      MedicalVisitLog[]
+  bodyReimbursements    BodyReimbursement[]
   aiAdviceLogs          AiAdviceLog[]
   mindProfile           MindProfile?
   mindInfoLogs          MindInfoLog[]
   workProfile           WorkProfile?
   workInfoLogs          WorkInfoLog[]
   workCredentials       WorkCredential[]
+  workAssets            WorkAsset[]
   relationProfile       RelationProfile?
   relationInfoLogs      RelationInfoLog[]
   relationChatArchives  RelationChatArchive[]
@@ -142,6 +156,8 @@ model User {
   familyShoppingItems   FamilyShoppingItem[]
   kitchenCleanings      KitchenCleaning[]
   familySupportContacts FamilySupportContact[]
+  householdAssets       HouseholdAsset[]
+  playQuotes            PlayQuote[]
   playDistricts         PlayDistrict[]
   playRhythmEntries     PlayRhythmEntry[]
   trips                 Trip[]
@@ -164,12 +180,15 @@ model User {
 }
 
 model AnnualPlan {
-  id String @id @default(cuid())
-  userId String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  year Int
-  content Json
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year      Int
+  content   Json
+  version   Int      @default(1)
   updatedAt DateTime @updatedAt
+  updatedBy String
+
   @@unique([userId, year])
 }
 
@@ -254,7 +273,9 @@ model BodyMeasureLog {
   waistCm    Float?
   thighCm    Float?
   createdAt  DateTime @default(now())
+  clientOperationId String? @db.VarChar(36)
 
+  @@unique([userId, clientOperationId])
   @@index([userId, logDate])
 }
 
@@ -307,6 +328,38 @@ model MedicalVisitLog {
   createdAt  DateTime @default(now())
 
   @@index([userId, visitedOn])
+}
+
+enum BodyReimbursementMaterial {
+  INVOICE
+  MEDICAL_RECORD
+  EXPENSE_LIST
+}
+
+model BodyReimbursement {
+  id          String                   @id @db.Char(36)
+  userId      String
+  user        User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day         DateTime                 @db.Date
+  fingerprint String                   @db.Char(64)
+  createdAt   DateTime                 @default(now())
+  images      BodyReimbursementImage[]
+
+  @@index([userId, day, createdAt])
+}
+
+model BodyReimbursementImage {
+  id              String                    @id @db.VarChar(64)
+  reimbursementId String                   @db.Char(36)
+  reimbursement   BodyReimbursement        @relation(fields: [reimbursementId], references: [id], onDelete: Cascade)
+  kind            BodyReimbursementMaterial
+  position        Int
+  storedName      String
+  mime            String
+  sizeBytes       Int
+  sha256          String                    @db.Char(64)
+
+  @@unique([reimbursementId, position])
 }
 
 model ChoreLog {
@@ -507,6 +560,21 @@ model WorkCredential {
   @@index([userId, createdAt])
 }
 
+model WorkAsset {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  operationId  String   @db.Char(36)
+  originalName String
+  storedName   String
+  sizeBytes    Int
+  sha256       String   @db.Char(64)
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, operationId])
+  @@index([userId, createdAt])
+}
+
 model RelationProfile {
   id        String   @id @default(cuid())
   userId    String   @unique
@@ -623,6 +691,35 @@ model FinanceLargeExpense {
   createdAt   DateTime                @default(now())
 
   @@index([userId, occurredOn])
+}
+
+enum PlayQuoteCategory {
+  WANG_CHUAN
+  OTHER
+}
+
+model PlayQuote {
+  id        String            @id @default(cuid())
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  PlayQuoteCategory
+  text      String            @db.Text
+  author    String?           @db.VarChar(120)
+  createdAt DateTime          @default(now())
+
+  @@index([userId, createdAt, id])
+}
+
+model HouseholdAsset {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @db.VarChar(120)
+  valueFen  BigInt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, valueFen])
 }
 
 model PlayDistrict {
@@ -857,7 +954,9 @@ model RelationPhoto {
   mime       String
   caption    String         @default("") @db.VarChar(160)
   createdAt  DateTime       @default(now())
+  clientOperationId String? @db.VarChar(36)
 
+  @@unique([personId, clientOperationId])
   @@index([personId, createdAt])
 }
 
@@ -996,4 +1095,27 @@ model ReportSchedule {
   lastMonthlyAt   DateTime?
   nextBiweeklyDue DateTime?
   nextMonthlyDue  DateTime?
+}
+
+
+model MobileSession {
+  id               String   @id @default(cuid())
+  userId           String
+  accessTokenHash  String   @unique @db.Char(64)
+  refreshTokenHash String   @unique @db.Char(64)
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model WebSession {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique @db.Char(64)
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

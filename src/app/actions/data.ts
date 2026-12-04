@@ -15,45 +15,27 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 
-import { articleTopicLabel } from "@/lib/library-article";
+import { addLibraryArticle } from "@/lib/library-article-store";
 import { getAppUserId } from "@/lib/user";
-import {
-  bodyExamImageDir,
-  bodyExamImageExt,
-  bodyExamImageLimit,
-  bodyExamImageMaxFiles,
-  bodyExamImageMime,
-} from "@/lib/body-exam-image";
+import { addChore, editChore, updateWeeklyCompletion } from "@/lib/family-chores-store";
+import { addSupportContact, editSupportContact } from "@/lib/family-support-store";
+import { addMindLog, saveMindProfile } from "@/lib/mind-workspace";
+import { saveBodyDiet, saveBodyExamReport, saveBodyIdentity, saveBodySleep, saveBodyVisit } from "@/lib/body-workspace-store";
+import { createBodyMeasure } from "@/lib/body-measure-store";
 import { calendarDateInTimezone } from "@/lib/dates";
-import { sleepDurationHours } from "@/lib/sleep-log";
+import { addPlayDistrict, addPlayTrip, addPlayTripEntry } from "@/lib/play-places-store";
 import { parsePlayRhythmEntryDraft, parsePlayRhythmRedirectPath } from "@/lib/play-rhythm";
-import { choresPageQuery, isWeeklyChoreDone, parseChoresViewMode } from "@/lib/chores";
-import { parseKitchenUsageFrequency, type KitchenActionState } from "@/lib/kitchen";
-import { parseCleaningCadence } from "@/lib/kitchen-cleaning";
-import { parseDishDifficulty } from "@/lib/kitchen-dish";
-import {
-  computeTotalCnyMinor,
-  financeHoldingConfigs,
-  holdingAccountLabel,
-  holdingsMapToJson,
-  isMarketPricedHolding,
-  shanghaiCalendarDate,
-  validateFinanceHoldingsForm,
-} from "@/lib/finance-holdings";
-import type { FinanceHoldingAccount } from "@prisma/client";
-import { fetchFinanceMarketQuotes } from "@/lib/finance-market-quotes";
-import { resolveFinancePricesForSave, sharesToAmountMinor } from "@/lib/finance-prices";
+import { choresPageQuery, parseChoresViewMode } from "@/lib/chores";
+import type { KitchenActionState } from "@/lib/kitchen";
+import { kitchenDraft, deleteKitchenEntry, saveKitchenEntry } from "@/lib/kitchen-store";
+import { createFinanceExpense, updateFinanceExpense } from "@/lib/finance-expenses-store";
+import { saveFinanceHoldings } from "@/lib/finance-holdings-store";
 import { askFinanceExpenseAgent } from "@/lib/finance-expense-agent";
 import { prisma } from "@/lib/db";
 import { generateReportForUser } from "@/lib/reports/generate";
 import { generateRelationAiReport } from "@/lib/relation/ai-analysis";
 import { analyzeRelationPerson } from "@/lib/relation/analysis";
-import {
-  workCredentialDir,
-  workCredentialExt,
-  workCredentialLimit,
-  workCredentialMime,
-} from "@/lib/work-credential";
+import { appendWorkLog, saveWorkCredential, saveWorkProfile } from "@/lib/work-store";
 
 function revalidateApp() {
   revalidatePath("/");
@@ -93,11 +75,7 @@ export async function upsertBodyProfile(formData: FormData) {
     bloodType,
   };
 
-  await prisma.bodyProfile.upsert({
-    where: { userId },
-    create: { userId, ...profileData },
-    update: profileData,
-  });
+  await saveBodyIdentity(userId, profileData);
   revalidateApp();
   return { ok: true };
 }
@@ -127,11 +105,7 @@ export async function upsertBodyDiet(formData: FormData) {
     carbFoods: optionalText(formData, "carbFoods"),
     vitaminFoods: optionalText(formData, "vitaminFoods"),
   };
-  await prisma.bodyDiet.upsert({
-    where: { userId },
-    create: { userId, ...data },
-    update: data,
-  });
+  await saveBodyDiet(userId, data);
   revalidateApp();
   return { ok: true };
 }
@@ -199,17 +173,16 @@ export async function upsertBodyExam(formData: FormData) {
 export async function upsertMindProfile(formData: FormData) {
   const userId = await getAppUserId();
   const level = optionalNumber(formData, "emotionLevel");
-  const data = {
+  const section = formData.get("section");
+  const emotion = {
     emotionWords: optionalText(formData, "emotionWords"),
     emotionLevel: level != null && level >= 1 && level <= 5 ? Math.round(level) : null,
+  };
+  const psyche = {
     psycheNote: optionalText(formData, "psycheNote"),
     stressNote: optionalText(formData, "stressNote"),
   };
-  await prisma.mindProfile.upsert({
-    where: { userId },
-    create: { userId, ...data },
-    update: data,
-  });
+  await saveMindProfile(userId, section === "emotion" ? emotion : section === "psyche" ? psyche : { ...emotion, ...psyche });
   revalidateApp();
   redirect("/mind/profile");
 }
@@ -220,9 +193,7 @@ export async function createMindInfoLog(formData: FormData) {
   const psyche = optionalText(formData, "psyche");
   if (!emotion && !psyche) return;
 
-  await prisma.mindInfoLog.create({
-    data: { userId, writtenOn: new Date(), emotion, psyche },
-  });
+  await addMindLog(userId, emotion, psyche);
   revalidateApp();
   redirect("/mind/profile");
 }
@@ -239,11 +210,7 @@ export async function upsertWorkProfile(formData: FormData) {
     retired: optionalText(formData, "retired"),
     studyHistory: optionalText(formData, "studyHistory"),
   };
-  await prisma.workProfile.upsert({
-    where: { userId },
-    create: { userId, ...data },
-    update: data,
-  });
+  await saveWorkProfile(userId, data);
   revalidateApp();
   redirect("/work/profile?tab=profile");
 }
@@ -254,39 +221,8 @@ export async function createWorkCredential(formData: FormData) {
   const file = formData.get("file");
   const back = "/work/profile?tab=credentials";
 
-  if (!name || !(file instanceof File) || file.size === 0) {
-    redirect(`${back}&error=required`);
-  }
-  if (file.size > workCredentialLimit()) {
-    redirect(`${back}&error=size`);
-  }
-
-  const ext = workCredentialExt(file);
-  if (!ext) {
-    redirect(`${back}&error=type`);
-  }
-
-  const storedName = `${randomUUID()}.${ext}`;
-  const dir = workCredentialDir();
-  const fullPath = path.join(dir, storedName);
-  await mkdir(dir, { recursive: true });
-  await writeFile(fullPath, Buffer.from(await file.arrayBuffer()));
-
-  try {
-    await prisma.workCredential.create({
-      data: {
-        userId,
-        name: name.slice(0, 120),
-        storedName,
-        originalName: file.name.slice(0, 255),
-        mime: workCredentialMime(ext),
-        sizeBytes: file.size,
-      },
-    });
-  } catch (error) {
-    await unlink(fullPath).catch(() => undefined);
-    throw error;
-  }
+  const result = await saveWorkCredential(userId, name, file);
+  if ("error" in result) redirect(`${back}&error=${result.error}`);
 
   revalidateApp();
   redirect(back);
@@ -299,9 +235,7 @@ export async function createWorkInfoLog(formData: FormData) {
   const nextChange = optionalText(formData, "nextChange");
   if (!occasion && !outcome && !nextChange) return;
 
-  await prisma.workInfoLog.create({
-    data: { userId, writtenOn: new Date(), occasion, outcome, nextChange },
-  });
+  await appendWorkLog(userId, { occasion, outcome, nextChange });
   revalidateApp();
   redirect("/work/profile");
 }
@@ -374,14 +308,8 @@ export async function createFinanceLargeExpense(formData: FormData) {
     redirect(financeLargeExpenseRedirect(1, expenseYear, true));
   }
 
-  await prisma.financeLargeExpense.create({
-    data: {
-      userId,
-      title: title.slice(0, 120),
-      amountMinor: Math.round(amountYuan * 100),
-      occurredOn,
-      type,
-    },
+  await createFinanceExpense(userId, {
+    title: title.slice(0, 120), amountMinor: Math.round(amountYuan * 100), occurredOn, type,
   });
 
   revalidateApp();
@@ -403,14 +331,8 @@ export async function updateFinanceLargeExpense(formData: FormData) {
     redirect(financeLargeExpenseRedirect(page, expenseYear, true));
   }
 
-  await prisma.financeLargeExpense.updateMany({
-    where: { id, userId },
-    data: {
-      title: title.slice(0, 120),
-      amountMinor: Math.round(amountYuan * 100),
-      occurredOn,
-      type,
-    },
+  await updateFinanceExpense(userId, id, {
+    title: title.slice(0, 120), amountMinor: Math.round(amountYuan * 100), occurredOn, type,
   });
 
   revalidateApp();
@@ -419,144 +341,13 @@ export async function updateFinanceLargeExpense(formData: FormData) {
 
 export async function upsertFinanceHoldings(formData: FormData) {
   const userId = await getAppUserId();
-  const validated = validateFinanceHoldingsForm(formData);
-  if (!validated.ok) {
-    const code =
-      validated.missingLabels.length > 0
-        ? "required"
-        : "invalid";
-    redirect(`/finance/profile?edit=1&assetsError=${code}`);
+  const result = await saveFinanceHoldings(userId, formData);
+  if (!result.ok) {
+    const query = new URLSearchParams({ edit: "1", assetsError: result.code });
+    if (result.assets.length) query.set("asset", result.assets.join("、"));
+    redirect(`/finance/profile?${query}`);
   }
-
-  const existing = await prisma.financeHolding.findMany({ where: { userId } });
-  const byAccount = new Map(existing.map((row) => [row.account, row]));
-  const newAmounts = new Map(validated.amounts);
-  const prepared = new Map<
-    FinanceHoldingAccount,
-    {
-      amountMinor: number;
-      quantityMinor: number | null;
-      priceUsdMinor: number | null;
-      priceCnyMinor: number | null;
-      priceFetchedAt: Date | null;
-    }
-  >();
-  const marketQuotes = await fetchFinanceMarketQuotes();
-  const marketPriceResolution = await resolveFinancePricesForSave(
-    financeHoldingConfigs
-      .filter(isMarketPricedHolding)
-      .map((config) => {
-        const prev = byAccount.get(config.account);
-        const priceCurrency = config.marketPriceCurrency ?? "USD";
-        return {
-          key: config.account,
-          label: holdingAccountLabel(config.account),
-          cachedPriceMinor: priceCurrency === "CNY" ? prev?.priceCnyMinor ?? null : prev?.priceUsdMinor ?? null,
-          cachedFetchedAt: prev?.priceFetchedAt ?? null,
-          fetchPrice: async () => {
-            const quote = marketQuotes.get(config.account);
-            if (!quote) throw new Error("Market quote unavailable");
-            return quote.priceMinor;
-          },
-        };
-      }),
-  );
-  if (marketPriceResolution.unavailableLabels.length > 0) {
-    redirect(
-      `/finance/profile?edit=1&assetsError=price-unavailable&asset=${encodeURIComponent(marketPriceResolution.unavailableLabels.join("、"))}`,
-    );
-  }
-  const fallbackAssets = marketPriceResolution.fallbackLabels;
-
-  for (const config of financeHoldingConfigs) {
-    if (!isMarketPricedHolding(config)) {
-      prepared.set(config.account, {
-        amountMinor: newAmounts.get(config.account)!,
-        quantityMinor: null,
-        priceUsdMinor: null,
-        priceCnyMinor: null,
-        priceFetchedAt: null,
-      });
-      continue;
-    }
-
-    const quantityMinor = validated.quantities.get(config.account)!;
-    const priceCurrency = config.marketPriceCurrency ?? "USD";
-    const price = marketPriceResolution.prices.get(config.account)!;
-    if (price.unavailable || price.priceUsdMinor == null) {
-      redirect(`/finance/profile?edit=1&assetsError=price-unavailable&asset=${encodeURIComponent(holdingAccountLabel(config.account))}`);
-    }
-    const amountMinor = sharesToAmountMinor(quantityMinor, price.priceUsdMinor);
-    newAmounts.set(config.account, amountMinor);
-    prepared.set(config.account, {
-      amountMinor,
-      quantityMinor,
-      priceUsdMinor: priceCurrency === "USD" ? price.priceUsdMinor : null,
-      priceCnyMinor: priceCurrency === "CNY" ? price.priceUsdMinor : null,
-      priceFetchedAt: marketQuotes.get(config.account)?.quotedAt ?? price.fetchedAt,
-    });
-  }
-
-  const totalCnyMinor = computeTotalCnyMinor(newAmounts);
-
-  for (const config of financeHoldingConfigs) {
-    const next = prepared.get(config.account)!;
-    const prev = byAccount.get(config.account);
-    const previousMinor = prev?.amountMinor ?? null;
-    const changed =
-      !prev ||
-      previousMinor !== next.amountMinor ||
-      prev.quantityMinor !== next.quantityMinor ||
-      prev.priceUsdMinor !== next.priceUsdMinor ||
-      prev.priceCnyMinor !== next.priceCnyMinor ||
-      prev.priceFetchedAt?.getTime() !== next.priceFetchedAt?.getTime();
-    if (!changed) continue;
-
-    await prisma.financeHolding.upsert({
-      where: { userId_account: { userId, account: config.account } },
-      create: {
-        userId,
-        account: config.account,
-        amountMinor: next.amountMinor,
-        quantityMinor: next.quantityMinor,
-        priceUsdMinor: next.priceUsdMinor,
-        priceCnyMinor: next.priceCnyMinor,
-        priceFetchedAt: next.priceFetchedAt,
-      },
-      update: {
-        amountMinor: next.amountMinor,
-        quantityMinor: next.quantityMinor,
-        priceUsdMinor: next.priceUsdMinor,
-        priceCnyMinor: next.priceCnyMinor,
-        priceFetchedAt: next.priceFetchedAt,
-      },
-    });
-
-    await prisma.financeHoldingLog.create({
-      data: {
-        userId,
-        account: config.account,
-        previousAmountMinor: prev ? previousMinor : null,
-        newAmountMinor: next.amountMinor,
-        totalCnyMinor,
-      },
-    });
-  }
-
-  const asOfDate = shanghaiCalendarDate();
-  await prisma.financeAssetSnapshot.upsert({
-    where: { userId_asOfDate: { userId, asOfDate } },
-    create: {
-      userId,
-      asOfDate,
-      totalCnyMinor,
-      holdingsJson: holdingsMapToJson(newAmounts),
-    },
-    update: {
-      totalCnyMinor,
-      holdingsJson: holdingsMapToJson(newAmounts),
-    },
-  });
+  const { fallbackAssets } = result;
 
   revalidateApp();
   const query = new URLSearchParams();
@@ -569,11 +360,7 @@ export async function upsertFinanceHoldings(formData: FormData) {
 }
 
 export async function createPlayDistrict(formData: FormData) {
-  const userId = await getAppUserId();
-  const district = optionalText(formData, "district");
-  const project = optionalText(formData, "project");
-  if (!district || !project) return;
-  await prisma.playDistrict.create({ data: { userId, district, project } });
+  if (!await addPlayDistrict(await getAppUserId(), formData)) return;
   revalidateApp();
   redirect("/play?tab=places");
 }
@@ -616,14 +403,7 @@ export async function createLibraryArticleEntry(formData: FormData) {
   const userId = await getAppUserId();
   const topic = optionalText(formData, "topic");
   const body = optionalText(formData, "body");
-  if (!topic || !articleTopicLabel(topic) || !body) return;
-  await prisma.libraryArticleEntry.create({
-    data: {
-      userId,
-      topic,
-      body,
-    },
-  });
+  if (!topic || !body || !await addLibraryArticle(userId, topic, body)) return;
   revalidateApp();
   redirect(`/library/article/${topic}`);
 }
@@ -634,13 +414,7 @@ export async function createFamilySupportContact(formData: FormData) {
   const userId = await getAppUserId();
   const device = optionalText(formData, "device");
   if (!device) return;
-  await prisma.familySupportContact.create({
-    data: {
-      userId,
-      device,
-      contact: optionalText(formData, "contact"),
-    },
-  });
+  await addSupportContact(userId, { device, contact: optionalText(formData, "contact") });
   revalidateApp();
   redirect(supportHref);
 }
@@ -650,15 +424,7 @@ export async function updateFamilySupportContact(formData: FormData) {
   const id = optionalText(formData, "id");
   const device = optionalText(formData, "device");
   if (!id || !device) return;
-  const existing = await prisma.familySupportContact.findFirst({ where: { id, userId } });
-  if (!existing) return;
-  await prisma.familySupportContact.update({
-    where: { id },
-    data: {
-      device,
-      contact: optionalText(formData, "contact"),
-    },
-  });
+  if (!await editSupportContact(userId, id, { device, contact: optionalText(formData, "contact") })) return;
   revalidateApp();
   redirect(supportHref);
 }
@@ -670,24 +436,9 @@ function optionalDate(formData: FormData, key: string) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function sortAt(date: string, time: string | null) {
-  const clock = time && /^\d{2}:\d{2}$/.test(time) ? time : "12:00";
-  const value = new Date(`${date}T${clock}:00+08:00`);
-  return Number.isNaN(value.getTime()) ? new Date() : value;
-}
-
 export async function createTrip(formData: FormData) {
-  const userId = await getAppUserId();
-  const title = optionalText(formData, "title");
-  if (!title) return;
-  const trip = await prisma.trip.create({
-    data: {
-      userId,
-      title,
-      traveler: optionalText(formData, "traveler"),
-      note: optionalText(formData, "note"),
-    },
-  });
+  const trip = await addPlayTrip(await getAppUserId(), formData);
+  if (!trip) return;
   revalidateApp();
   redirect(`/play?edit=travel&trip=${trip.id}`);
 }
@@ -695,75 +446,9 @@ export async function createTrip(formData: FormData) {
 export async function createTripEntry(formData: FormData) {
   const userId = await getAppUserId();
   const tripId = optionalText(formData, "tripId");
-  const kind = optionalText(formData, "kind");
-  if (!tripId || !kind) return;
-  const trip = await prisma.trip.findFirst({ where: { id: tripId, userId } });
-  if (!trip) return;
-
-  const back = `/play?edit=travel&trip=${tripId}`;
-  if (kind === "flight") {
-    const day = optionalText(formData, "date");
-    const origin = optionalText(formData, "origin");
-    const destination = optionalText(formData, "destination");
-    if (!day || !origin || !destination) return;
-    await prisma.tripEntry.create({
-      data: {
-        tripId,
-        kind,
-        sortAt: sortAt(day, optionalText(formData, "departTime")),
-        happenedOn: optionalDate(formData, "date"),
-        origin,
-        destination,
-        flightNo: optionalText(formData, "flightNo"),
-        cabin: optionalText(formData, "cabin"),
-        departTime: optionalText(formData, "departTime"),
-        arriveTime: optionalText(formData, "arriveTime"),
-        terminal: optionalText(formData, "terminal"),
-        fareCents: optionalCents(formData, "fareYuan"),
-        taxCents: optionalCents(formData, "taxYuan"),
-        totalCents: optionalCents(formData, "totalYuan"),
-        baggage: optionalText(formData, "baggage"),
-        remark: optionalText(formData, "remark"),
-      },
-    });
-  } else if (kind === "hotel") {
-    const hotelName = optionalText(formData, "hotelName");
-    const checkIn = optionalDate(formData, "checkIn");
-    if (!hotelName || !checkIn) return;
-    const checkOut = optionalDate(formData, "checkOut");
-    const nightsRaw = optionalNumber(formData, "nights");
-    await prisma.tripEntry.create({
-      data: {
-        tripId,
-        kind,
-        sortAt: checkIn,
-        hotelName,
-        checkIn,
-        checkOut,
-        nights: nightsRaw == null ? null : Math.round(nightsRaw),
-        paidCents: optionalCents(formData, "paidYuan"),
-        includes: optionalText(formData, "includes"),
-      },
-    });
-  } else if (kind === "event") {
-    const day = optionalText(formData, "date");
-    const body = optionalText(formData, "body");
-    if (!day || !body) return;
-    await prisma.tripEntry.create({
-      data: {
-        tripId,
-        kind,
-        sortAt: sortAt(day, null),
-        happenedOn: optionalDate(formData, "date"),
-        body,
-      },
-    });
-  } else {
-    return;
-  }
-
+  if (!tripId || !await addPlayTripEntry(userId, tripId, formData)) return;
   revalidateApp();
-  redirect(back);
+  redirect(`/play?edit=travel&trip=${tripId}`);
 }
 
 export async function createBodyMeasureLog(formData: FormData) {
@@ -777,16 +462,12 @@ export async function createBodyMeasureLog(formData: FormData) {
     return { ok: false };
   }
 
-  await prisma.bodyMeasureLog.create({
-    data: {
-      userId,
-      logDate: calendarDateInTimezone(new Date()),
-      weightKg,
-      bodyFatPct,
-      chestCm,
-      waistCm,
-      thighCm,
-    },
+  await createBodyMeasure(userId, calendarDateInTimezone(new Date()), {
+    weightKg,
+    bodyFatPct,
+    chestCm,
+    waistCm,
+    thighCm,
   });
   revalidateApp();
   return { ok: true };
@@ -798,53 +479,7 @@ export async function createBodyExamLog(formData: FormData) {
   const files = formData
     .getAll("images")
     .filter((entry): entry is File => entry instanceof File && entry.size > 0);
-  if (files.length === 0) return { ok: false };
-  if (files.length > bodyExamImageMaxFiles()) return { ok: false };
-
-  const prepared: { storedName: string; originalName: string; mime: string; sizeBytes: number; buffer: Buffer }[] =
-    [];
-  for (const file of files) {
-    if (file.size > bodyExamImageLimit()) return { ok: false };
-    const ext = bodyExamImageExt(file);
-    if (!ext) return { ok: false };
-    const storedName = `${randomUUID()}.${ext}`;
-    prepared.push({
-      storedName,
-      originalName: file.name.slice(0, 255),
-      mime: bodyExamImageMime(ext),
-      sizeBytes: file.size,
-      buffer: Buffer.from(await file.arrayBuffer()),
-    });
-  }
-
-  const dir = bodyExamImageDir();
-  await mkdir(dir, { recursive: true });
-  const written: string[] = [];
-  try {
-    for (const item of prepared) {
-      const fullPath = path.join(dir, item.storedName);
-      await writeFile(fullPath, item.buffer);
-      written.push(fullPath);
-    }
-    await prisma.bodyExamLog.create({
-      data: {
-        userId,
-        logDate,
-        images: {
-          create: prepared.map(({ storedName, originalName, mime, sizeBytes }) => ({
-            storedName,
-            originalName,
-            mime,
-            sizeBytes,
-          })),
-        },
-      },
-    });
-  } catch (error) {
-    await Promise.all(written.map((fullPath) => unlink(fullPath).catch(() => undefined)));
-    throw error;
-  }
-
+  if (!await saveBodyExamReport(userId, logDate, files)) return { ok: false };
   revalidateApp();
   return { ok: true };
 }
@@ -870,17 +505,9 @@ export async function createMedicalVisitLog(formData: FormData) {
   const hospital = optionalText(formData, "hospital");
   const department = optionalText(formData, "department");
   const note = optionalText(formData, "note");
-  if (!note && !hospital && !department) return { ok: false };
-
-  await prisma.medicalVisitLog.create({
-    data: {
-      userId,
-      visitedOn: Number.isNaN(visitedOn.getTime()) ? new Date() : visitedOn,
-      hospital,
-      department,
-      note,
-    },
-  });
+  if (!await saveBodyVisit(userId, Number.isNaN(visitedOn.getTime()) ? new Date() : visitedOn, { hospital, department, note })) {
+    return { ok: false };
+  }
   revalidateApp();
   return { ok: true };
 }
@@ -895,13 +522,7 @@ export async function createChoreLog(formData: FormData) {
   const text = optionalText(formData, "text");
   if (!text) return;
 
-  await prisma.choreLog.create({
-    data: {
-      userId,
-      cadence,
-      text,
-    },
-  });
+  await addChore(userId, { cadence, text });
   revalidateApp();
   const mode = parseChoresViewMode(optionalText(formData, "mode") ?? undefined);
   redirect(`/library/family/chores${choresPageQuery({ mode })}`);
@@ -917,13 +538,7 @@ export async function updateChoreLog(formData: FormData) {
   const text = optionalText(formData, "text");
   if (!text) return;
 
-  const existing = await prisma.choreLog.findFirst({ where: { id, userId } });
-  if (!existing) return;
-
-  await prisma.choreLog.update({
-    where: { id },
-    data: { cadence, text },
-  });
+  if (!await editChore(userId, id, { cadence, text })) return;
   revalidateApp();
   const mode = parseChoresViewMode(optionalText(formData, "mode") ?? undefined);
   redirect(`/library/family/chores${choresPageQuery({ mode })}`);
@@ -935,281 +550,136 @@ function finishKitchenAction(): KitchenActionState {
   return { ok: true };
 }
 
+async function writeKitchenForm(
+  kind: "seasoning" | "vegetable" | "meat" | "dish" | "cleaning",
+  formData: FormData,
+  operation: "create" | "update" | "delete",
+): Promise<KitchenActionState> {
+  const userId = await getAppUserId();
+  const id = optionalText(formData, "id");
+  if (operation !== "create" && !id) return null;
+  if (operation === "delete") {
+    return id && await deleteKitchenEntry(userId, kind, id) ? finishKitchenAction() : null;
+  }
+
+  const draft = kitchenDraft.safeParse({
+    kind,
+    name: optionalText(formData, "name"),
+    description: optionalText(formData, "description"),
+    usageFrequency: optionalText(formData, "usageFrequency"),
+    difficulty: optionalText(formData, "difficulty"),
+    cadence: optionalText(formData, "cadence"),
+    ingredients: optionalText(formData, "ingredients"),
+    cookingProcess: optionalText(formData, "cookingProcess"),
+  });
+  if (!draft.success) return null;
+  const written = await saveKitchenEntry(userId, draft.data, operation === "update" ? id ?? undefined : undefined);
+  return written ? finishKitchenAction() : null;
+}
+
 export async function createKitchenSeasoning(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const usageFrequency = parseKitchenUsageFrequency(String(formData.get("usageFrequency") ?? "").trim());
-  if (!usageFrequency) return null;
-  const description = optionalText(formData, "description") || null;
-
-  await prisma.kitchenSeasoning.create({
-    data: { userId, name, usageFrequency, description },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("seasoning", formData, "create");
 }
 
 export async function updateKitchenSeasoning(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const usageFrequency = parseKitchenUsageFrequency(String(formData.get("usageFrequency") ?? "").trim());
-  if (!usageFrequency) return null;
-  const description = optionalText(formData, "description") || null;
-
-  const existing = await prisma.kitchenSeasoning.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenSeasoning.update({
-    where: { id },
-    data: { name, usageFrequency, description },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("seasoning", formData, "update");
 }
 
 export async function deleteKitchenSeasoning(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-
-  const existing = await prisma.kitchenSeasoning.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenSeasoning.delete({ where: { id } });
-  return finishKitchenAction();
+  return writeKitchenForm("seasoning", formData, "delete");
 }
 
 export async function createKitchenVegetable(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const usageFrequency = parseKitchenUsageFrequency(String(formData.get("usageFrequency") ?? "").trim());
-  if (!usageFrequency) return null;
-  const description = optionalText(formData, "description") || null;
-
-  await prisma.kitchenVegetable.create({
-    data: { userId, name, usageFrequency, description },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("vegetable", formData, "create");
 }
 
 export async function updateKitchenVegetable(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const usageFrequency = parseKitchenUsageFrequency(String(formData.get("usageFrequency") ?? "").trim());
-  if (!usageFrequency) return null;
-  const description = optionalText(formData, "description") || null;
-
-  const existing = await prisma.kitchenVegetable.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenVegetable.update({
-    where: { id },
-    data: { name, usageFrequency, description },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("vegetable", formData, "update");
 }
 
 export async function deleteKitchenVegetable(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-
-  const existing = await prisma.kitchenVegetable.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenVegetable.delete({ where: { id } });
-  return finishKitchenAction();
+  return writeKitchenForm("vegetable", formData, "delete");
 }
 
 export async function createKitchenMeat(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const usageFrequency = parseKitchenUsageFrequency(String(formData.get("usageFrequency") ?? "").trim());
-  if (!usageFrequency) return null;
-  const description = optionalText(formData, "description") || null;
-
-  await prisma.kitchenMeat.create({
-    data: { userId, name, usageFrequency, description },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("meat", formData, "create");
 }
 
 export async function updateKitchenMeat(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const usageFrequency = parseKitchenUsageFrequency(String(formData.get("usageFrequency") ?? "").trim());
-  if (!usageFrequency) return null;
-  const description = optionalText(formData, "description") || null;
-
-  const existing = await prisma.kitchenMeat.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenMeat.update({
-    where: { id },
-    data: { name, usageFrequency, description },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("meat", formData, "update");
 }
 
 export async function deleteKitchenMeat(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-
-  const existing = await prisma.kitchenMeat.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenMeat.delete({ where: { id } });
-  return finishKitchenAction();
+  return writeKitchenForm("meat", formData, "delete");
 }
 
 export async function createKitchenDish(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const difficulty = parseDishDifficulty(String(formData.get("difficulty") ?? "").trim());
-  if (!difficulty) return null;
-  const ingredients = optionalText(formData, "ingredients") || null;
-  const cookingProcess = optionalText(formData, "cookingProcess") || null;
-
-  await prisma.kitchenDish.create({
-    data: { userId, name, difficulty, ingredients, cookingProcess },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("dish", formData, "create");
 }
 
 export async function updateKitchenDish(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const difficulty = parseDishDifficulty(String(formData.get("difficulty") ?? "").trim());
-  if (!difficulty) return null;
-  const ingredients = optionalText(formData, "ingredients") || null;
-  const cookingProcess = optionalText(formData, "cookingProcess") || null;
-
-  const existing = await prisma.kitchenDish.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenDish.update({
-    where: { id },
-    data: { name, difficulty, ingredients, cookingProcess },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("dish", formData, "update");
 }
 
 export async function deleteKitchenDish(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-
-  const existing = await prisma.kitchenDish.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenDish.delete({ where: { id } });
-  return finishKitchenAction();
+  return writeKitchenForm("dish", formData, "delete");
 }
 
 export async function createKitchenCleaning(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const cadence = parseCleaningCadence(String(formData.get("cadence") ?? "").trim());
-  if (!cadence) return null;
-  const description = optionalText(formData, "description") || null;
-
-  await prisma.kitchenCleaning.create({
-    data: { userId, name, cadence, description },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("cleaning", formData, "create");
 }
 
 export async function updateKitchenCleaning(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-  const name = optionalText(formData, "name");
-  if (!name) return null;
-  const cadence = parseCleaningCadence(String(formData.get("cadence") ?? "").trim());
-  if (!cadence) return null;
-  const description = optionalText(formData, "description") || null;
-
-  const existing = await prisma.kitchenCleaning.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenCleaning.update({
-    where: { id },
-    data: { name, cadence, description },
-  });
-  return finishKitchenAction();
+  return writeKitchenForm("cleaning", formData, "update");
 }
 
 export async function deleteKitchenCleaning(
   _previousState: KitchenActionState,
   formData: FormData,
 ): Promise<KitchenActionState> {
-  const userId = await getAppUserId();
-  const id = optionalText(formData, "id");
-  if (!id) return null;
-
-  const existing = await prisma.kitchenCleaning.findFirst({ where: { id, userId } });
-  if (!existing) return null;
-
-  await prisma.kitchenCleaning.delete({ where: { id } });
-  return finishKitchenAction();
+  return writeKitchenForm("cleaning", formData, "delete");
 }
 
 export async function toggleChoreWeeklyDone(formData: FormData) {
@@ -1218,15 +688,7 @@ export async function toggleChoreWeeklyDone(formData: FormData) {
   if (!id) return;
   const mode = parseChoresViewMode(optionalText(formData, "mode") ?? undefined);
 
-  const log = await prisma.choreLog.findFirst({
-    where: { id, userId, cadence: "WEEKLY" },
-  });
-  if (!log) return;
-
-  await prisma.choreLog.update({
-    where: { id },
-    data: { completedAt: isWeeklyChoreDone(log.completedAt) ? null : new Date() },
-  });
+  if (!await updateWeeklyCompletion(userId, id)) return;
   revalidateApp();
   redirect(`/library/family/chores${choresPageQuery({ mode })}`);
 }
@@ -1237,23 +699,7 @@ export async function createSleepLog(formData: FormData) {
   const wakeTime = String(formData.get("wakeTime") ?? "").trim();
   if (!sleepStart || !wakeTime) return { ok: false };
 
-  const durationHours = sleepDurationHours(sleepStart, wakeTime);
-  if (durationHours <= 0) return { ok: false };
-
-  const logDate = calendarDateInTimezone(new Date());
-  const now = new Date();
-
-  await prisma.sleepLog.create({
-    data: {
-      userId,
-      logDate,
-      sleepStart,
-      wakeTime,
-      occurredAt: now,
-      durationHours,
-      note: null,
-    },
-  });
+  if (!await saveBodySleep(userId, calendarDateInTimezone(new Date()), sleepStart, wakeTime)) return { ok: false };
   revalidateApp();
   return { ok: true };
 }
@@ -1399,7 +845,9 @@ export async function createRelationInteraction(formData: FormData) {
   const personId = String(formData.get("personId") ?? "");
   const note = String(formData.get("note") ?? "").trim();
   const feelingScore = Number(formData.get("feelingScore"));
-  if (!personId || !note || feelingScore < 1 || feelingScore > 5) return;
+  if (!personId || !note || !Number.isInteger(feelingScore) || feelingScore < 1 || feelingScore > 5) return;
+  const person = await prisma.relationPerson.findFirst({ where: { id: personId, userId }, select: { id: true } });
+  if (!person) return;
 
   await prisma.relationInteraction.create({
     data: {

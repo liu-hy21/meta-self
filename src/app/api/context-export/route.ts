@@ -1,11 +1,10 @@
 import { buildContextMarkdown } from "@/lib/board/export-markdown";
-import { getAppUser } from "@/lib/user";
+import { webRoute } from "@/lib/web-route";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const user = await getAppUser();
-  const markdown = await buildContextMarkdown(user.id);
+export const GET = webRoute(async (userId) => {
+  const markdown = await buildContextMarkdown(userId);
   const filename = `metaself-context-${new Date().toISOString().slice(0, 10)}.md`;
 
   return new Response(markdown, {
@@ -14,4 +13,4 @@ export async function GET() {
       "Content-Disposition": `attachment; filename="${filename}"`,
     },
   });
-}
+});

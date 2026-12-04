@@ -8,6 +8,7 @@ import { SaveButton } from "@/components/body/save-button";
 import { pageWrap } from "@/components/ui/form-shell";
 import { PreserveScrollLink } from "@/components/ui/preserve-scroll-link";
 import { resolveSnapshotModalOpen } from "@/lib/body-snapshot-modal";
+import { listRecentBodyMeasures } from "@/lib/body-measure-store";
 import { calendarDateInTimezone } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { getAppUser } from "@/lib/user";
@@ -40,11 +41,7 @@ export default async function ProfilePage({
       orderBy: [{ logDate: "desc" }, { createdAt: "desc" }],
       take: 30,
     }),
-    prisma.bodyMeasureLog.findMany({
-      where: { userId: user.id },
-      orderBy: [{ logDate: "desc" }, { createdAt: "desc" }],
-      take: 30,
-    }),
+    listRecentBodyMeasures(user.id),
     prisma.bodyExamLog.findMany({
       where: { userId: user.id },
       orderBy: [{ logDate: "desc" }, { createdAt: "desc" }],

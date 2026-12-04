@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 
 import { analyzeRelationPerson } from "@/lib/relation/analysis";
 import { ensureBcPerson } from "@/lib/relation/people";
-import { getAppUser } from "@/lib/user";
+import { prisma } from "../src/lib/db";
+import { localOwnerEmail } from "../src/lib/local-owner";
 
 async function main() {
-  const user = await getAppUser();
+  const user = await prisma.user.findUniqueOrThrow({ where: { email: localOwnerEmail } });
   const person = await ensureBcPerson(user.id);
   assert.ok(person.archive);
   const analyzed = await analyzeRelationPerson(user.id, person.id);

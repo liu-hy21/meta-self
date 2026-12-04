@@ -3,8 +3,7 @@ import Link from "next/link";
 import { createFamilySupportContact, updateFamilySupportContact } from "@/app/actions/data";
 import { SaveButton } from "@/components/body/save-button";
 import { pageWrapHome } from "@/components/ui/form-shell";
-import { prisma } from "@/lib/db";
-import { starterSupportDevices } from "@/lib/family-support";
+import { readSupportContacts } from "@/lib/family-support-store";
 import { getAppUser } from "@/lib/user";
 
 const base = "/library/family/support";
@@ -34,17 +33,7 @@ export default async function FamilySupportPage({
   const user = await getAppUser();
   const { write, edit } = await searchParams;
 
-  const existingCount = await prisma.familySupportContact.count({ where: { userId: user.id } });
-  if (existingCount === 0) {
-    await prisma.familySupportContact.createMany({
-      data: starterSupportDevices.map((device) => ({ userId: user.id, device })),
-    });
-  }
-
-  const contacts = await prisma.familySupportContact.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: "asc" },
-  });
+  const contacts = await readSupportContacts(user.id);
   const editing = contacts.find((item) => item.id === edit) ?? null;
   const writing = !editing && (write === "1" || contacts.length === 0);
   const filled = contacts.filter((item) => item.contact?.trim()).length;

@@ -30,3 +30,7 @@ Avoid Unnecessary secondary labels and descriptions. Let the layout do the expla
 新增或修改页面应先通过 `src/lib/ui-section.ts` 确认所属分组，复用 `src/components/ui/section-ui.tsx`、`section-dropdown.tsx` 与 `src/styles/section-ui.css`。
 主题只作用于对应内容区、顶栏、辅助栏与浮层；看板、仓库和全局设置不套用分组主题。
 玩转继承上述财商 UI 铁律；财商资产、消费、金额隐藏与 AI 业务规则仅在财商模块内生效。
+
+### iPhone 全局视觉
+
+iPhone 的家庭、玩转、个人及其内页统一引用 `MetaSelfStyle`。底栏切换沿用同一套配色。浅色基底为浅灰白背景、白色内容卡、近白主卡和低饱和绿强调，暗色使用对应的语义颜色。图表分类色、视频类别色和状态色按数据含义使用。实现与验证记录见 `docs/product/MetaSelf iPhone UIUX 二期改造方案.md`。

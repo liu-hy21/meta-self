@@ -1,5 +1,7 @@
 # 分组 UI 规范
 
+本文的分组主题适用于桌面 Web。iPhone 已取消按分组切换主题，统一使用 `MetaSelfStyle`；具体规则见 `docs/product/MetaSelf iPhone UIUX 二期改造方案.md`。
+
 ## 分组与视觉
 
 | 分组 | 背景 / 卡片 / 主色 | 卡片 |

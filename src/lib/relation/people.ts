@@ -70,7 +70,7 @@ function personView(person: {
     importedAt: Date;
     analysisStatus: string;
     analyzedAt: Date | null;
-    metricsJson: unknown | null;
+    metricsJson?: unknown | null;
   }[];
   interactions: { id: string; occurredAt: Date; note: string; feelingScore: number }[];
 }): RelationPersonWithArchive {
@@ -97,12 +97,16 @@ function personView(person: {
     kinds: person.kinds.map((kind) => kind.kind),
     archive: archive
       ? {
-          ...archive,
+          id: archive.id,
+          sourceType: archive.sourceType,
+          sourceKey: archive.sourceKey,
+          messageCount: archive.messageCount,
+          importedAt: archive.importedAt,
           available: true,
           error: null,
           periodStart: archive.periodStart.toISOString().slice(0, 10),
           periodEnd: archive.periodEnd.toISOString().slice(0, 10),
-          analysisStatus: archive.analysisStatus === "ANALYZED" && metrics ? "ANALYZED" : "PENDING",
+          analysisStatus: archive.analysisStatus === "ANALYZED" && (metrics || archive.metricsJson === undefined) ? "ANALYZED" : "PENDING",
           analyzedAt: archive.analyzedAt,
           metrics,
         }
@@ -117,7 +121,12 @@ async function withArchiveStatus(view: RelationPersonWithArchive) {
   const meta = await getChatArchiveMeta(view.archive.sourceKey);
   return {
     ...view,
-    archive: { ...view.archive, available: meta.available, error: meta.error, messageCount: meta.messageCount },
+    archive: {
+      ...view.archive,
+      available: meta.available,
+      error: meta.error,
+      messageCount: meta.available ? meta.messageCount : view.archive.messageCount,
+    },
   };
 }
 
@@ -143,6 +152,11 @@ export async function ensureBcPerson(userId: string) {
         },
         include: { kinds: true, archives: true, interactions: { orderBy: { occurredAt: "desc" }, take: 1 } },
       });
+
+  // A missing local file must not replace the last imported archive metadata.
+  if (!meta.available && existingArchive) {
+    return withArchiveStatus(personView(person));
+  }
 
   const archiveIsCurrent = Boolean(
     existingArchive &&
@@ -186,7 +200,27 @@ export async function listRelationPeople(userId: string) {
   const people = await prisma.relationPerson.findMany({
     where: { userId },
     orderBy: { createdAt: "asc" },
-    include: { kinds: true, archives: true, interactions: { orderBy: { occurredAt: "desc" }, take: 1 } },
+    include: {
+      kinds: true,
+      // The list only needs availability and analysis status. Avoid selecting the
+      // potentially megabyte-sized metrics JSON into MySQL's sort for every row.
+      archives: {
+        where: { userId },
+        orderBy: { importedAt: "desc" },
+        select: {
+          id: true,
+          sourceType: true,
+          sourceKey: true,
+          periodStart: true,
+          periodEnd: true,
+          messageCount: true,
+          importedAt: true,
+          analysisStatus: true,
+          analyzedAt: true,
+        },
+      },
+      interactions: { where: { userId }, orderBy: { occurredAt: "desc" }, take: 1 },
+    },
   });
   return Promise.all(people.map((person) => withArchiveStatus(personView(person))));
 }
@@ -194,7 +228,18 @@ export async function listRelationPeople(userId: string) {
 export async function getRelationPerson(userId: string, personId: string) {
   const person = await prisma.relationPerson.findFirst({
     where: { id: personId, userId },
-    include: { kinds: true, archives: true, interactions: { orderBy: { occurredAt: "desc" }, take: 12 } },
+    include: { kinds: true, interactions: { where: { userId }, orderBy: { occurredAt: "desc" }, take: 12 } },
   });
-  return person ? withArchiveStatus(personView(person)) : null;
+  if (!person) return null;
+
+  // Locate the latest archive without sorting the wide metrics JSON column.
+  const archiveRef = await prisma.relationChatArchive.findFirst({
+    where: { userId, personId },
+    orderBy: { importedAt: "desc" },
+    select: { id: true },
+  });
+  const archive = archiveRef
+    ? await prisma.relationChatArchive.findUniqueOrThrow({ where: { id: archiveRef.id } })
+    : null;
+  return withArchiveStatus(personView({ ...person, archives: archive ? [archive] : [] }));
 }
