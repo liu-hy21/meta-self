@@ -92,7 +92,7 @@ struct MusicLibrarySheet: View {
         .tint(MusicStyle.control)
         .foregroundStyle(MusicStyle.ink)
         .fileImporter(isPresented: $filePicker, allowedContentTypes: audioTypes, allowsMultipleSelection: true) { result in
-            Task { await player.importFiles(result) }
+            player.importFiles(result)
         }
         .sheet(isPresented: $makingPlaylist) {
             MusicPlaylistEditor(player: player) { playlist in

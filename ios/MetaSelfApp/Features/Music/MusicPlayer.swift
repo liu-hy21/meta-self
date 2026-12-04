@@ -25,13 +25,21 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
     @ObservationIgnored private let files: MusicFileLibrary
     @ObservationIgnored private var audio: AVAudioPlayer?
     @ObservationIgnored private var cueTask: Task<Void, Never>?
+    @ObservationIgnored private var importTask: Task<Void, Never>?
     @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
     @ObservationIgnored private var resumeAfterInterruption = false
     @ObservationIgnored private var audioSessionActive = false
     @ObservationIgnored private var closed = false
+    private static var accountLibraries: [String: MusicFileLibrary] = [:]
 
     init(scope: String) {
-        files = MusicFileLibrary(scope: scope)
+        if let existing = Self.accountLibraries[scope] {
+            files = existing
+        } else {
+            let library = MusicFileLibrary(scope: scope)
+            Self.accountLibraries[scope] = library
+            files = library
+        }
         super.init()
     }
 
@@ -56,7 +64,7 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
         }
     }
 
-    func importFiles(_ result: Result<[URL], Error>) async {
+    func importFiles(_ result: Result<[URL], Error>) {
         guard !closed, !importing else { return }
         guard case .success(let urls) = result else {
             importMessage = "无法打开所选文件，请从「文件」中重试。"
@@ -65,7 +73,11 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
         guard !urls.isEmpty else { return }
         importing = true
         importMessage = nil
-        defer { importing = false }
+        importTask = Task { [weak self] in await self?.importTracks(urls) }
+    }
+
+    private func importTracks(_ urls: [URL]) async {
+        defer { importing = false; importTask = nil }
 
         var imported = 0
         var failed: [String] = []
@@ -162,6 +174,7 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
 
     func close() {
         closed = true
+        importTask?.cancel()
         cueTask?.cancel()
         audio?.stop()
         audio = nil
@@ -189,14 +202,22 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
     private func finishedAudio(identity: ObjectIdentifier, successfully flag: Bool) {
         guard let audio, ObjectIdentifier(audio) == identity, isPlaying else { return }
         guard flag else { failPlayback(); return }
-        if let id = queue?.advance(afterFinishing: true) {
-            if id == currentTrack?.id {
-                audio.currentTime = 0
+        if mode == .repeatOne {
+            audio.currentTime = 0
+            startAudio()
+            return
+        }
+
+        var skippedUnreadableTrack = false
+        while let id = queue?.advance(afterFinishing: true) {
+            if let track = library.tracks.first(where: { $0.id == id }), prepare(track, reportError: false) {
                 startAudio()
-            } else {
-                move(to: id)
+                return
             }
-        } else {
+            skippedUnreadableTrack = true
+        }
+        if skippedUnreadableTrack { failPlayback() }
+        else {
             seek(to: 0)
             pause()
         }
@@ -224,7 +245,7 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
         else { publishNowPlaying() }
     }
 
-    private func prepare(_ track: MetaSelfCore.MusicTrack) -> Bool {
+    private func prepare(_ track: MetaSelfCore.MusicTrack, reportError: Bool = true) -> Bool {
         audio?.stop()
         audio = nil
         currentTrack = track
@@ -236,7 +257,7 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
             audio = prepared
             return true
         } catch {
-            failPlayback()
+            if reportError { failPlayback() }
             return false
         }
     }
@@ -248,7 +269,7 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
         cueTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(300)) }
             catch { return }
-            guard let self, self.phase == .loweringArm, !self.closed else { return }
+            guard !Task.isCancelled, let self, self.phase == .loweringArm, !self.closed else { return }
             self.cueTask = nil
             self.startAudio()
         }
