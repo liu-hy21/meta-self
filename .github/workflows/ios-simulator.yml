@@ -23,8 +23,9 @@ jobs:
           xcodebuild -version
           xcodebuild -project ios/MetaSelfApp.xcodeproj -scheme MetaSelfApp \
             -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build-for-testing
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing
       - name: Check Swift core without a backend
+        if: ${{ !cancelled() }}
         working-directory: ios/MetaSelfCore
         run: |
           swift run MetaSelfAPIChecks --workspace-only

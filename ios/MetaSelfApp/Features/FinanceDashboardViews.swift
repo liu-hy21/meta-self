@@ -271,79 +271,108 @@ struct FinanceAllocation: View {
     @State private var ideal = false
     @State private var selected: String?
 
+    private struct Item: Identifiable {
+        var id: String { key }
+        let key: String
+        let label: String
+        let amount: Double
+        let detail: String?
+    }
+
+    private var items: [Item] {
+        if ideal {
+            return workspace.ideal.map { Item(key: $0.key, label: $0.label, amount: $0.targetPct, detail: $0.detail) }
+        }
+        return workspace.metrics.slices.map { Item(key: $0.key, label: $0.label, amount: Double($0.cnyMinor), detail: nil) }
+    }
+
     var body: some View {
-        let items = ideal ? workspace.ideal.map { ($0.key, $0.label, $0.targetPct, $0.detail) }
-            : workspace.metrics.slices.map { ($0.key, $0.label, Double($0.cnyMinor), Optional<String>.none) }
-        let total = items.reduce(0.0) { $0 + $1.2 }
+        let items = items
+        let total = items.reduce(0.0) { $0 + $1.amount }
         FinancePanel("资产结构") {
             Picker("资产结构", selection: $ideal) {
                 Text("当前").tag(false)
                 Text("理想").tag(true)
             }.pickerStyle(.segmented).onChange(of: ideal) { selected = nil }
             if total > 0 && (visible || ideal) {
-                Chart(items, id: \.0) { item in
-                    if item.2 > 0 {
-                        SectorMark(angle: .value("占比", item.2), innerRadius: .ratio(0.78), angularInset: 2)
-                            .cornerRadius(3)
-                            .foregroundStyle(FinancePalette.layer(item.0))
-                            .opacity(selected == nil || selected == item.0 ? 1 : 0.3)
-                    }
-                }
-                .frame(height: 176)
-                .chartBackground { _ in
-                    VStack(spacing: 4) {
-                        Text(ideal ? "理想配比" : "资产配比").font(.subheadline.weight(.semibold))
-                        Text("人民币口径").font(.caption).foregroundStyle(FinancePalette.secondary)
-                    }.accessibilityHidden(true)
-                }
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .accessibilityLabel(ideal ? "理想资产结构占比" : "当前资产结构占比")
-                .padding(.vertical, 12)
+                allocationChart(items)
             } else if !visible && !ideal && total > 0 { FinancePrivacyPlaceholder().frame(height: 200) }
-            ForEach(items, id: \.0) { item in
-                Button { selected = selected == item.0 ? nil : item.0 } label: {
-                    HStack(alignment: .top, spacing: 12) {
-                        Circle().fill(FinancePalette.layer(item.0)).frame(width: 7, height: 7).padding(.top, 6).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(item.1).font(.subheadline.weight(.medium))
-                            if let detail = item.3 { Text(detail).font(.caption).foregroundStyle(FinancePalette.secondary) }
-                            if !ideal { Text(money(Int(item.2), visible: visible)).font(.caption).foregroundStyle(FinancePalette.secondary).monospacedDigit() }
-                        }
-                        Spacer(minLength: 4)
-                        VStack(alignment: .trailing, spacing: 6) {
-                            Text((visible || ideal) ? (total > 0 ? item.2 / total : 0).formatted(.percent.precision(.fractionLength(1))) : "••••")
-                                .font(.subheadline.weight(.semibold)).monospacedDigit()
-                            if !ideal, visible, let status = workspace.metrics.layerStatus[item.0] {
-                                Text(financeLayerStatus(status)).font(.caption)
-                                    .foregroundStyle(status == "ok" ? FinancePalette.secondary : FinancePalette.negative)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 8).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-                .accessibilityAddTraits(selected == item.0 ? .isSelected : [])
-                if item.0 != items.last?.0 { Divider().overlay(FinancePalette.line) }
+            ForEach(items) { item in
+                allocationRow(item, total: total)
+                if item.key != items.last?.key { Divider().overlay(FinancePalette.line) }
             }
             if !ideal {
                 Divider()
-                DisclosureGroup("资产结构指标") {
-                    VStack(spacing: 12) {
-                        LabeledContent("策略资金", value: money(workspace.metrics.strategyBaseCnyMinor, visible: visible))
-                        LabeledContent("现金下限", value: money(workspace.metrics.cashFloorCnyMinor, visible: visible))
-                        if visible && workspace.metrics.cashFloorStatus == "below" {
-                            LabeledContent("现金缺口", value: money(workspace.metrics.cashShortfallCnyMinor, visible: visible))
-                        }
-                        ForEach(workspace.metrics.rules) { rule in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(rule.label).fontWeight(.medium)
-                                Text("上限 " + (rule.limitPct / 100).formatted(.percent) + " · 当前 " + (visible ? rule.ratioPct.map { ($0 / 100).formatted(.percent.precision(.fractionLength(1))) } ?? "—" : "••••"))
-                                LabeledContent(visible ? financeLayerStatus(rule.status) : "当前金额", value: money(rule.currentCnyMinor, visible: visible))
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }.font(.footnote).padding(.top, 12)
-                }.font(.subheadline).padding(.top, 4)
+                allocationMetrics
             }
         }
+    }
+
+    private func allocationChart(_ items: [Item]) -> some View {
+        Chart(items) { item in
+            if item.amount > 0 {
+                SectorMark(angle: .value("占比", item.amount), innerRadius: .ratio(0.78), angularInset: 2)
+                    .cornerRadius(3)
+                    .foregroundStyle(FinancePalette.layer(item.key))
+                    .opacity(selected == nil || selected == item.key ? 1 : 0.3)
+            }
+        }
+        .frame(height: 176)
+        .chartBackground { _ in
+            VStack(spacing: 4) {
+                Text(ideal ? "理想配比" : "资产配比").font(.subheadline.weight(.semibold))
+                Text("人民币口径").font(.caption).foregroundStyle(FinancePalette.secondary)
+            }.accessibilityHidden(true)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityLabel(ideal ? "理想资产结构占比" : "当前资产结构占比")
+        .padding(.vertical, 12)
+    }
+
+    private func allocationRow(_ item: Item, total: Double) -> some View {
+        let fraction = total > 0 ? item.amount / total : 0
+        let percent = (visible || ideal) ? fraction.formatted(.percent.precision(.fractionLength(1))) : "••••"
+        return Button { selected = selected == item.key ? nil : item.key } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Circle().fill(FinancePalette.layer(item.key)).frame(width: 7, height: 7).padding(.top, 6).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.label).font(.subheadline.weight(.medium))
+                    if let detail = item.detail { Text(detail).font(.caption).foregroundStyle(FinancePalette.secondary) }
+                    if !ideal { Text(money(Int(item.amount), visible: visible)).font(.caption).foregroundStyle(FinancePalette.secondary).monospacedDigit() }
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 6) {
+                    Text(percent).font(.subheadline.weight(.semibold)).monospacedDigit()
+                    if !ideal, visible, let status = workspace.metrics.layerStatus[item.key] {
+                        Text(financeLayerStatus(status)).font(.caption)
+                            .foregroundStyle(status == "ok" ? FinancePalette.secondary : FinancePalette.negative)
+                    }
+                }
+            }
+            .padding(.vertical, 8).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        .accessibilityAddTraits(selected == item.key ? .isSelected : [])
+    }
+
+    private var allocationMetrics: some View {
+        DisclosureGroup("资产结构指标") {
+            VStack(spacing: 12) {
+                LabeledContent("策略资金", value: money(workspace.metrics.strategyBaseCnyMinor, visible: visible))
+                LabeledContent("现金下限", value: money(workspace.metrics.cashFloorCnyMinor, visible: visible))
+                if visible && workspace.metrics.cashFloorStatus == "below" {
+                    LabeledContent("现金缺口", value: money(workspace.metrics.cashShortfallCnyMinor, visible: visible))
+                }
+                ForEach(workspace.metrics.rules) { rule in
+                    let limit = (rule.limitPct / 100).formatted(.percent)
+                    let ratio = rule.ratioPct.map { ($0 / 100).formatted(.percent.precision(.fractionLength(1))) }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(rule.label).fontWeight(.medium)
+                        Text("上限 " + limit + " · 当前 " + (visible ? ratio ?? "—" : "••••"))
+                        LabeledContent(visible ? financeLayerStatus(rule.status) : "当前金额", value: money(rule.currentCnyMinor, visible: visible))
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }.font(.footnote).padding(.top, 12)
+        }.font(.subheadline).padding(.top, 4)
     }
 }
 
