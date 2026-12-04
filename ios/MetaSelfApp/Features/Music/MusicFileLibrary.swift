@@ -13,11 +13,11 @@ actor MusicFileLibrary {
         directory = URL.applicationSupportDirectory.appending(path: "MetaSelfMusic/\(key)", directoryHint: .isDirectory)
     }
 
-    nonisolated func audioURL(for track: MusicTrack) -> URL {
+    nonisolated func audioURL(for track: MetaSelfCore.MusicTrack) -> URL {
         directory.appending(path: track.fileName)
     }
 
-    nonisolated func artworkURL(for track: MusicTrack) -> URL {
+    nonisolated func artworkURL(for track: MetaSelfCore.MusicTrack) -> URL {
         directory.appending(path: "\(track.id.uuidString).jpg")
     }
 
@@ -37,7 +37,7 @@ actor MusicFileLibrary {
         _ = try snapshot()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let id = UUID()
-        let file = MusicTrack(id: id, title: "", artist: nil, duration: 0, fileExtension: source.pathExtension)
+        let file = MetaSelfCore.MusicTrack(id: id, title: "", artist: nil, duration: 0, fileExtension: source.pathExtension)
         let destination = audioURL(for: file)
         let artwork = artworkURL(for: file)
         do {
@@ -57,7 +57,7 @@ actor MusicFileLibrary {
             }
             try Task.checkCancellation()
             var library = try snapshot()
-            library.add(MusicTrack(id: id, title: title, artist: artist, duration: duration, fileExtension: source.pathExtension))
+            library.add(.init(id: id, title: title, artist: artist, duration: duration, fileExtension: source.pathExtension))
             try save(library)
             return library
         } catch {

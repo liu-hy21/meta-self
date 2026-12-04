@@ -42,7 +42,7 @@ struct MusicScreen: View {
                     .buttonStyle(.plain)
                 }
                 .frame(maxWidth: 410)
-                .padding(.horizontal, 26)
+                .padding(.horizontal, geometry.size.width < 355 ? 18 : 26)
                 .padding(.vertical, 20)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }

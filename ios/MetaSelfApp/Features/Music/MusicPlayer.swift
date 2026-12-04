@@ -9,7 +9,7 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
     private enum Phase { case resting, loweringArm, playing }
 
     private(set) var library = MusicLibrary()
-    private(set) var currentTrack: MusicTrack?
+    private(set) var currentTrack: MetaSelfCore.MusicTrack?
     private(set) var artwork: UIImage?
     private(set) var mode: MusicPlaybackMode = .sequential
     private(set) var importing = false
@@ -99,7 +99,7 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
         return playlist
     }
 
-    func select(_ track: MusicTrack, from tracks: [MusicTrack]) {
+    func select(_ track: MetaSelfCore.MusicTrack, from tracks: [MetaSelfCore.MusicTrack]) {
         guard !closed else { return }
         resumeAfterInterruption = false
         playbackError = nil
@@ -172,12 +172,26 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
         deactivateAudioSession()
     }
 
-    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        guard player === audio, isPlaying else { return }
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let identity = ObjectIdentifier(player)
+        Task { @MainActor [weak self] in self?.finishedAudio(identity: identity, successfully: flag) }
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        let identity = ObjectIdentifier(player)
+        Task { @MainActor [weak self] in
+            if let self, let audio = self.audio, ObjectIdentifier(audio) == identity {
+                self.failPlayback()
+            }
+        }
+    }
+
+    private func finishedAudio(identity: ObjectIdentifier, successfully flag: Bool) {
+        guard let audio, ObjectIdentifier(audio) == identity, isPlaying else { return }
         guard flag else { failPlayback(); return }
         if let id = queue?.advance(afterFinishing: true) {
             if id == currentTrack?.id {
-                player.currentTime = 0
+                audio.currentTime = 0
                 startAudio()
             } else {
                 move(to: id)
@@ -186,10 +200,6 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
             seek(to: 0)
             pause()
         }
-    }
-
-    func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-        if player === audio { failPlayback() }
     }
 
     private func play() {
@@ -214,7 +224,7 @@ final class MusicPlayer: NSObject, AVAudioPlayerDelegate {
         else { publishNowPlaying() }
     }
 
-    private func prepare(_ track: MusicTrack) -> Bool {
+    private func prepare(_ track: MetaSelfCore.MusicTrack) -> Bool {
         audio?.stop()
         audio = nil
         currentTrack = track
