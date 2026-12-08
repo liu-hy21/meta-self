@@ -1,0 +1,1 @@
+ALTER TABLE `PlayQuote` ADD COLUMN `summaryDay` CHAR(10) NULL;

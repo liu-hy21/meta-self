@@ -8,6 +8,10 @@ extension APIClient {
     }
 
     public func sendOfflineOperation(_ operation: OfflineOperation, token: String) async throws {
+        if IdeaAsset.isUploadPath(operation.path) {
+            try await uploadIdea(operation, token: token)
+            return
+        }
         struct Input: Encodable {
             let id: String
             let path: String

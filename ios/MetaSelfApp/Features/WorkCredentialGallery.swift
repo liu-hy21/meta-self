@@ -14,7 +14,7 @@ struct WorkCredentialGallery: View {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
                 ForEach(photos) { photo in
                     NavigationLink {
-                        CredentialPhotoDetail(photo: photo)
+                        CredentialPhotoPager(photos: photos, initial: photo)
                     } label: {
                         CredentialPhotoTile(photo: photo)
                     }
@@ -76,19 +76,43 @@ private struct CredentialPhotoTile: View {
 }
 
 @MainActor
-private struct CredentialPhotoDetail: View {
+private struct CredentialPhotoPager: View {
     @Environment(AppSession.self) private var session
-    let photo: WorkCredential
+    @State private var selected: WorkCredential.ID
+    let photos: [WorkCredential]
+
+    init(photos: [WorkCredential], initial: WorkCredential) {
+        self.photos = photos
+        _selected = State(initialValue: initial.id)
+    }
+
+    private var index: Int? { photos.firstIndex { $0.id == selected } }
 
     var body: some View {
-        PhotoViewer(title: photo.name, imageIdentifier: "work-credential-photo-preview",
-                    saveIdentifier: "work-credential-save-to-photos") {
-            let download = try await session.authorized { api, token in
-                try await api.downloadWorkCredential(photo, accessToken: token)
+        VStack(spacing: 0) {
+            if let index, photos.count > 1 {
+                Text("\(index + 1) / \(photos.count)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.vertical, 6)
+                    .accessibilityLabel("第 \(index + 1) 张，共 \(photos.count) 张")
             }
-            return .file(download.url, owner: download)
+
+            TabView(selection: $selected) {
+                ForEach(photos) { photo in
+                    PhotoViewer(title: photo.name, imageIdentifier: "work-credential-photo-preview") {
+                        let download = try await session.authorized { api, token in
+                            try await api.downloadWorkCredential(photo, accessToken: token)
+                        }
+                        return .file(download.url, owner: download)
+                    }
+                    .tag(photo.id)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
         }
-        .navigationTitle(photo.name)
+        .background(PhotoViewer.background.ignoresSafeArea())
+        .navigationTitle(index.map { photos[$0].name } ?? "照片")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

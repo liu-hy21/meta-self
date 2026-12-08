@@ -25,15 +25,21 @@ struct WorkWorkspaceScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("工作内容", selection: $segment) {
-                ForEach(Segment.allCases, id: \.self) { item in
-                    Text(item.rawValue).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("work-sections")
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            TactileSlidingTabs(
+                options: Segment.allCases,
+                selection: segment,
+                title: { $0.rawValue },
+                dotColor: {
+                    switch $0 {
+                    case .profile: MetaSelfStyle.info
+                    case .credentials: MetaSelfStyle.amber
+                    case .assets: MetaSelfStyle.violet
+                    }
+                },
+                containerIdentifier: "work-sections"
+            ) { segment = $0 }
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.vertical, 10)
 
             if segment == .assets {
                 WorkAssetsScreen()
@@ -71,6 +77,7 @@ struct WorkWorkspaceScreen: View {
         }
         .metaselfSurface()
         .navigationTitle("工作")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: session.dataRevision) { await load() }
         .onChange(of: online) { _, online in if online { Task { await load() } } }
         .sheet(item: $editor) { kind in

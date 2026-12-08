@@ -98,8 +98,10 @@ public struct KitchenEntryDraft: Encodable, Sendable {
 }
 
 extension APIClient {
-    public func kitchenWorkspace(accessToken: String) async throws -> KitchenWorkspace {
-        try await send(["family", "kitchen"], accessToken: accessToken)
+    public func kitchenWorkspace(accessToken: String, refresh: Bool = false) async throws -> KitchenWorkspace {
+        var client = self
+        if refresh && !offlineOnly { client.networkOnly = true }
+        return try await client.send(["family", "kitchen"], accessToken: accessToken)
     }
 
     public func saveKitchenEntry(_ draft: KitchenEntryDraft, id: String?, accessToken: String) async throws -> KitchenEntry {

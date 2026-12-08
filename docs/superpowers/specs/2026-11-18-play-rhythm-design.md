@@ -22,7 +22,7 @@
 ## 约束
 
 - 项目使用 Next.js 16 App Router、Server Components、Server Actions 和 Prisma MySQL。
-- 页面归属「玩转」，沿用 `docs/ui/section-ui-rules.md` 的米白背景、细边框卡片、16px 模块标题、24px 间距和 `section-button section-tab`。
+- 页面归属「玩转」，沿用桌面玩转分组的米白背景、细边框卡片、16px 模块标题、24px 间距和 `section-button section-tab`。
 - 新增内容必须校验所属用户，不能通过表单中的 ID 修改其他用户数据；当前应用仍保持单用户使用方式。
 - 固定板块常量由共享 TypeScript 模块提供，页面、表单和 Server Action 使用同一份值，避免文字漂移。
 

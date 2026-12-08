@@ -36,7 +36,3 @@ export const relationProfileInput = z.object({
   jobTitle: notesField.nullable(),
   kinds: z.array(z.enum(relationKinds)).min(1).max(4).optional(),
 });
-
-export const relationPhotoSelect = {
-  id: true, caption: true, createdAt: true, person: { select: { id: true, name: true } },
-} as const;

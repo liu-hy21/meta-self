@@ -39,26 +39,20 @@ struct KitchenWorkspaceScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(MetaSelfStyle.background)
                 .navigationTitle(dishID == nil ? "厨房" : "菜品")
+                .navigationBarTitleDisplayMode(.inline)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !online || message != nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    if !online {
-                        Label(workspace == nil ? "离线 · 联网后载入" : "离线 · 显示上次载入的资料", systemImage: "wifi.slash")
-                    }
-                    if let message {
-                        Text(message)
-                        if online {
-                            Button("重试") { Task { await load() } }.disabled(loading)
-                        }
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(MetaSelfStyle.secondary)
-                .padding(.horizontal, 20)
+                TactileStatusBanner(
+                    offlineText: !online ? (workspace == nil ? "离线 · 联网后载入" : "离线 · 显示上次载入的资料") : nil,
+                    errorText: message,
+                    canRetry: online,
+                    busy: loading,
+                    onRetry: { Task { await load() } }
+                )
+                .padding(.horizontal, HomeStyle.gutter)
                 .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .background(MetaSelfStyle.background)
             }
         }
@@ -84,19 +78,28 @@ struct KitchenWorkspaceScreen: View {
         if workspace == nil {
             workspace = try? AppCache(context: modelContext).load(KitchenWorkspace.self, scope: scope)
         }
+        let shouldRefresh = online
         loading = true
         message = nil
         defer { loading = false }
         do {
             let incoming = try await session.authorized { api, token in
-                try await api.kitchenWorkspace(accessToken: token)
+                try await api.kitchenWorkspace(accessToken: token, refresh: shouldRefresh)
             }
             try Task.checkCancellation()
             guard sessionID == session.sessionID, previousRevision == revision else { return }
             store(incoming, scope: scope)
         } catch {
             if !Task.isCancelled && sessionID == session.sessionID && previousRevision == revision {
-                message = appErrorMessage(error)
+                let problem = appErrorMessage(error)
+                if workspace == nil, shouldRefresh,
+                   let cached = try? await session.authorized({ api, token in
+                       try await api.disallowingNetwork(true).kitchenWorkspace(accessToken: token)
+                   }), sessionID == session.sessionID, previousRevision == revision, !Task.isCancelled {
+                    store(cached, scope: scope)
+                }
+                guard sessionID == session.sessionID, previousRevision == revision, !Task.isCancelled else { return }
+                message = problem
             }
         }
     }
@@ -170,6 +173,8 @@ private struct KitchenEntryEditor: View {
     @State private var description: String
     @State private var ingredients: String
     @State private var cookingProcess: String
+    @State private var duration: String
+    @State private var guidedRecipe: KitchenGuidedRecipeDraft?
     @State private var saving = false
     @State private var confirmingDeletion = false
     @State private var confirmingDiscard = false
@@ -178,6 +183,7 @@ private struct KitchenEntryEditor: View {
     let target: KitchenEditorTarget
     let onSave: (KitchenEntryDraft) async throws -> Void
     let onDelete: (KitchenEntry) async throws -> Void
+    private let initialGuidedRecipe: KitchenGuidedRecipeDraft?
 
     init(target: KitchenEditorTarget, onSave: @escaping (KitchenEntryDraft) async throws -> Void,
          onDelete: @escaping (KitchenEntry) async throws -> Void) {
@@ -189,7 +195,12 @@ private struct KitchenEntryEditor: View {
         _choice = State(initialValue: target.initialChoice)
         _description = State(initialValue: entry?.description ?? "")
         _ingredients = State(initialValue: entry?.ingredients ?? "")
-        _cookingProcess = State(initialValue: entry?.cookingProcess ?? "")
+        let recipe = KitchenRecipe(ingredients: entry?.ingredients, cookingProcess: entry?.cookingProcess)
+        _cookingProcess = State(initialValue: recipe.process)
+        _duration = State(initialValue: recipe.duration ?? "")
+        let guided = KitchenGuidedRecipeDraft(recipe: recipe, isNew: entry == nil && target.kind == .dish)
+        initialGuidedRecipe = guided
+        _guidedRecipe = State(initialValue: guided)
     }
 
     var body: some View {
@@ -203,8 +214,20 @@ private struct KitchenEntryEditor: View {
                 }
                 .accessibilityIdentifier("kitchen-editor-choice")
                 if target.kind == .dish {
-                    Section("原材料") { TextField("输入原材料", text: $ingredients, axis: .vertical).lineLimit(3...9) }.metaselfRowSurface()
-                    Section("烹饪流程") { TextField("输入步骤", text: $cookingProcess, axis: .vertical).lineLimit(3...9) }.metaselfRowSurface()
+                    Section {
+                        TextField("用时（选填）", text: $duration, prompt: Text("例如 10–15 分钟"))
+                            .accessibilityIdentifier("kitchen-duration")
+                    }.metaselfRowSurface()
+                    if let guided = Binding($guidedRecipe) {
+                        KitchenGuidedRecipeFields(draft: guided)
+                    } else {
+                        Section("原材料") {
+                            TextField("输入原材料", text: $ingredients, axis: .vertical).lineLimit(3...9)
+                        }.metaselfRowSurface()
+                        Section("烹饪流程") {
+                            TextField("输入步骤", text: $cookingProcess, axis: .vertical).lineLimit(3...9)
+                        }.metaselfRowSurface()
+                    }
                 } else {
                     Section("说明") { TextField("输入说明", text: $description, axis: .vertical).lineLimit(3...9) }.metaselfRowSurface()
                 }
@@ -241,15 +264,19 @@ private struct KitchenEntryEditor: View {
     private var isDirty: Bool {
         let entry = target.entry
         let originalChoice = target.initialChoice
+        let recipe = KitchenRecipe(ingredients: entry?.ingredients, cookingProcess: entry?.cookingProcess)
         return name != (entry?.name ?? "") || choice != originalChoice
             || description != (entry?.description ?? "") || ingredients != (entry?.ingredients ?? "")
-            || cookingProcess != (entry?.cookingProcess ?? "")
+            || cookingProcess != recipe.process || duration != (recipe.duration ?? "")
+            || guidedRecipe != initialGuidedRecipe
     }
 
     private func submit() async {
+        let changedRecipe = guidedRecipe == initialGuidedRecipe ? nil : guidedRecipe
         let draft = KitchenEntryDraft(
             kind: target.kind, name: name, choice: choice, description: description,
-            ingredients: ingredients, cookingProcess: cookingProcess
+            ingredients: changedRecipe?.encodedIngredients ?? ingredients,
+            cookingProcess: KitchenRecipe.cookingProcess(duration: duration, steps: changedRecipe?.encodedSteps ?? cookingProcess)
         )
         await perform { try await onSave(draft) }
     }
@@ -265,5 +292,130 @@ private struct KitchenEntryEditor: View {
         } catch {
             message = appErrorMessage(error)
         }
+    }
+}
+
+private struct KitchenGuidedRecipeDraft: Equatable {
+    struct Group: Identifiable, Equatable {
+        let id = UUID()
+        var title = ""
+        var amounts = ""
+    }
+
+    struct Step: Identifiable, Equatable {
+        let id = UUID()
+        var title = ""
+        var instructions = ""
+        var groups: Set<UUID> = []
+    }
+
+    var groups: [Group] = []
+    var steps: [Step] = []
+
+    init?(recipe: KitchenRecipe, isNew: Bool) {
+        if isNew {
+            steps = [Step()]
+            return
+        }
+        let titles = recipe.ingredients.compactMap(\.title)
+        guard recipe.hasNamedSteps, recipe.steps.allSatisfy({ $0.title != nil }),
+              titles.count == recipe.ingredients.count, Set(titles).count == titles.count else { return nil }
+        let groups = recipe.ingredients.compactMap { section in
+            section.title.map { Group(title: $0, amounts: section.lines.joined(separator: "\n")) }
+        }
+        let ids = Dictionary(uniqueKeysWithValues: groups.map { ($0.title, $0.id) })
+        self.groups = groups
+        steps = recipe.steps.compactMap { section in
+            guard let title = section.title else { return nil }
+            let content = recipe.content(for: section)
+            return Step(title: title, instructions: content.lines.joined(separator: "\n"),
+                        groups: Set(content.ingredients.compactMap { $0.title.flatMap { ids[$0] } }))
+        }
+    }
+
+    var encodedIngredients: String {
+        let titles = groupTitles
+        return groups.compactMap { group in
+            titles[group.id].map { "【\($0)】\n\(group.amounts)" }
+        }.joined(separator: "\n\n")
+    }
+
+    var encodedSteps: String {
+        let titles = groupTitles
+        return steps.enumerated().compactMap { index, step in
+            let body = step.instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+            let linked = groups.filter { step.groups.contains($0.id) }.compactMap { titles[$0.id] }
+            let title = step.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty || !body.isEmpty || !linked.isEmpty else { return nil }
+            if body.isEmpty && linked.isEmpty { return title }
+            let ingredients = linked.isEmpty ? "" : "用料：" + linked.joined(separator: "、")
+            return ["【\(title.isEmpty ? "步骤 \(index + 1)" : title)】", body, ingredients]
+                .filter { !$0.isEmpty }.joined(separator: "\n")
+        }.joined(separator: "\n\n")
+    }
+
+    private var groupTitles: [UUID: String] {
+        var names: [UUID: String] = [:]
+        var used: Set<String> = []
+        for (index, group) in groups.enumerated() where !group.amounts.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let title = group.title.replacingOccurrences(of: "、", with: "／").trimmingCharacters(in: .whitespacesAndNewlines)
+            let base = title.isEmpty ? "用料 \(index + 1)" : title
+            var name = base
+            var suffix = 2
+            while !used.insert(name).inserted {
+                name = "\(base)（\(suffix)）"
+                suffix += 1
+            }
+            names[group.id] = name
+        }
+        return names
+    }
+}
+
+private struct KitchenGuidedRecipeFields: View {
+    @Binding var draft: KitchenGuidedRecipeDraft
+
+    var body: some View {
+        Section("用料") {
+            ForEach($draft.groups) { $group in
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("分组名称（例如 碗底）", text: $group.title)
+                        .font(.body.weight(.semibold))
+                    TextField("材料和用量", text: $group.amounts, axis: .vertical).lineLimit(2...6)
+                }
+                .padding(.vertical, 4)
+            }
+            .onDelete { draft.groups.remove(atOffsets: $0) }
+            Button("添加用料组", systemImage: "plus") { draft.groups.append(.init()) }
+        }.metaselfRowSurface()
+        Section("烹饪步骤") {
+            ForEach($draft.steps) { $step in
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("步骤名称", text: $step.title)
+                        .font(.body.weight(.semibold))
+                    TextField("这一步怎么做", text: $step.instructions, axis: .vertical).lineLimit(2...6)
+                    if !draft.groups.isEmpty {
+                        Menu {
+                            ForEach(Array(draft.groups.enumerated()), id: \.element.id) { index, group in
+                                Toggle(group.title.isEmpty ? "用料 \(index + 1)" : group.title,
+                                       isOn: Binding(get: { step.groups.contains(group.id) }, set: { selected in
+                                           if selected { step.groups.insert(group.id) }
+                                           else { step.groups.remove(group.id) }
+                                       }))
+                            }
+                        } label: {
+                            let names = draft.groups.enumerated().compactMap { index, group in
+                                step.groups.contains(group.id) ? (group.title.isEmpty ? "用料 \(index + 1)" : group.title) : nil
+                            }
+                            Label(names.isEmpty ? "关联用料" : names.joined(separator: "、"), systemImage: "link")
+                                .font(.subheadline)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .onDelete { draft.steps.remove(atOffsets: $0) }
+            Button("添加步骤", systemImage: "plus") { draft.steps.append(.init()) }
+        }.metaselfRowSurface()
     }
 }

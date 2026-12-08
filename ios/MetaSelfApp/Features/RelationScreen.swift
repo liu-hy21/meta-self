@@ -1,6 +1,7 @@
 import AVFoundation
 import ImageIO
 import MetaSelfCore
+import Photos
 import PhotosUI
 import SwiftData
 import SwiftUI
@@ -11,16 +12,21 @@ struct RelationScreen<Profile: View>: View {
     let person: RelationPersonRecord
     let showsProfile: Bool
     let profile: Profile
+    let localWallName: String?
 
     @Environment(AppSession.self) private var session
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var photoTransition
     @State private var tab: Tab = .album
     @State private var workspace = RelationPhotoWorkspace()
     @State private var loadedSession: UUID?
+    @State private var loadedScope: String?
+    @State private var remotePerson: RelationPersonRecord?
     @State private var pickerPresented = false
-    @State private var selection: [PhotosPickerItem] = []
+    @State private var selection: [PHPickerResult] = []
     @State private var cameraPresented = false
     @State private var review: PhotoSelection?
     @State private var preparing = false
@@ -43,6 +49,22 @@ struct RelationScreen<Profile: View>: View {
 
     private var hasLegacyDraft: Bool { !workspace.queued && !workspace.drafts.isEmpty }
 
+    private var syncPerson: RelationPersonRecord? {
+        remotePerson ?? ((localWallName == nil || !person.id.hasPrefix("local-wall-")) ? person : nil)
+    }
+
+    private var loadTaskID: String {
+        [session.sessionID?.uuidString ?? "none", session.isNetworkAvailable ? "online" : "offline", localWallName ?? person.id]
+            .joined(separator: "|")
+    }
+
+    init(person: RelationPersonRecord, showsProfile: Bool, profile: Profile, localWallName: String? = nil) {
+        self.person = person
+        self.showsProfile = showsProfile
+        self.profile = profile
+        self.localWallName = localWallName
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -64,7 +86,9 @@ struct RelationScreen<Profile: View>: View {
             if !showingAlbum { await session.synchronize() }
             await open()
         }
-        .task(id: session.sessionID) { await open() }
+        .task(id: loadTaskID) {
+            await open()
+        }
         .onChange(of: showsProfile) { _, enabled in
             if !enabled { tab = .album }
         }
@@ -74,16 +98,16 @@ struct RelationScreen<Profile: View>: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active && showingAlbum { Task { await open() } }
         }
-        .photosPicker(isPresented: $pickerPresented, selection: $selection,
-                      maxSelectionCount: 12, selectionBehavior: .ordered, matching: .images)
-        .onChange(of: selection) { _, items in
-            guard !items.isEmpty else { return }
-            Task { await prepare(items.map { item in { try await item.loadTransferable(type: Data.self) } }) }
+        .sheet(isPresented: $pickerPresented, onDismiss: prepareSelection) {
+            RelationPhotoPicker { items in
+                selection = items
+                pickerPresented = false
+            }
         }
         .fullScreenCover(isPresented: $cameraPresented) {
             RelationCamera { data in
                 cameraPresented = false
-                if let data { Task { await prepare([{ data }]) } }
+                if let data { Task { await prepare([{ .still(data) }]) } }
             }
             .ignoresSafeArea()
         }
@@ -92,6 +116,7 @@ struct RelationScreen<Profile: View>: View {
         }
         .fullScreenCover(item: $previewing) { preview in
             RelationPhotoGallery(photos: preview.photos, initial: preview.initial)
+                .metaselfZoomDestination(id: preview.id, namespace: photoTransition, enabled: !reduceMotion)
         }
         .confirmationDialog("移除所选照片？", isPresented: Binding(
             get: { deleting != nil },
@@ -102,40 +127,14 @@ struct RelationScreen<Profile: View>: View {
     }
 
     private var tabs: some View {
-        HStack(spacing: 8) {
-            tabButton("照片墙", symbol: "photo.on.rectangle", selection: .album, identifier: "relation-album-tab")
-            tabButton("档案", symbol: "person.text.rectangle", selection: .profile, identifier: "relation-profile-tab")
-        }
-        .padding(4)
-        .background(MetaSelfStyle.selection, in: RoundedRectangle(cornerRadius: 18))
-        .accessibilityElement(children: .contain)
-    }
-
-    private func tabButton(_ title: String, symbol: String, selection: Tab, identifier: String) -> some View {
-        Button {
-            tab = selection
-        } label: {
-            Group {
-                if typeSize.isAccessibilitySize {
-                    Text(title)
-                } else {
-                    Label(title, systemImage: symbol)
-                }
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(tab == selection ? MetaSelfStyle.ink : MetaSelfStyle.secondary)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.horizontal, 4)
-            .background {
-                if tab == selection {
-                    RoundedRectangle(cornerRadius: 14).fill(MetaSelfStyle.surface)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(tab == selection ? .isSelected : [])
-        .accessibilityIdentifier(identifier)
+        TactileSlidingTabs(
+            options: [Tab.album, Tab.profile],
+            selection: tab,
+            title: { $0 == .album ? "照片墙" : "档案" },
+            symbol: { $0 == .album ? "photo.on.rectangle" : "person.text.rectangle" },
+            dotColor: { $0 == .album ? MetaSelfStyle.hardwareRed : MetaSelfStyle.violet },
+            identifier: { $0 == .album ? "relation-album-tab" : "relation-profile-tab" }
+        ) { tab = $0 }
     }
 
     private var album: some View {
@@ -215,6 +214,19 @@ struct RelationScreen<Profile: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 AlbumPhotoThumbnail(photo: photo)
                     .aspectRatio(featured ? 1.18 : 1.0, contentMode: .fit)
+                    .metaselfZoomSource(id: photo.id, namespace: photoTransition, enabled: !reduceMotion)
+                    .overlay(alignment: .topLeading) {
+                        if photo.isLive {
+                            Label("实况", systemImage: "livephoto")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(.black.opacity(0.77), in: Capsule())
+                                .padding(10)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .overlay(alignment: .bottomTrailing) {
                         if featured {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -235,7 +247,8 @@ struct RelationScreen<Profile: View>: View {
                         }
                         if photo.date == nil {
                             Label("等待上传", systemImage: "clock")
-                                .font(.caption).foregroundStyle(MetaSelfStyle.secondary)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(MetaSelfStyle.secondary)
                         } else if featured, let date = photo.date {
                             Text(date, format: .dateTime.year().month().day())
                                 .font(.footnote).foregroundStyle(MetaSelfStyle.secondary)
@@ -250,7 +263,9 @@ struct RelationScreen<Profile: View>: View {
             .contentShape(RoundedRectangle(cornerRadius: featured ? 26 : 17))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(photo.caption.isEmpty ? "查看照片" : photo.caption)
+        .accessibilityLabel(photo.caption.isEmpty ? "照片" : photo.caption)
+        .accessibilityValue(photo.statusDescription)
+        .accessibilityHint("打开全屏浏览")
         .accessibilityIdentifier(featured ? "relation-featured-photo" : "relation-photo-" + photo.id)
         .contextMenu {
             Button("移除照片", systemImage: "trash", role: .destructive) { deleting = photo }
@@ -308,10 +323,26 @@ struct RelationScreen<Profile: View>: View {
     private func open() async {
         guard let active = session.active, let identity = session.sessionID, !syncing else { return }
         let scope = cacheKey(active.scope)
-        if loadedSession != identity {
+        if loadedSession != identity || loadedScope != scope {
             do {
-                workspace = try AppCache(context: modelContext).load(RelationPhotoWorkspace.self, scope: scope) ?? RelationPhotoWorkspace()
+                let cache = AppCache(context: modelContext)
+                if let saved = try cache.load(RelationPhotoWorkspace.self, scope: scope) {
+                    workspace = saved
+                } else if localWallName != nil, !person.id.hasPrefix("local-wall-") {
+                    // Migrate the older person-scoped cache into the stable
+                    // named-wall scope without dropping existing thumbnails or
+                    // pending uploads.
+                    let legacy = "relation-person:\(active.scope):\(person.id)"
+                    workspace = try cache.load(RelationPhotoWorkspace.self, scope: legacy) ?? RelationPhotoWorkspace()
+                    if workspace.snapshot != nil || !workspace.drafts.isEmpty {
+                        try cache.save(workspace, scope: scope)
+                    }
+                } else {
+                    workspace = RelationPhotoWorkspace()
+                }
                 loadedSession = identity
+                loadedScope = scope
+                remotePerson = nil
             } catch {
                 problem = "无法打开本机照片，请重试。"
                 return
@@ -328,16 +359,47 @@ struct RelationScreen<Profile: View>: View {
         }
 
         do {
-            if workspace.snapshot == nil {
-                let cached = try? await session.authorized { try await $0.relationPhotoWorkspace(person, token: $1) }
+            // A named wall is always resolved against the server when online,
+            // even if the directory itself came from an older cached response.
+            // Offline, a known remote person can still serve cached metadata.
+            var target = localWallName != nil && session.isNetworkAvailable ? remotePerson : syncPerson
+
+            // Named walls may not exist remotely yet. Resolve them only after
+            // the local workspace is loaded, so an offline open never blocks.
+            if let wallName = localWallName, remotePerson == nil, session.isNetworkAvailable {
+                do {
+                    let resolved = try await session.authorized {
+                        try await $0.openRelationPhotoWall(named: wallName, token: $1)
+                    }
+                    try Task.checkCancellation()
+                    guard identity == session.sessionID else { return }
+                    var rebound = workspace
+                    rebound.assignDraftPerson(resolved.id)
+                    try save(rebound, scope: scope)
+                    remotePerson = resolved
+                    target = resolved
+                    uploadProblem = nil
+                } catch is CancellationError {
+                    return
+                } catch {
+                    // Keep the local wall usable. This message is deliberately
+                    // non-blocking; the next online pass will retry resolution.
+                    target = nil
+                    uploadProblem = appErrorMessage(error)
+                }
+            }
+
+            if workspace.snapshot == nil, let target {
+                let cached = try? await session.authorized { try await $0.relationPhotoWorkspace(target, token: $1) }
                 if let cached, identity == session.sessionID {
                     var next = workspace
                     next.snapshot = cached
                     try save(next, scope: scope)
                 }
             }
-            guard session.isNetworkAvailable, identity == session.sessionID else { return }
-            uploadProblem = nil
+
+            guard session.isNetworkAvailable, identity == session.sessionID, let target else { return }
+            if remotePerson != nil || localWallName == nil { uploadProblem = nil }
             // Read again after every pass so photos added during an upload are included.
             while !pending.isEmpty {
                 let batch = Array(pending.reversed())
@@ -353,6 +415,9 @@ struct RelationScreen<Profile: View>: View {
                         )
                         next.removeDraft(draft.clientOperationId)
                         try save(next, scope: scope)
+                        if let format = draft.livePhoto {
+                            await session.offlineStore?.removeRelationLivePhotoDraft(draft.clientOperationId, format: format)
+                        }
                     } catch is CancellationError {
                         return
                     } catch {
@@ -364,7 +429,7 @@ struct RelationScreen<Profile: View>: View {
                 if uploadProblem != nil || !session.isNetworkAvailable { break }
             }
 
-            let fresh = try await session.authorized { try await $0.relationPhotoWorkspace(person, token: $1, refresh: true) }
+            let fresh = try await session.authorized { try await $0.relationPhotoWorkspace(target, token: $1, refresh: true) }
             try Task.checkCancellation()
             guard identity == session.sessionID else { return }
             var next = workspace
@@ -388,23 +453,33 @@ struct RelationScreen<Profile: View>: View {
         else { problem = "请在系统设置允许 MetaSelf 使用相机。" }
     }
 
-    private func prepare(_ loaders: [() async throws -> Data?]) async {
+    private func prepareSelection() {
+        let items = selection
+        selection = []
+        guard !items.isEmpty else { return }
+        Task { await prepare(items.map { item in { try await RelationPhotoImport.load(item.itemProvider) } }) }
+    }
+
+    private func prepare(_ loaders: [() async throws -> RelationPhotoImport]) async {
         guard let identity = session.sessionID, identity == loadedSession, !preparing else { return }
         preparing = true
         defer {
-            selection = []
             preparing = false
         }
         var drafts: [RelationPhotoDraft] = []
+        var liveImports: [UUID: ImportedLivePhoto] = [:]
         for load in loaders {
             if Task.isCancelled || identity != session.sessionID { return }
             do {
-                if let original = try await load(),
-                   let jpeg = await Task.detached(priority: .userInitiated, operation: {
-                       Self.imageForUpload(original)
-                   }).value {
-                    drafts.append(RelationPhotoDraft(personId: person.id, jpeg: jpeg))
-                }
+                let imported = try await load()
+                let original = try imported.stillData()
+                guard let jpeg = await Task.detached(priority: .userInitiated, operation: {
+                    Self.imageForUpload(original)
+                }).value else { continue }
+                let draft = RelationPhotoDraft(personId: syncPerson?.id ?? person.id, jpeg: jpeg,
+                                               livePhoto: imported.livePhoto?.files.format)
+                drafts.append(draft)
+                liveImports[draft.clientOperationId] = imported.livePhoto
             } catch is CancellationError {
                 return
             } catch {
@@ -416,17 +491,25 @@ struct RelationScreen<Profile: View>: View {
             problem = "无法读取所选照片，请重新选择。"
             return
         }
-        review = PhotoSelection(drafts: drafts, unreadable: loaders.count - drafts.count)
+        review = PhotoSelection(drafts: drafts, liveImports: liveImports, unreadable: loaders.count - drafts.count)
     }
 
-    private func queue(_ batch: PhotoSelection, caption: String) throws {
+    private func queue(_ batch: PhotoSelection, caption: String) async throws {
         guard let active = session.active, let identity = session.sessionID, identity == loadedSession else {
             throw CancellationError()
+        }
+        for draft in batch.drafts {
+            if let imported = batch.liveImports[draft.clientOperationId] {
+                guard let store = session.offlineStore else { throw OfflineError.unavailable }
+                _ = try await store.saveRelationLivePhotoFiles(imported.files, id: draft.clientOperationId.uuidString)
+                guard identity == session.sessionID else { throw CancellationError() }
+            }
         }
         var next = workspace
         let newlyQueued = batch.drafts.map {
             var draft = $0
             draft.caption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let syncPerson { draft.personId = syncPerson.id }
             return draft
         }
         next.drafts = newlyQueued + pending
@@ -461,6 +544,9 @@ struct RelationScreen<Profile: View>: View {
                 var next = workspace
                 next.removeDraft(draft.clientOperationId)
                 try save(next, scope: cacheKey(active.scope))
+                if let format = draft.livePhoto {
+                    await session.offlineStore?.removeRelationLivePhotoDraft(draft.clientOperationId, format: format)
+                }
                 if pending.isEmpty { uploadProblem = nil }
             }
         } catch {
@@ -473,7 +559,12 @@ struct RelationScreen<Profile: View>: View {
         workspace = value
     }
 
-    private func cacheKey(_ scope: String) -> String { "relation-person:\(scope):\(person.id)" }
+    private func cacheKey(_ scope: String) -> String {
+        if let localWallName {
+            return "relation-wall:\(scope):\(RelationPersonRecord.photoWallPlaceholder(name: localWallName).id)"
+        }
+        return "relation-person:\(scope):\(person.id)"
+    }
 
     private nonisolated static func imageForUpload(_ data: Data) -> Data? {
         guard let image = downsample(data, to: 2_048) else { return nil }
@@ -487,6 +578,7 @@ struct RelationScreen<Profile: View>: View {
 private struct PhotoSelection: Identifiable {
     let id = UUID()
     var drafts: [RelationPhotoDraft]
+    var liveImports: [UUID: ImportedLivePhoto] = [:]
     var unreadable = 0
     var fromLegacy = false
 }
@@ -494,11 +586,13 @@ private struct PhotoSelection: Identifiable {
 private struct RelationPhotoReview: View {
     @Environment(\.dismiss) private var dismiss
     @State var batch: PhotoSelection
-    let save: (PhotoSelection, String) throws -> Void
+    let save: (PhotoSelection, String) async throws -> Void
     let discard: (PhotoSelection) throws -> Void
     @State private var caption = ""
     @State private var problem: String?
     @State private var confirming = false
+    @State private var saving = false
+    @State private var previewing: AlbumPreview?
 
     var body: some View {
         NavigationStack {
@@ -506,10 +600,8 @@ private struct RelationPhotoReview: View {
                 VStack(alignment: .leading, spacing: 18) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 10)], spacing: 10) {
                         ForEach(batch.drafts, id: \.clientOperationId) { draft in
-                            NavigationLink {
-                                PhotoViewer(title: "已选照片") { .bytes(draft.jpeg) }
-                                    .navigationTitle("已选照片")
-                                    .navigationBarTitleDisplayMode(.inline)
+                            Button {
+                                previewing = AlbumPreview(photos: batch.drafts.map(AlbumPhoto.pending), initial: .pending(draft))
                             } label: {
                                 AlbumPhotoThumbnail(photo: .pending(draft))
                                     .aspectRatio(1, contentMode: .fit)
@@ -521,6 +613,7 @@ private struct RelationPhotoReview: View {
                                     if batch.drafts.count > 1 {
                                         Button {
                                             batch.drafts.removeAll { $0.clientOperationId == draft.clientOperationId }
+                                            batch.liveImports.removeValue(forKey: draft.clientOperationId)
                                         } label: {
                                             Image(systemName: "xmark.circle.fill")
                                                 .font(.title3)
@@ -556,6 +649,7 @@ private struct RelationPhotoReview: View {
                 .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .disabled(saving)
             .background(MetaSelfStyle.background)
             .navigationTitle("添加照片")
             .navigationBarTitleDisplayMode(.inline)
@@ -565,18 +659,34 @@ private struct RelationPhotoReview: View {
                         if batch.fromLegacy || !caption.isEmpty { confirming = true }
                         else { dismiss() }
                     }
+                    .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("添加 \(batch.drafts.count) 张") { perform { try save(batch, caption) } }
+                    Button(saving ? "正在保存" : "添加 \(batch.drafts.count) 张") { Task { await saveSelection() } }
                         .fontWeight(.semibold)
-                        .disabled(caption.utf16.count > 160)
+                        .disabled(saving || caption.utf16.count > 160)
                         .accessibilityIdentifier("relation-photo-confirm")
                 }
             }
         }
+        .fullScreenCover(item: $previewing) { preview in
+            RelationPhotoGallery(photos: preview.photos, initial: preview.initial, liveImports: batch.liveImports)
+        }
         .task { caption = batch.drafts.first?.caption ?? "" }
-        .draftDismissProtection(dirty: batch.fromLegacy || !caption.isEmpty, busy: false, confirming: $confirming) {
+        .draftDismissProtection(dirty: batch.fromLegacy || !caption.isEmpty, busy: saving, confirming: $confirming) {
             perform { try discard(batch) }
+        }
+    }
+
+    private func saveSelection() async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await save(batch, caption)
+            dismiss()
+        } catch {
+            problem = "无法保存这次更改，请重试。"
         }
     }
 
@@ -618,12 +728,35 @@ private enum AlbumPhoto: Identifiable {
         if case let .saved(photo) = self { photo.createdAt } else { nil }
     }
 
+    var isLive: Bool {
+        switch self {
+        case let .pending(draft): draft.livePhoto != nil
+        case let .saved(photo): photo.livePhoto != nil
+        }
+    }
+
+    var statusDescription: String {
+        [isLive ? "实况" : nil, date == nil ? "等待上传" : nil].compactMap { $0 }.joined(separator: "，")
+    }
+
     @MainActor
-    func source(in session: AppSession) async throws -> PhotoSource {
+    func source(in session: AppSession, includeLive: Bool = true, imported: ImportedLivePhoto? = nil) async throws -> PhotoSource {
         switch self {
         case let .pending(draft):
+            if includeLive, let format = draft.livePhoto {
+                if let imported { return .live(imported.files, owner: imported) }
+                if let files = try? await session.offlineStore?.relationLivePhotoFiles(id: draft.clientOperationId.uuidString, format: format) {
+                    return .live(files)
+                }
+            }
             return .bytes(draft.jpeg)
         case let .saved(photo):
+            if includeLive, let format = photo.livePhoto,
+               let files = try? await session.authorized({
+                   try await $0.relationLivePhotoFiles(id: photo.id, format: format, accessToken: $1)
+               }) {
+                return .live(files)
+            }
             let bytes = try await session.authorized { try await $0.relationPhotoData(id: photo.id, accessToken: $1) }
             return .bytes(bytes)
         }
@@ -662,7 +795,7 @@ private struct AlbumPhotoThumbnail: View {
         }
         .accessibilityHidden(true)
         .task(id: photo.id + String(session.isNetworkAvailable)) {
-            guard image == nil, let source = try? await photo.source(in: session) else { return }
+            guard image == nil, let source = try? await photo.source(in: session, includeLive: false) else { return }
             let thumbnail = await source.thumbnail(maxPixels: 950)
             if !Task.isCancelled { image = thumbnail }
         }
@@ -673,10 +806,12 @@ private struct RelationPhotoGallery: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSession.self) private var session
     let photos: [AlbumPhoto]
+    let liveImports: [UUID: ImportedLivePhoto]
     @State private var selected: String
 
-    init(photos: [AlbumPhoto], initial: AlbumPhoto) {
+    init(photos: [AlbumPhoto], initial: AlbumPhoto, liveImports: [UUID: ImportedLivePhoto] = [:]) {
         self.photos = photos
+        self.liveImports = liveImports
         _selected = State(initialValue: initial.id)
     }
 
@@ -705,8 +840,12 @@ private struct RelationPhotoGallery: View {
             TabView(selection: $selected) {
                 ForEach(photos) { photo in
                     PhotoViewer(title: photo.caption.isEmpty ? "照片" : photo.caption,
-                                imageIdentifier: "relation-photo-preview", caption: photo.caption, date: photo.date) {
-                        try await photo.source(in: session)
+                                imageIdentifier: "relation-photo-preview", caption: photo.caption, date: photo.date,
+                                expectsLive: photo.isLive) {
+                        let imported: ImportedLivePhoto? = if case let .pending(draft) = photo {
+                            liveImports[draft.clientOperationId]
+                        } else { nil }
+                        return try await photo.source(in: session, imported: imported)
                     }
                     .tag(photo.id)
                 }
@@ -717,6 +856,122 @@ private struct RelationPhotoGallery: View {
         .tint(.white)
         .background(PhotoViewer.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
+    }
+}
+
+private struct RelationPhotoPicker: UIViewControllerRepresentable {
+    let finish: ([PHPickerResult]) -> Void
+
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var configuration = PHPickerConfiguration(photoLibrary: .shared())
+        configuration.filter = .any(of: [.images, .livePhotos])
+        configuration.selectionLimit = 12
+        configuration.selection = .ordered
+        configuration.preferredAssetRepresentationMode = .current
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: PHPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(finish: finish) }
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        let finish: ([PHPickerResult]) -> Void
+
+        init(finish: @escaping ([PHPickerResult]) -> Void) {
+            self.finish = finish
+        }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            finish(results)
+        }
+    }
+}
+
+private enum RelationPhotoImport {
+    case still(Data)
+    case live(ImportedLivePhoto)
+
+    var livePhoto: ImportedLivePhoto? {
+        if case let .live(photo) = self { return photo }
+        return nil
+    }
+
+    func stillData() throws -> Data {
+        switch self {
+        case let .still(data): return data
+        case let .live(photo): return try Data(contentsOf: photo.files.still, options: .mappedIfSafe)
+        }
+    }
+
+    @MainActor
+    static func load(_ provider: NSItemProvider) async throws -> Self {
+        if provider.canLoadObject(ofClass: PHLivePhoto.self) || provider.hasItemConformingToTypeIdentifier(UTType.livePhoto.identifier) {
+            let live: PHLivePhoto = try await withCheckedThrowingContinuation { continuation in
+                let type: NSItemProviderReading.Type = PHLivePhoto.self
+                provider.loadObject(ofClass: type) { object, error in
+                    if let photo = object as? PHLivePhoto { continuation.resume(returning: photo) }
+                    else { continuation.resume(throwing: error ?? APIError.invalidResponse) }
+                }
+            }
+            return try await .live(ImportedLivePhoto.export(live))
+        }
+        guard let identifier = provider.registeredContentTypes.first(where: { $0.conforms(to: .image) })?.identifier else {
+            throw APIError.invalidResponse
+        }
+        let data: Data = try await withCheckedThrowingContinuation { continuation in
+            provider.loadDataRepresentation(forTypeIdentifier: identifier) { data, error in
+                if let data { continuation.resume(returning: data) }
+                else { continuation.resume(throwing: error ?? APIError.invalidResponse) }
+            }
+        }
+        return .still(data)
+    }
+}
+
+private final class ImportedLivePhoto: Sendable {
+    let files: RelationLivePhotoFiles
+    private let directory: URL
+
+    private init(directory: URL, format: RelationLivePhotoFormat) {
+        self.directory = directory
+        files = RelationLivePhotoFiles(format: format,
+                                       still: directory.appendingPathComponent("original." + format.fileExtension),
+                                       video: directory.appendingPathComponent("paired.mov"))
+    }
+
+    deinit { try? FileManager.default.removeItem(at: directory) }
+
+    @MainActor
+    static func export(_ photo: PHLivePhoto) async throws -> ImportedLivePhoto {
+        let resources = PHAssetResource.assetResources(for: photo)
+        let pair = [(PHAssetResourceType.photo, PHAssetResourceType.pairedVideo), (.fullSizePhoto, .fullSizePairedVideo)]
+            .compactMap { types -> (PHAssetResource, PHAssetResource)? in
+                guard let image = resources.first(where: { $0.type == types.0 }),
+                      let video = resources.first(where: { $0.type == types.1 }) else { return nil }
+                return (image, video)
+            }
+            .first
+        guard let (image, video) = pair else { throw APIError.invalidResponse }
+
+        let type = UTType(image.uniformTypeIdentifier)
+        let format: RelationLivePhotoFormat
+        if type?.conforms(to: .jpeg) == true { format = .jpeg }
+        else if type?.conforms(to: .heic) == true || type?.conforms(to: .heif) == true { format = .heic }
+        else { throw APIError.invalidResponse }
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("metaself-live-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.protectionKey: FileProtectionType.complete])
+        let imported = ImportedLivePhoto(directory: directory, format: format)
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+        let manager = PHAssetResourceManager.default()
+        try await manager.writeData(for: image, toFile: imported.files.still, options: options)
+        try await manager.writeData(for: video, toFile: imported.files.video, options: options)
+        return imported
     }
 }
 

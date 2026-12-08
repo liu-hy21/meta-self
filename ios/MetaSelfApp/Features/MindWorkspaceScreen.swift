@@ -65,6 +65,7 @@ struct MindWorkspaceScreen: View {
 
         }.metaselfSurface()
         .navigationTitle("心态")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await session.synchronize(); await load() }
         .task(id: session.dataRevision) { await load() }
         .onChange(of: connectivity.isOnline) { _, online in if online { Task { await load() } } }

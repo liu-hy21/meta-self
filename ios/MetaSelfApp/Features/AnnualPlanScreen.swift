@@ -31,6 +31,7 @@ struct AnnualPlanScreen: View {
                                     PlanConflictComparison(local: content, server: server.content)
                                 }.metaselfSurface()
                                     .navigationTitle("服务器版本")
+                                    .navigationBarTitleDisplayMode(.inline)
                             }
                             Button("使用服务器版本", role: .destructive) { conflictChoice = false }
                                 .disabled(syncing)
@@ -59,6 +60,7 @@ struct AnnualPlanScreen: View {
             }
         }
         .navigationTitle("2027 年规划")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem {
                 if let content = workspace.visibleContent, let base = workspace.pending?.baseVersion ?? workspace.server?.version {
@@ -310,6 +312,7 @@ private struct PlanEditor: View {
                 }
             }.metaselfSurface()
             .navigationTitle("编辑年度规划")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {

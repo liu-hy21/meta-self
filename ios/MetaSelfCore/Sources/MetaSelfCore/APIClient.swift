@@ -125,17 +125,39 @@ public struct APIClient: Sendable {
 
     public func uploadRelationPhoto(_ draft: RelationPhotoDraft, accessToken: String) async throws -> RelationPhotoSummary {
         let boundary = UUID().uuidString
+        var liveFiles: RelationLivePhotoFiles?
+        if let format = draft.livePhoto {
+            guard let files = try await offlineStore?.relationLivePhotoFiles(id: draft.clientOperationId.uuidString, format: format) else {
+                throw OfflineError.unavailable
+            }
+            liveFiles = files
+        }
         var body = Data()
         for (name, value) in [("clientOperationId", draft.clientOperationId.uuidString), ("caption", draft.caption)] {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
         }
-        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8))
-        body.append(draft.jpeg)
-        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        func attach(_ data: Data, field: String, file: String, mime: String) {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(field)\"; filename=\"\(file)\"\r\nContent-Type: \(mime)\r\n\r\n".utf8))
+            body.append(data)
+            body.append(Data("\r\n".utf8))
+        }
+        attach(draft.jpeg, field: "file", file: "photo.jpg", mime: "image/jpeg")
+        if let liveFiles {
+            attach(try Data(contentsOf: liveFiles.still, options: .mappedIfSafe), field: "liveStill",
+                   file: "original." + liveFiles.format.fileExtension, mime: liveFiles.format.mimeType)
+            attach(try Data(contentsOf: liveFiles.video, options: .mappedIfSafe), field: "liveVideo",
+                   file: "paired.mov", mime: "video/quicktime")
+        }
+        body.append(Data("--\(boundary)--\r\n".utf8))
+        let path = ["relation", "people", draft.personId, "photos"] + (liveFiles == nil ? [] : ["live"])
         let uploaded: RelationPhotoSummary = try await send(
-            ["relation", "people", draft.personId, "photos"],
+            path,
             method: "POST", body: body, contentType: "multipart/form-data; boundary=\(boundary)", accessToken: accessToken
         )
+        if let liveFiles {
+            guard uploaded.livePhoto == liveFiles.format else { throw APIError.invalidResponse }
+            _ = try await offlineStore?.saveRelationLivePhotoFiles(liveFiles, id: uploaded.id)
+        }
         try await offlineStore?.saveAsset(data: draft.jpeg, key: "relation-photo/" + uploaded.id, ext: "image")
         return uploaded
     }
@@ -150,9 +172,27 @@ public struct APIClient: Sendable {
         return data
     }
 
+    public func relationLivePhotoFiles(id: String, format: RelationLivePhotoFormat, accessToken: String) async throws -> RelationLivePhotoFiles {
+        guard let offlineStore else { throw OfflineError.unavailable }
+        if let files = try await offlineStore.relationLivePhotoFiles(id: id, format: format) { return files }
+        guard !offlineOnly else { throw OfflineError.unavailable }
+        let path = ["relation", "photo", id]
+        for (part, ext, mime) in [("still", format.fileExtension, format.mimeType), ("video", "mov", "video/quicktime")] {
+            let key = "relation-live/\(id)/\(part)"
+            if try await offlineStore.assetURL(key: key, ext: ext) != nil { continue }
+            let (data, response) = try await perform(path, accept: mime, accessToken: accessToken,
+                                                     query: [URLQueryItem(name: "resource", value: "live-" + part)])
+            guard response.mimeType == mime, !data.isEmpty else { throw APIError.invalidResponse }
+            try await offlineStore.saveAsset(data: data, key: key, ext: ext)
+        }
+        guard let files = try await offlineStore.relationLivePhotoFiles(id: id, format: format) else { throw OfflineError.unavailable }
+        return files
+    }
+
     func send<Value: Decodable>(
         _ path: [String], method: String = "GET", body: Data? = nil, contentType: String = "application/json",
-        accessToken: String? = nil, query: [URLQueryItem] = []
+        accept: String = "application/json", accessToken: String? = nil, query: [URLQueryItem] = [],
+        headers: [String: String] = [:]
     ) async throws -> Value {
         let key = OfflineStore.key(path, query: query)
         let persist = method == "GET" && path.first != "auth" && path.first != "sync" && path != ["me"]
@@ -167,7 +207,8 @@ public struct APIClient: Sendable {
         }
         if offlineOnly { throw OfflineError.unavailable }
         let (bytes, _) = try await perform(
-            path, method: method, body: body, contentType: contentType, accessToken: accessToken, query: query
+            path, method: method, body: body, contentType: contentType, accept: accept, accessToken: accessToken,
+            query: query, headers: headers
         )
         let value: Value = try decode(bytes)
         if method != "GET", path.first != "auth", path.first != "sync" {
@@ -199,14 +240,18 @@ public struct APIClient: Sendable {
         return envelope.data
     }
 
-    private func perform(
+    func perform(
         _ path: [String], method: String = "GET", body: Data? = nil, contentType: String = "application/json",
-        accept: String = "application/json", accessToken: String?, query: [URLQueryItem] = []
+        accept: String = "application/json", accessToken: String?, query: [URLQueryItem] = [],
+        headers: [String: String] = [:]
     ) async throws -> (Data, HTTPURLResponse) {
-        let request = try makeRequest(
+        var request = try makeRequest(
             path, method: method, body: body, contentType: body == nil ? nil : contentType,
             accept: accept, accessToken: accessToken, query: query
         )
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
         let (bytes, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         guard (200..<300).contains(response.statusCode) else {

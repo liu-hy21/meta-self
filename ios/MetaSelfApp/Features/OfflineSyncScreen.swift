@@ -50,10 +50,12 @@ struct OfflineSyncScreen: View {
                         Text(operation.createdAt, style: .date).font(.footnote).foregroundStyle(.secondary)
                         if let error = operation.problem {
                             Text(error).foregroundStyle(.secondary)
-                            DisclosureGroup("查看本机修改") { Text(String(decoding: operation.body, as: UTF8.self)).textSelection(.enabled) }
-                            if operation.method != "POST" {
-                                Button("处理这条记录的冲突") { Task { await prepareResolution(operation) } }
-                                    .disabled(resolvingBusy || !connectivity.isOnline)
+                            if !IdeaAsset.isUploadPath(operation.path) {
+                                DisclosureGroup("查看本机修改") { Text(String(decoding: operation.body, as: UTF8.self)).textSelection(.enabled) }
+                                if operation.method != "POST" {
+                                    Button("处理这条记录的冲突") { Task { await prepareResolution(operation) } }
+                                        .disabled(resolvingBusy || !connectivity.isOnline)
+                                }
                             }
                             Button("重试") { Task { await retry(operation) } }.disabled(session.syncing || !connectivity.isOnline)
                         } else { Text("已保存在手机，等待同步").font(.footnote).foregroundStyle(.secondary) }
@@ -86,12 +88,15 @@ struct OfflineSyncScreen: View {
                     }
                 }
                 .navigationTitle("处理冲突")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("取消", systemImage: "xmark") { confirmingResolution = false } }
             }
         }
     }
 
     private func title(_ path: String) -> String {
+        if path == FamilyGift.key { return "礼物" }
+        if IdeaAsset.isUploadPath(path) { return "想法资产" }
         if path.hasPrefix("/mind") { return "心态记录" }
         if path.hasPrefix("/work") { return "工作记录" }
         return path.hasPrefix("/family/chores") ? "家务记录" : "客服信息"

@@ -112,18 +112,40 @@ public struct RelationPhotoSummary: Codable, Identifiable, Sendable {
     public let caption: String
     public let createdAt: Date
     public let person: RelationPersonSummary
+    public let livePhoto: RelationLivePhotoFormat?
+}
+
+public enum RelationLivePhotoFormat: String, Codable, Sendable {
+    case jpeg, heic
+
+    public var fileExtension: String { self == .jpeg ? "jpg" : "heic" }
+    var mimeType: String { self == .jpeg ? "image/jpeg" : "image/heic" }
+}
+
+public struct RelationLivePhotoFiles: Sendable {
+    public let format: RelationLivePhotoFormat
+    public let still: URL
+    public let video: URL
+
+    public init(format: RelationLivePhotoFormat, still: URL, video: URL) {
+        self.format = format
+        self.still = still
+        self.video = video
+    }
 }
 
 public struct RelationPhotoDraft: Codable, Sendable {
     public let clientOperationId: UUID
-    public let personId: String
+    public var personId: String
     public let jpeg: Data
+    public let livePhoto: RelationLivePhotoFormat?
     public var caption: String
 
-    public init(personId: String, jpeg: Data, caption: String = "") {
+    public init(personId: String, jpeg: Data, caption: String = "", livePhoto: RelationLivePhotoFormat? = nil) {
         clientOperationId = UUID()
         self.personId = personId
         self.jpeg = jpeg
+        self.livePhoto = livePhoto
         self.caption = caption
     }
 }

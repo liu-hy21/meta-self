@@ -22,21 +22,13 @@ struct ChoresWorkspaceScreen: View {
         ScrollView {
             LazyVStack(spacing: 16) {
                 if !online || problem != nil {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if !online {
-                            Label(workspace == nil ? "离线 · 暂无本机家务" : "离线 · 家务可保存在本机",
-                                  systemImage: "wifi.slash")
-                        }
-                        if let problem {
-                            Text(problem)
-                            Button("重试") { Task { await load() } }.disabled(working)
-                        }
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(MetaSelfStyle.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
-                    .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+                    TactileStatusBanner(
+                        offlineText: !online ? (workspace == nil ? "离线 · 暂无本机家务" : "离线 · 家务可保存在本机") : nil,
+                        errorText: problem,
+                        canRetry: true,
+                        busy: working,
+                        onRetry: { Task { await load() } }
+                    )
                 }
                 if let snapshot = workspace {
                     ChoresDashboard(
@@ -50,12 +42,14 @@ struct ChoresWorkspaceScreen: View {
                         .frame(maxWidth: .infinity, minHeight: 180)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 36)
         }
+        .scrollIndicators(.hidden)
         .metaselfSurface()
         .navigationTitle("家务")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("新增家务", systemImage: "plus") { addChore(.daily) }
@@ -292,14 +286,16 @@ struct SupportWorkspaceScreen: View {
                         .frame(maxWidth: .infinity, minHeight: 180)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 36)
             .frame(maxWidth: .infinity)
         }
+        .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .metaselfSurface()
         .navigationTitle("客服")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("新增设备", systemImage: "plus") {
@@ -334,60 +330,58 @@ struct SupportWorkspaceScreen: View {
 
     private func overview(_ entries: [FamilySupportEntry]) -> some View {
         let filled = entries.filter { $0.supportContact != nil }.count
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "headphones")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(MetaSelfStyle.accent)
-                    .accessibilityHidden(true)
-                Text("设备档案")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-            }
+        let fraction = entries.isEmpty ? 0 : Double(filled) / Double(entries.count)
+        return TactileCard(
+            radius: HomeStyle.canvasRadius,
+            padding: 20,
+            spacing: 14,
+            ambientGlow: MetaSelfStyle.info,
+            glowRadius: 155,
+            isElevated: true,
+            showDotGrid: true
+        ) {
+            TactileSectionHeader(title: "设备档案", symbol: "headphones", tint: MetaSelfStyle.info) { EmptyView() }
             Text("\(entries.count) 台设备")
-                .font(.largeTitle.weight(.semibold))
+                .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                .foregroundStyle(MetaSelfStyle.ink)
                 .monospacedDigit()
                 .fixedSize(horizontal: false, vertical: true)
             if !entries.isEmpty {
-                ProgressView(value: Double(filled), total: Double(entries.count)) {
-                    Text("已填写联系方式 \(filled)/\(entries.count)")
-                        .font(.subheadline)
-                        .foregroundStyle(MetaSelfStyle.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("已填写联系方式")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(MetaSelfStyle.secondary)
+                        Spacer()
+                        Text("\(filled)/\(entries.count)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(MetaSelfStyle.info)
+                            .monospacedDigit()
+                    }
+                    TactileProgressTrack(fraction: fraction, tint: MetaSelfStyle.info, height: 6)
                 }
-                .tint(MetaSelfStyle.accent)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("已填写联系方式 \(filled)/\(entries.count)")
                 .accessibilityValue(Text("\(filled) 台，共 \(entries.count) 台"))
             }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(MetaSelfStyle.featuredSurface, in: .rect(cornerRadius: 26))
-        .overlay {
-            RoundedRectangle(cornerRadius: 26)
-                .strokeBorder(MetaSelfStyle.border, lineWidth: 1)
-                .allowsHitTesting(false)
         }
     }
 
     private var connectionStatus: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !online {
-                Label(entries == nil ? "暂时离线" : "离线 · 显示本机设备档案", systemImage: "wifi.slash")
-            }
-            if let problem {
-                Text(problem)
-                Button("重试") { Task { await load() } }
-                    .disabled(working)
-                    .frame(minHeight: 44)
-            }
-        }
-        .font(.subheadline)
-        .foregroundStyle(MetaSelfStyle.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        TactileStatusBanner(
+            offlineText: !online ? (entries == nil ? "暂时离线" : "离线 · 显示本机设备档案") : nil,
+            errorText: problem,
+            canRetry: true,
+            busy: working,
+            onRetry: { Task { await load() } }
+        )
     }
 
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(MetaSelfStyle.secondary)
                 .accessibilityHidden(true)
             TextField(
                 "搜索设备或联系方式", text: $query,
@@ -403,14 +397,14 @@ struct SupportWorkspaceScreen: View {
             if !query.isEmpty {
                 Button("清空搜索", systemImage: "xmark.circle.fill") { query = "" }
                     .labelStyle(.iconOnly)
+                    .foregroundStyle(MetaSelfStyle.secondary)
                     .frame(minWidth: 44, minHeight: 44)
             }
         }
         .font(.body)
-        .foregroundStyle(MetaSelfStyle.secondary)
         .frame(minHeight: 48)
-        .padding(.horizontal, 15)
-        .background(MetaSelfStyle.surface, in: .rect(cornerRadius: 16))
+        .padding(.horizontal, 14)
+        .tactileRecessed(radius: 16)
     }
 
     @ViewBuilder
@@ -432,14 +426,15 @@ struct SupportWorkspaceScreen: View {
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(MetaSelfStyle.secondary)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.leading, 4)
                 LazyVStack(spacing: 0) {
                     ForEach(entries) { item in
                         if item.id != entries.first?.id {
-                            Divider().padding(.leading, 68)
+                            TactileDashedDivider()
+                                .padding(.horizontal, 15)
                         }
                         Button {
                             searchFocused = false
@@ -451,7 +446,7 @@ struct SupportWorkspaceScreen: View {
                         .accessibilityIdentifier("support-device-" + item.id)
                     }
                 }
-                .background(MetaSelfStyle.surface, in: .rect(cornerRadius: 22))
+                .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.radius)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -521,28 +516,24 @@ private struct SupportDeviceRow: View {
 
     var body: some View {
         let contact = item.supportContact
-        HStack(spacing: 13) {
-            Image(systemName: contact == nil ? "plus" : "phone")
-                .font(.body.weight(.medium))
-                .foregroundStyle(contact == nil ? MetaSelfStyle.secondary : MetaSelfStyle.accent)
-                .frame(width: 40, height: 40)
-                .background(contact == nil ? MetaSelfStyle.border : MetaSelfStyle.highlight, in: .rect(cornerRadius: 13))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.device).font(.headline).foregroundStyle(MetaSelfStyle.ink)
+        let tint = contact == nil ? MetaSelfStyle.amber : MetaSelfStyle.mint
+        HStack(spacing: 12) {
+            HomeGlowIcon(symbol: contact == nil ? "plus" : "phone", tint: tint, size: 17)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.device)
+                    .font(.headline.weight(.medium))
+                    .foregroundStyle(MetaSelfStyle.ink)
                 if let preview = contact?.split(whereSeparator: \.isNewline).first {
-                    Text(String(preview)).font(.subheadline)
+                    Text(String(preview))
+                        .font(.caption)
                         .foregroundStyle(MetaSelfStyle.secondary)
                         .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(MetaSelfStyle.secondary)
-                .accessibilityHidden(true)
+            TactileChevronBadge()
         }
-        .padding(.horizontal, 15)
+        .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .contentShape(.rect)
     }
@@ -557,17 +548,39 @@ private struct SupportDeviceDetail: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(item.device)
-                    .font(.largeTitle.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("联系方式").font(.headline)
+            VStack(alignment: .leading, spacing: 14) {
+                TactileCard(
+                    radius: HomeStyle.canvasRadius,
+                    padding: 20,
+                    spacing: 12,
+                    ambientGlow: MetaSelfStyle.info,
+                    isElevated: true,
+                    showDotGrid: true
+                ) {
+                    HomeGlowIcon(symbol: "headphones", tint: MetaSelfStyle.info, size: 22)
+                    Text(item.device)
+                        .font(.title.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                TactileCard(ambientGlow: item.supportContact == nil ? MetaSelfStyle.amber : MetaSelfStyle.mint) {
+                    TactileSectionHeader(
+                        title: "联系方式",
+                        symbol: item.supportContact == nil ? "plus.circle" : "phone",
+                        tint: item.supportContact == nil ? MetaSelfStyle.amber : MetaSelfStyle.mint
+                    ) { EmptyView() }
+
                     if let contact = item.supportContact {
                         Text(contact)
                             .font(.body)
+                            .foregroundStyle(MetaSelfStyle.ink)
                             .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .tactileRecessed(radius: 14)
                             .accessibilityIdentifier("support-contact-text")
+
                         Button {
                             UIPasteboard.general.string = contact
                             copied = true
@@ -577,30 +590,37 @@ private struct SupportDeviceDetail: View {
                             } icon: {
                                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                             }
+                            .font(.headline.weight(.medium))
+                            .foregroundStyle(copied ? MetaSelfStyle.mint : MetaSelfStyle.ink)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .tactileSurface(MetaSelfStyle.surfaceElevated, radius: 24, isElevated: true)
                         }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.roundedRectangle)
-                        .controlSize(.large)
+                        .buttonStyle(MetaSelfHomePressStyle())
                         .accessibilityLabel(copied ? "已复制" : "复制联系方式")
                         .accessibilityIdentifier("support-copy")
                     } else {
                         Text("尚未填写联系方式")
                             .font(.body)
                             .foregroundStyle(MetaSelfStyle.secondary)
-                        Button("补充联系方式", systemImage: "plus") { edit(item) }
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.roundedRectangle)
-                            .controlSize(.large)
-                            .disabled(!canEdit)
+                        Button {
+                            edit(item)
+                        } label: {
+                            Label("补充联系方式", systemImage: "plus")
+                                .font(.headline.weight(.medium))
+                                .foregroundStyle(MetaSelfStyle.ink)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .tactileSurface(MetaSelfStyle.surfaceElevated, radius: 24, isElevated: true)
+                        }
+                        .buttonStyle(MetaSelfHomePressStyle())
+                        .disabled(!canEdit)
                     }
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(MetaSelfStyle.surface, in: .rect(cornerRadius: 22))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.vertical, 14)
         }
+        .scrollIndicators(.hidden)
         .metaselfSurface()
         .navigationTitle("设备详情")
         .navigationBarTitleDisplayMode(.inline)

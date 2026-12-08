@@ -8,9 +8,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Visual design principle
+## iPhone 界面规范
 
-Avoid Unnecessary secondary labels and descriptions. Let the layout do the explaining.
+修改 iPhone 界面前，先读[《MetaSelf iPhone 界面风格报告》](docs/ui/iphone-style-report-2026-12.md)。它是项目唯一的 iPhone 视觉规范，具体色值、尺寸、组件角色及同状态截图均以报告为准。
+
+- 家庭、玩转、个人共用首页骨架和整卡点击交互。每页一个主入口，同级入口并排，单项用横条收尾。私密内容显隐后重新排布，大字号下让卡片转为单列。
+- 复用 `MetaSelfStyle`、`HomeStyle` 和现有首页卡片。浅色用灰白背景和白色面板，深色用黑色背景和石墨面板。局部图标、点阵和数据承担颜色，正文保持清晰。
+- 厨房用热环、财商用像素走势、身体用脉搏识别入口。首页示意图与内页真实数据分别处理。一级页保留导航大标题，内页用紧凑标题，让用户先看到内容或主要操作。
+- 礼物沿用双封面、包装与信笺，音乐围绕唱片和居中播放键排布。新增配图、辅助文字或动效时，要能说明它帮助用户识别、阅读或操作什么。
+- 修改共享样式时，在 iPhone 13 Pro 模拟器对照报告中的浅色和深色截图，检查受影响的入口显隐与大字号布局。经用户确认调整设计方向时，在同一改动中更新报告及受影响的对照图。
+
+## 桌面 Web 实现约定
 
 ### 财商页面铁律
 
@@ -26,11 +34,10 @@ Avoid Unnecessary secondary labels and descriptions. Let the layout do the expla
 
 ### 分组 UI 规范
 
-家庭、玩转、我的仓库的主题与组件规范见 `docs/ui/section-ui-rules.md`。
 新增或修改页面应先通过 `src/lib/ui-section.ts` 确认所属分组，复用 `src/components/ui/section-ui.tsx`、`section-dropdown.tsx` 与 `src/styles/section-ui.css`。
 主题只作用于对应内容区、顶栏、辅助栏与浮层；看板、仓库和全局设置不套用分组主题。
 玩转继承上述财商 UI 铁律；财商资产、消费、金额隐藏与 AI 业务规则仅在财商模块内生效。
 
-### iPhone 全局视觉
+## iPhone 构建与安装
 
-iPhone 的家庭、玩转、个人及其内页统一引用 `MetaSelfStyle`。底栏切换沿用同一套配色。浅色基底为浅灰白背景、白色内容卡、近白主卡和低饱和绿强调，暗色使用对应的语义颜色。图表分类色、视频类别色和状态色按数据含义使用。实现与验证记录见 `docs/product/MetaSelf iPhone UIUX 二期改造方案.md`。
+每次完成 MetaSelf iOS 改动后，使用 iPhone 13 Pro 模拟器验收，然后签名并安装到用户的 iPhone 13 Pro。真机只用于安装。若真机无法连接，明确报告安装状态。

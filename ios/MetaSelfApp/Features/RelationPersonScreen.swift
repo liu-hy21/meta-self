@@ -5,6 +5,7 @@ struct RelationPersonScreen: View {
     @Environment(AppSession.self) private var session
     let person: RelationPersonRecord
     let isPrimaryPerson: Bool
+    let localWallName: String?
     @State private var detail: RelationPersonRecord?
     @State private var editing = false
     @State private var addingInteraction = false
@@ -16,9 +17,15 @@ struct RelationPersonScreen: View {
     private var id: String { person.id }
     private var showsProfile: Bool { isPrimaryPerson && session.showsPrivateDetails }
 
+    init(person: RelationPersonRecord, isPrimaryPerson: Bool, localWallName: String? = nil) {
+        self.person = person
+        self.isPrimaryPerson = isPrimaryPerson
+        self.localWallName = localWallName
+    }
+
     var body: some View {
         let record = detail ?? person
-        RelationScreen(person: record, showsProfile: showsProfile, profile: profile(record))
+        RelationScreen(person: record, showsProfile: showsProfile, profile: profile(record), localWallName: localWallName)
             .navigationTitle(isPrimaryPerson ? "" : record.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
@@ -209,6 +216,7 @@ struct RelationPersonEditor: View {
             }.metaselfSurface()
             .disabled(saving)
             .navigationTitle(person == nil ? "新增人物" : "编辑人物")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") {
                         if dirty { confirmingDiscard = true } else { dismiss() }

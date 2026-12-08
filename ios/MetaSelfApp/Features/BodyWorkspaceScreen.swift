@@ -55,6 +55,7 @@ struct BodyWorkspaceScreen: View {
         }
         .metaselfSurface()
         .navigationTitle("身体")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: session.dataRevision) { await load() }
         .onAppear {
             if loadedSession != nil { Task { await load() } }
@@ -140,6 +141,7 @@ struct BodyWorkspaceScreen: View {
                 }
                 .metaselfSurface()
                 .navigationTitle("健康档案")
+                .navigationBarTitleDisplayMode(.inline)
             } label: {
                 bodyActionLabel("基本信息与饮食习惯", symbol: "person.text.rectangle", trailing: "chevron.right")
             }
@@ -189,11 +191,12 @@ struct BodyWorkspaceScreen: View {
             BodyRecentRecords(records: reports, title: "体检报告", emptyMessage: "暂无体检报告") { report in
                 NavigationLink {
                     List(report.images) { image in
-                        NavigationLink(image.originalName) { BodyExamImageScreen(image: image) }
+                        NavigationLink(image.originalName) { BodyExamImageScreen(images: report.images, initial: image) }
                             .metaselfRowSurface()
                     }
                     .metaselfSurface()
                     .navigationTitle(report.logDate)
+                    .navigationBarTitleDisplayMode(.inline)
                 } label: {
                     HStack {
                         LabeledContent(report.logDate, value: "\(report.images.count) 张")
@@ -543,17 +546,18 @@ private struct PickedExamImage: Transferable {
 @MainActor
 private struct BodyExamImageScreen: View {
     @Environment(AppSession.self) private var session
-    let image: BodyExamImage
+    let images: [BodyExamImage]
+    let initial: BodyExamImage
 
     var body: some View {
-        PhotoViewer(title: image.originalName, imageIdentifier: "body-exam-full-photo") {
-            let bytes = try await session.authorized { api, token in
-                try await api.bodyExamImage(id: image.id, accessToken: token)
+        PhotoPager(photos: images, initial: initial, title: \.originalName) { image in
+            PhotoViewer(title: image.originalName, imageIdentifier: "body-exam-full-photo") {
+                let bytes = try await session.authorized { api, token in
+                    try await api.bodyExamImage(id: image.id, accessToken: token)
+                }
+                return .bytes(bytes)
             }
-            return .bytes(bytes)
         }
-        .navigationTitle(image.originalName)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

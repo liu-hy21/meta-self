@@ -113,6 +113,26 @@ public actor OfflineStore {
         _ = try saveAsset(source: staging, key: key, ext: ext)
     }
 
+    public func relationLivePhotoFiles(id: String, format: RelationLivePhotoFormat) throws -> RelationLivePhotoFiles? {
+        guard let still = try assetURL(key: "relation-live/\(id)/still", ext: format.fileExtension),
+              let video = try assetURL(key: "relation-live/\(id)/video", ext: "mov") else { return nil }
+        return RelationLivePhotoFiles(format: format, still: still, video: video)
+    }
+
+    public func saveRelationLivePhotoFiles(_ files: RelationLivePhotoFiles, id: String) throws -> RelationLivePhotoFiles {
+        let still = try saveAsset(source: files.still, key: "relation-live/\(id)/still", ext: files.format.fileExtension)
+        let video = try saveAsset(source: files.video, key: "relation-live/\(id)/video", ext: "mov")
+        return RelationLivePhotoFiles(format: files.format, still: still, video: video)
+    }
+
+    public func removeRelationLivePhotoDraft(_ id: UUID, format: RelationLivePhotoFormat) {
+        for (part, ext) in [("still", format.fileExtension), ("video", "mov")] {
+            let file = assetPath(key: "relation-live/\(id.uuidString)/\(part)", ext: ext)
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: file.appendingPathExtension("sha256"))
+        }
+    }
+
     func archiveCredentialPhoto(data: Data, key: String, ext: String) throws {
         if let existing = try assetURL(key: key, ext: ext, expectedSize: data.count) {
             guard try fileDigest(existing) == Self.digest(data) else { throw OfflineError.conflict }
@@ -138,9 +158,15 @@ public actor OfflineStore {
 
     public func save(_ bytes: Data, key: String) throws {
         // Remote refresh cannot overwrite a locally edited workspace.
-        if state.pending.contains(where: { Self.workspace(for: $0.path) == key }) { return }
+        if key != IdeaAsset.key, state.pending.contains(where: { Self.workspace(for: $0.path) == key }) { return }
         var response = bytes
-        if key == Self.workWorkspaceKey, let previous = state.responses[key] {
+        if key == IdeaAsset.key, let previous = state.responses[key] {
+            let incoming = try IdeaEnvelope<[IdeaAsset]>.read(bytes)
+            let ids = Set(incoming.map(\.id))
+            let local = try IdeaEnvelope<[IdeaAsset]>.read(previous)
+            response = try IdeaEnvelope(data: (incoming + local.filter { !ids.contains($0.id) })
+                .sorted(by: IdeaAsset.newestFirst)).encoded()
+        } else if key == Self.workWorkspaceKey, let previous = state.responses[key] {
             let savedPhotos = try Self.workPayload(previous).credentials.filter {
                 ($0["mime"] as? String)?.lowercased().hasPrefix("image/") == true
             }
@@ -290,7 +316,10 @@ public actor OfflineStore {
 
     public static func supports(_ path: [String], method: String) -> Bool {
         let key = path.joined(separator: "/")
+        if path == FamilyGift.path { return method == "POST" }
         if ["mind/profile", "work/profile"].contains(key) { return method == "PATCH" }
+        if path.count == 3 && path.starts(with: ["play", "quotes"]) { return method == "PATCH" }
+        if PlayPlaceCategory(mutationPath: key) != nil { return method == (path.count == 2 ? "POST" : "PATCH") }
         if ["mind/logs", "work/logs", "family/chores", "family/support", "family/assets", "play/quotes"].contains(key) {
             return method == "POST"
         }
@@ -308,14 +337,16 @@ public actor OfflineStore {
         }
         let pathKey = "/" + path.joined(separator: "/")
         let workspaceKey = Self.workspace(for: pathKey)
-        let isQuote = pathKey == "/play/quotes"
+        let isQuote = workspaceKey == "/play/quotes"
+        let isSavedPlace = PlayPlaceCategory(mutationPath: workspaceKey) != nil
         let isAsset = workspaceKey == "/family/assets"
-        let arrayResponse = isQuote || isAsset || path.starts(with: ["family", "support"])
+        let isGift = workspaceKey == FamilyGift.key
+        let arrayResponse = isQuote || isSavedPlace || isAsset || isGift || path.starts(with: ["family", "support"])
         var envelope: [String: Any]
         if let bytes = state.responses[workspaceKey],
            let cached = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] {
             envelope = cached
-        } else if isQuote || (isAsset && method == "POST") {
+        } else if (isQuote || isSavedPlace || isAsset || isGift) && method == "POST" {
             envelope = ["data": []]
         } else {
             throw OfflineError.unavailable
@@ -354,7 +385,7 @@ public actor OfflineStore {
             fields = merged; items[index] = merged
         } else {
             fields["id"] = operationID
-            if isQuote {
+            if isQuote || isSavedPlace || isGift {
                 fields["createdAt"] = now
             } else if path[0] == "family" && path[1] == "chores" {
                 fields["doneOn"] = now; fields["completedAt"] = NSNull(); fields["completedThisWeek"] = false
@@ -378,8 +409,47 @@ public actor OfflineStore {
         return result
     }
 
+    func enqueueLedger(_ change: LedgerChange) throws -> FinanceLedger {
+        let current = try state.responses[APIClient.ledgerKey].map {
+            try JSONDecoder().decode(LedgerEnvelope.self, from: $0).data
+        } ?? FinanceLedger()
+        let updated = try current.applying(change)
+        let body = try JSONEncoder().encode(LedgerRequest(revision: current.revision, change: change))
+        guard body.count <= 4_000_000 else { throw LedgerError.tooLarge }
+        let response = try JSONEncoder().encode(LedgerEnvelope(data: updated))
+        var next = state
+        next.responses[APIClient.ledgerKey] = response
+        next.pending.append(OfflineOperation(
+            id: UUID().uuidString, path: APIClient.ledgerKey, method: "POST", body: body,
+            base: nil, result: Data(), createdAt: .now
+        ))
+        try commit(next)
+        remoteMutationCount += 1
+        return updated
+    }
+
+    func enqueueIdea(text: String, image: Data, format: IdeaAsset.Format) throws -> IdeaAsset {
+        let idea = IdeaAsset(id: UUID().uuidString.lowercased(), text: text, mime: format,
+                             sizeBytes: image.count, sha256: Self.digest(image), createdAt: .now)
+        let current = try state.responses[IdeaAsset.key].map(IdeaEnvelope<[IdeaAsset]>.read) ?? []
+        let record = try IdeaEnvelope(data: idea).encoded()
+        var next = state
+        next.responses[IdeaAsset.key] = try IdeaEnvelope(data: [idea] + current).encoded()
+        next.pending.append(OfflineOperation(id: idea.id, path: idea.assetKey, method: "PUT",
+                                             body: record, base: nil, result: record, createdAt: idea.createdAt))
+        // Keep the outbox and metadata small. The referenced image is durable before the record becomes visible.
+        try saveAsset(data: image, key: idea.assetKey, ext: format.fileExtension)
+        try commit(next)
+        remoteMutationCount += 1
+        return idea
+    }
+
     private static func workspace(for path: String) -> String {
-        if path == "/play/quotes" { return path }
+        if path == FamilyGift.key { return path }
+        if IdeaAsset.isUploadPath(path) { return IdeaAsset.key }
+        if path == APIClient.ledgerKey { return path }
+        if path == "/play/quotes" || path.hasPrefix("/play/quotes/") { return "/play/quotes" }
+        if let category = PlayPlaceCategory(mutationPath: path) { return "/play/" + category.rawValue }
         if path == "/family/assets" || path.hasPrefix("/family/assets/") { return "/family/assets" }
         if path.hasPrefix("/mind/") { return "/mind?page=1" }
         if path.hasPrefix("/work/") { return "/work/workspace" }

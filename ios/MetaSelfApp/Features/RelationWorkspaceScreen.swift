@@ -43,7 +43,7 @@ struct RelationWorkspaceScreen: View {
                 }
                 ForEach(directory.photoWalls) { wall in
                     NavigationLink {
-                        NamedRelationPhotoWall(wall: wall, onOpened: remember)
+                        NamedRelationPhotoWall(wall: wall)
                     } label: {
                         Label(wall.name, systemImage: "photo.on.rectangle")
                             .frame(minHeight: 44)
@@ -59,6 +59,7 @@ struct RelationWorkspaceScreen: View {
             }
         }.metaselfSurface()
         .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await session.synchronize(); await load() }
     }
 
@@ -74,72 +75,42 @@ struct RelationWorkspaceScreen: View {
         .accessibilityIdentifier("relation-person-" + person.id)
     }
 
-    private func remember(_ person: RelationPersonRecord) {
-        guard let current = people, !current.contains(where: { $0.id == person.id }) else { return }
-        people = current + [person]
-    }
-
     private func load() async {
         do {
             let records = try await session.authorized { try await $0.relationPeople(token: $1) }
             try Task.checkCancellation()
             people = records
             problem = nil
-        } catch where !Task.isCancelled { problem = appErrorMessage(error) }
+        } catch where !Task.isCancelled {
+            // The private directory includes local-first XX/YY walls even if
+            // the server has never seen them or is currently unreachable.
+            if session.showsPrivateDetails {
+                people = []
+                problem = session.isNetworkAvailable ? appErrorMessage(error) : nil
+            } else {
+                problem = appErrorMessage(error)
+            }
+        }
         catch {}
     }
 }
 
 private struct NamedRelationPhotoWall: View {
-    @Environment(AppSession.self) private var session
-    @State private var openedPerson: RelationPersonRecord?
-    @State private var opening = false
-    @State private var problem: String?
     let wall: RelationDirectory.PhotoWall
-    let onOpened: (RelationPersonRecord) -> Void
 
     var body: some View {
-        if session.showsPrivateDetails {
-            if let person = openedPerson ?? wall.person {
-                RelationPersonScreen(person: person, isPrimaryPerson: false).id(person.id)
-            } else {
-                Group {
-                    if !session.isNetworkAvailable {
-                        ContentUnavailableView("请联网开启照片墙", systemImage: "wifi.slash")
-                    } else if let problem {
-                        ContentUnavailableView {
-                            Label("无法打开照片墙", systemImage: "exclamationmark.circle")
-                        } description: {
-                            Text(problem)
-                        } actions: {
-                            Button("重试") { Task { await open() } }.disabled(opening)
-                        }
-                    } else {
-                        ProgressView("正在打开照片墙")
-                    }
-                }
-                .navigationTitle(wall.name)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar(.hidden, for: .tabBar)
-                .task(id: session.isNetworkAvailable) { await open() }
-            }
-        }
-    }
-
-    private func open() async {
-        guard session.showsPrivateDetails, session.isNetworkAvailable, !opening else { return }
-        opening = true
-        problem = nil
-        defer { opening = false }
-        do {
-            let person = try await session.authorized { try await $0.openRelationPhotoWall(named: wall.name, token: $1) }
-            try Task.checkCancellation()
-            guard session.showsPrivateDetails else { return }
-            openedPerson = person
-            onOpened(person)
-        } catch where !Task.isCancelled {
-            problem = appErrorMessage(error)
-        } catch {}
+        let person = wall.person ?? RelationPersonRecord.photoWallPlaceholder(name: wall.name)
+        RelationPersonScreen(
+            person: person,
+            isPrimaryPerson: false,
+            // Keep a stable named-wall cache key even after the server has
+            // created the corresponding person. This preserves photos added
+            // offline before the first successful sync.
+            localWallName: wall.name
+        )
+        .navigationTitle(wall.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
     }
 }
 
@@ -179,6 +150,7 @@ private struct RelationLogScreen: View {
             if logs?.isEmpty == true { Text("暂无关系日志").foregroundStyle(.secondary) }
         }.metaselfSurface()
         .navigationTitle("关系日志")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("记一条", systemImage: "plus") { adding.toggle() }.disabled(saving) }
         .task(id: session.dataRevision) { await load() }
         .refreshable { await session.synchronize(); await load() }

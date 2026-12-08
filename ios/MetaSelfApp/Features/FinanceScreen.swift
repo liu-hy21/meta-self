@@ -2,6 +2,7 @@ import Charts
 import MetaSelfCore
 import SwiftData
 import SwiftUI
+import UIKit
 
 @MainActor
 struct FinanceScreen: View {
@@ -27,72 +28,28 @@ struct FinanceScreen: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 24) {
-                    Picker("财商栏目", selection: $section) {
-                        ForEach(FinanceSection.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("finance-sections")
-                    .id("finance-top")
-                    if let notice { FinancePanel { Text(notice).font(.subheadline).foregroundStyle(FinancePalette.secondary) } }
-                    if let message {
-                        FinancePanel {
-                            Label(message, systemImage: "exclamationmark.circle").font(.subheadline)
-                            Button("重试") { Task { await load() } }.disabled(loading || !connectivity.isOnline)
-                        }
-                    }
-                    if !connectivity.isOnline {
-                        Label("离线 · 显示上次载入的数据", systemImage: "wifi.slash")
-                            .font(.footnote).foregroundStyle(FinancePalette.secondary)
-                    }
-                    if let workspace {
-                        switch section {
-                        case .assets:
-                            FinanceTrend(workspace: workspace, visible: visible, canEdit: connectivity.isOnline) { showingHoldings = true }
-                            FinanceRegionalAssets(workspace: workspace, visible: visible)
-                            FinanceAllocation(workspace: workspace, visible: visible)
-                            FinancePanel("工资") {
-                                LabeledContent("到手工资", value: money(20_000_000, visible: visible))
-                                Divider()
-                                LabeledContent("住房公积金", value: money(3_600_000, visible: visible))
-                                Divider()
-                                LabeledContent("到手医保", value: money(400_000, visible: visible))
-                                Text("统筹医保账户、社保暂不计入流动资金").font(.footnote).foregroundStyle(FinancePalette.secondary)
-                            }
-                            FinanceHistory(logs: workspace.logs, visible: visible)
-                        case .plans:
-                            FinancePanel("买入计划") {
-                                NavigationLink {
-                                    FinancePlanScreen(kind: .qqq, plan: workspace.plans.qqq, visible: visible) { await load() }
-                                } label: { FinanceNavigationRow(title: "QQQ 买入计划", symbol: "chart.line.uptrend.xyaxis") }
-                                Divider()
-                                NavigationLink {
-                                    FinancePlanScreen(kind: .gold, plan: workspace.plans.gold, visible: visible) { await load() }
-                                } label: { FinanceNavigationRow(title: "黄金买入计划", symbol: "square.stack.3d.up") }
-                            }
-                            FinancePanel("指标与分析") {
-                                NavigationLink { goldMetrics(workspace) } label: { FinanceNavigationRow(title: "黄金指标", symbol: "chart.bar.xaxis") }
-                                Divider()
-                                NavigationLink { FinanceMarketScreen() } label: { FinanceNavigationRow(title: "数据分析", symbol: "chart.xyaxis.line") }
-                            }
-                        case .expenses:
-                            expenseSection(workspace.expenses)
-                        }
-                    } else if loading || (message == nil && connectivity.isOnline) {
-                        ProgressView("正在载入财商").frame(maxWidth: .infinity, minHeight: 200)
-                    }
+        VStack(spacing: 0) {
+            sectionPicker
+                .padding(.horizontal, HomeStyle.gutter)
+                .padding(.vertical, 10)
+
+            Group {
+                if section == .expenses {
+                    FinanceLedgerScreen(visible: visible, header: { EmptyView() }, history: { historicalExpenses })
+                } else {
+                    overview
                 }
-                .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 32)
             }
-            .onChange(of: section) { _, _ in proxy.scrollTo("finance-top", anchor: .top) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transaction { $0.animation = nil }
         }
+        .toolbar(section == .expenses ? .hidden : .automatic, for: .tabBar)
         .background(FinancePalette.background)
         .foregroundStyle(FinancePalette.ink)
         .tint(FinancePalette.accent)
         .buttonStyle(.plain)
         .navigationTitle("财商")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(FinancePalette.background, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -115,16 +72,117 @@ struct FinanceScreen: View {
         .sheet(isPresented: $showingExpense) { FinanceExpenseEditor(expense: expense) { await load() } }
     }
 
+    private var overview: some View {
+        ScrollView {
+            LazyVStack(spacing: 24) {
+                if let notice { FinancePanel(ambientGlow: MetaSelfStyle.amber) { Text(notice).font(.subheadline).foregroundStyle(FinancePalette.secondary) } }
+                    if let message {
+                        TactileStatusBanner(
+                            errorText: message,
+                            canRetry: connectivity.isOnline,
+                            busy: loading,
+                            onRetry: { Task { await load() } }
+                        )
+                    }
+                    if !connectivity.isOnline {
+                        TactileStatusBanner(offlineText: "离线 · 显示上次载入的数据")
+                    }
+                    if let workspace {
+                        switch section {
+                        case .assets:
+                            FinanceAllocation(workspace: workspace, visible: visible)
+                            FinanceTrend(workspace: workspace, visible: visible, canEdit: connectivity.isOnline) { showingHoldings = true }
+                            FinanceRegionalAssets(workspace: workspace, visible: visible)
+                            FinancePanel("工资", ambientGlow: MetaSelfStyle.mint) {
+                                LabeledContent("到手工资", value: money(20_000_000, visible: visible))
+                                    .monospacedDigit()
+                                TactileDashedDivider()
+                                LabeledContent("住房公积金", value: money(3_600_000, visible: visible))
+                                    .monospacedDigit()
+                                TactileDashedDivider()
+                                LabeledContent("到手医保", value: money(400_000, visible: visible))
+                                    .monospacedDigit()
+                                Text("统筹医保账户、社保暂不计入流动资金").font(.footnote).foregroundStyle(FinancePalette.secondary)
+                            }
+                            FinanceHistory(logs: workspace.logs, visible: visible)
+                        case .plans:
+                            FinancePanel("买入计划", ambientGlow: MetaSelfStyle.dataPink, showDotGrid: true) {
+                                NavigationLink {
+                                    FinancePlanScreen(kind: .qqq, plan: workspace.plans.qqq, visible: visible) { await load() }
+                                } label: { FinanceNavigationRow(title: "QQQ 买入计划", symbol: "chart.line.uptrend.xyaxis", tint: MetaSelfStyle.dataPink) }
+                                TactileDashedDivider()
+                                NavigationLink {
+                                    FinancePlanScreen(kind: .gold, plan: workspace.plans.gold, visible: visible) { await load() }
+                                } label: { FinanceNavigationRow(title: "黄金买入计划", symbol: "square.stack.3d.up", tint: MetaSelfStyle.amber) }
+                            }
+                            FinancePanel("指标与分析", ambientGlow: MetaSelfStyle.info) {
+                                NavigationLink { goldMetrics(workspace) } label: { FinanceNavigationRow(title: "黄金指标", symbol: "chart.bar.xaxis", tint: MetaSelfStyle.amber) }
+                                TactileDashedDivider()
+                                NavigationLink { FinanceMarketScreen() } label: { FinanceNavigationRow(title: "数据分析", symbol: "chart.xyaxis.line", tint: MetaSelfStyle.info) }
+                            }
+                        case .expenses:
+                            EmptyView()
+                        }
+                    } else if loading || (message == nil && connectivity.isOnline) {
+                        ProgressView("正在载入财商").frame(maxWidth: .infinity, minHeight: 200)
+                    }
+                }
+                .padding(.horizontal, HomeStyle.gutter).padding(.top, 6).padding(.bottom, 36)
+        }
+        .id(section)
+        .scrollIndicators(.hidden)
+    }
+
+    private var sectionPicker: some View {
+        TactileSlidingTabs(
+            options: FinanceSection.allCases,
+            selection: section,
+            title: { $0.rawValue },
+            dotColor: {
+                switch $0 {
+                case .assets: MetaSelfStyle.dataPink
+                case .plans: MetaSelfStyle.info
+                case .expenses: MetaSelfStyle.amber
+                }
+            },
+            containerIdentifier: "finance-sections"
+        ) { section = $0 }
+    }
+
+    private var historicalExpenses: some View {
+        ScrollView {
+            if let workspace {
+                expenseSection(workspace.expenses)
+                    .padding(20)
+            } else if let message {
+                ContentUnavailableView {
+                    Label("历史大额消费暂不可用", systemImage: "archivebox")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("重试") { Task { await load() } }
+                }
+            } else {
+                ProgressView("正在载入历史大额消费")
+            }
+        }
+        .background(FinancePalette.background)
+        .navigationTitle("历史大额消费")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+    }
+
     private func goldMetrics(_ workspace: FinanceWorkspace) -> some View {
         List(workspace.goldMetrics) { item in
             LabeledContent(item.label, value: item.value.formatted(.number.precision(.fractionLength(0))) + " 元/克")
         }.financeSurface()
         .navigationTitle("黄金指标")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     @ViewBuilder
     private func expenseSection(_ expenses: FinanceExpenses) -> some View {
-        FinancePanel("历史大额消费") {
+        FinancePanel("历史大额消费", ambientGlow: MetaSelfStyle.amber) {
             Menu {
                 Button("全部年份") { select(year: nil, page: 1) }
                 ForEach(expenses.years) { option in
@@ -134,14 +192,15 @@ struct FinanceScreen: View {
                 }
             } label: {
                 HStack {
-                    Image(systemName: "calendar").accessibilityHidden(true)
+                    Image(systemName: "calendar").foregroundStyle(MetaSelfStyle.amber).accessibilityHidden(true)
                     Text(expenses.selectedYear.map { "\($0) 年" } ?? "全部年份")
                     Spacer()
-                    Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
+                    Image(systemName: "chevron.down").font(.caption).foregroundStyle(FinancePalette.secondary).accessibilityHidden(true)
                 }
                 .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 16).frame(minHeight: 48)
-                .background(FinancePalette.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                .foregroundStyle(FinancePalette.ink)
+                .padding(.horizontal, 16).frame(minHeight: 46)
+                .tactileRecessed(radius: 14)
             }
             .accessibilityLabel("选择年份")
             .accessibilityValue(expenses.selectedYear.map { "\($0) 年" } ?? "全部年份")
@@ -156,11 +215,12 @@ struct FinanceScreen: View {
                 showingExpense = true
             } label: {
                 Label("新增大额消费", systemImage: "plus")
-                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-                    .foregroundStyle(FinancePalette.accent)
-                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(FinancePalette.accent.opacity(0.25), lineWidth: 1) }
-                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .foregroundStyle(FinancePalette.ink)
+                    .tactileSurface(MetaSelfStyle.surfaceElevated, radius: 23, isElevated: true)
             }
+            .buttonStyle(MetaSelfHomePressStyle())
             .disabled(!connectivity.isOnline)
             if expenses.records.isEmpty {
                 Text("暂无消费记录").foregroundStyle(.secondary)
@@ -170,36 +230,39 @@ struct FinanceScreen: View {
                     expense = item
                     showingExpense = true
                 } label: {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
                         if dynamicTypeSize.isAccessibilitySize {
                             Text(item.title).font(.subheadline.weight(.medium))
-                            Text(money(item.amountMinor, visible: visible)).font(.subheadline.weight(.medium)).monospacedDigit()
+                            Text(money(item.amountMinor, visible: visible)).font(.subheadline.weight(.semibold)).monospacedDigit()
                         } else {
                             LabeledContent(item.title, value: money(item.amountMinor, visible: visible))
                                 .font(.subheadline.weight(.medium)).monospacedDigit()
                         }
                         Text("\(item.occurredOn) · \(item.type.label)").font(.caption).foregroundStyle(FinancePalette.secondary)
                     }
-                    .padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    .padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
                 .disabled(!connectivity.isOnline)
-                if item.id != expenses.records.last?.id { Divider() }
+                if item.id != expenses.records.last?.id { TactileDashedDivider() }
             }
             if expenses.pageCount > 1 {
                 HStack {
                     Button("上一页") { select(year: expenses.selectedYear, page: expenses.page - 1) }
                         .disabled(expenses.page <= 1 || loading || !connectivity.isOnline)
                     Spacer()
-                    Text("\(expenses.page) / \(expenses.pageCount)").font(.subheadline)
+                    Text("\(expenses.page) / \(expenses.pageCount)").font(.footnote.monospacedDigit()).foregroundStyle(FinancePalette.secondary)
                     Spacer()
                     Button("下一页") { select(year: expenses.selectedYear, page: expenses.page + 1) }
                         .disabled(expenses.page >= expenses.pageCount || loading || !connectivity.isOnline)
                 }
                 .buttonStyle(.borderless)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .tactileRecessed(radius: 16)
             }
-            Divider()
+            TactileDashedDivider()
             NavigationLink { FinanceExpenseChat(year: expenses.selectedYear) } label: {
-                FinanceNavigationRow(title: "历史大额消费 AI 分析", symbol: "bubble.left.and.text.bubble.right")
+                FinanceNavigationRow(title: "历史大额消费 AI 分析", symbol: "bubble.left.and.text.bubble.right", tint: MetaSelfStyle.violet)
             }
         }
     }
@@ -245,10 +308,15 @@ private struct FinanceMarketScreen: View {
 
     var body: some View {
         List {
-            Picker("分析类别", selection: $tab) {
-                ForEach(Tab.allCases) { item in Text(item.rawValue).tag(item) }
-            }
-            .pickerStyle(.segmented)
+            TactileSlidingTabs(
+                options: Tab.allCases,
+                selection: tab,
+                title: { $0.rawValue },
+                dotColor: { $0 == .signals ? MetaSelfStyle.info : MetaSelfStyle.violet },
+                compact: true
+            ) { tab = $0 }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
             if tab == .signals {
                 Section("市场信号分析") {
                     LabeledContent("市场阶段", value: "待接入")
@@ -265,6 +333,7 @@ private struct FinanceMarketScreen: View {
             }
         }.financeSurface()
         .navigationTitle("数据分析")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -313,6 +382,7 @@ private struct FinanceHoldingsEditor: View {
                 }
             }.financeSurface().disabled(saving)
             .navigationTitle("更新资产")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") {
                     if fields != initialFields { confirming = true } else { dismiss() }
@@ -500,6 +570,7 @@ private struct FinancePlanScreen: View {
             }
         }.financeSurface()
         .navigationTitle(isGold ? "黄金买入计划" : "QQQ 买入计划")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func planMoney(_ amount: Double) -> String {
@@ -646,6 +717,7 @@ private struct FinanceExpenseEditor: View {
                 if let message { Text(message).foregroundStyle(.red) }
             }.financeSurface().disabled(saving)
             .navigationTitle(expense == nil ? "新增大额消费" : "编辑大额消费")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") {
                     if changed { confirming = true } else { dismiss() }
@@ -705,44 +777,140 @@ private struct FinanceExpenseChat: View {
     private var hasAnalysis: Bool { messages.contains { $0.role == .assistant } }
 
     var body: some View {
-        List {
-            Section {
-                LabeledContent("范围", value: year.map { "\($0) 年" } ?? "全部年份")
-                NavigationLink("模型设置") { FinanceModelSettingsScreen() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                // Header control card
+                TactileCard(radius: 20, padding: 18, spacing: 12, ambientGlow: MetaSelfStyle.violet, showDotGrid: true) {
+                    HStack {
+                        HomeGlowIcon(symbol: "sparkles", tint: MetaSelfStyle.violet, size: 17)
+                        Text(year.map { "\($0) 年消费分析" } ?? "全部年份消费分析")
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(FinancePalette.ink)
+                        Spacer()
+                        NavigationLink {
+                            FinanceModelSettingsScreen()
+                        } label: {
+                            Label("模型设置", systemImage: "slider.horizontal.3")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(FinancePalette.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .tactileRecessed(radius: 10)
+                        }
+                        .disabled(pending || !connectivity.isOnline)
+                    }
+
+                    Button {
+                        start("根据这段时间的消费，直接告诉我下次哪些继续花、哪些减少或暂停，给出具体的取舍规则和依据。", followup: false)
+                    } label: {
+                        Label(hasAnalysis ? "重新分析" : "开始分析", systemImage: "play.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(FinancePalette.ink)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .tactileSurface(MetaSelfStyle.surfaceElevated, radius: 23, isElevated: true)
+                    }
+                    .buttonStyle(MetaSelfHomePressStyle())
                     .disabled(pending || !connectivity.isOnline)
-                Button(hasAnalysis ? "重新分析" : "开始分析") {
-                    start("根据这段时间的消费，直接告诉我下次哪些继续花、哪些减少或暂停，给出具体的取舍规则和依据。", followup: false)
                 }
-                .disabled(pending || !connectivity.isOnline)
-            }.financeRowSurface()
-            ForEach(Array(messages.enumerated()), id: \.offset) { _, item in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(item.role == .user ? "我" : "AI").font(.subheadline.bold())
-                    if item.role == .assistant {
-                        Text((try? AttributedString(markdown: item.content, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(item.content))
-                    } else {
-                        Text(item.content)
+
+                // Move-style soft chat bubbles
+                ForEach(Array(messages.enumerated()), id: \.offset) { _, item in
+                    let isUser = item.role == .user
+                    HStack {
+                        if isUser { Spacer(minLength: 42) }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(isUser ? MetaSelfStyle.info : MetaSelfStyle.violet)
+                                    .frame(width: 6, height: 6)
+                                Text(isUser ? "我" : "AI")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(FinancePalette.secondary)
+                            }
+                            if item.role == .assistant {
+                                Text((try? AttributedString(markdown: item.content, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(item.content))
+                                    .font(.body)
+                                    .foregroundStyle(FinancePalette.ink)
+                                    .textSelection(.enabled)
+                            } else {
+                                Text(item.content)
+                                    .font(.body)
+                                    .foregroundStyle(FinancePalette.ink)
+                            }
+                        }
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 12)
+                        .tactileSurface(
+                            isUser ? MetaSelfStyle.surfaceElevated : MetaSelfStyle.surface,
+                            radius: 18,
+                            ambientGlow: isUser ? MetaSelfStyle.info : MetaSelfStyle.violet,
+                            glowRadius: 95,
+                            isElevated: isUser
+                        )
+                        if !isUser { Spacer(minLength: 28) }
                     }
                 }
-            }
-            if pending {
-                if streaming.isEmpty {
-                    ProgressView("分析中")
-                } else {
-                    Text(streaming).textSelection(.enabled)
+
+                if pending {
+                    TactileCard(radius: 18, padding: 14, spacing: 8, ambientGlow: MetaSelfStyle.violet) {
+                        if streaming.isEmpty {
+                            HStack(spacing: 10) {
+                                ProgressView().tint(MetaSelfStyle.violet)
+                                Text("分析中").font(.subheadline).foregroundStyle(FinancePalette.secondary)
+                            }
+                        } else {
+                            Text(streaming)
+                                .font(.body)
+                                .foregroundStyle(FinancePalette.ink)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
+
+                if !steps.isEmpty {
+                    Text(steps.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(FinancePalette.secondary)
+                        .padding(.horizontal, 4)
+                }
+
+                if let message {
+                    TactileStatusBanner(errorText: message)
                 }
             }
-            if !steps.isEmpty { Text(steps.joined(separator: " · ")).foregroundStyle(.secondary) }
-            if let message { Text(message).foregroundStyle(.red) }
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if hasAnalysis {
-                Section("继续提问") {
-                    TextField("输入问题", text: $draft, axis: .vertical)
-                        .lineLimit(2...5)
-                    Button("发送") { start(draft, followup: true) }
-                        .disabled(pending || !connectivity.isOnline || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }.financeRowSurface()
+                HStack(spacing: 10) {
+                    TextField("继续提问", text: $draft, axis: .vertical)
+                        .lineLimit(1...4)
+                        .foregroundStyle(FinancePalette.ink)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .tactileRecessed(radius: 18)
+
+                    Button {
+                        start(draft, followup: true)
+                    } label: {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(FinancePalette.ink)
+                            .frame(width: 44, height: 44)
+                            .tactileGlassChrome(in: Circle())
+                    }
+                    .accessibilityLabel("发送")
+                    .disabled(pending || !connectivity.isOnline || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.horizontal, HomeStyle.gutter)
+                .padding(.vertical, 10)
+                .background(FinancePalette.background.opacity(0.92))
             }
-        }.financeSurface()
+        }
+        .background(FinancePalette.background)
         .navigationTitle("历史大额消费 AI 分析")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { request?.cancel() }
@@ -936,10 +1104,13 @@ struct FinanceModelSettingsScreen: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         session.togglePrivateDetails()
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     } label: {
                         Image(systemName: session.showsPrivateDetails ? "shield.fill" : "shield")
+                            .foregroundStyle(session.showsPrivateDetails ? MetaSelfStyle.mint : MetaSelfStyle.secondary)
                     }
                     .accessibilityLabel("安全模式")
+                    .accessibilityValue(session.showsPrivateDetails ? "开放模式" : "隐私模式")
                     .accessibilityAddTraits(session.showsPrivateDetails ? .isSelected : [])
                     .accessibilityIdentifier("model-private-view")
                 }

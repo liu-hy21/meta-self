@@ -12,11 +12,20 @@ struct EnglishTravelScreen: View {
                     NavigationLink {
                         EnglishTravelDialogueScreen(scene: scene)
                     } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(scene.title).font(.headline)
-                            Text(scene.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                        HStack(alignment: .center, spacing: 12) {
+                            Image(systemName: sceneSymbol(scene.id))
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(MetaSelfStyle.accent)
+                                .frame(width: 40, height: 40)
+                                .background(MetaSelfStyle.highlight, in: .rect(cornerRadius: 12))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(scene.title).font(.headline)
+                                Text(scene.subtitle).font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
                         }
-                        .frame(minHeight: 36, alignment: .leading)
+                        .frame(minHeight: 52, alignment: .leading)
                     }
                     .listRowBackground(MetaSelfStyle.surface)
                 }.metaselfSurface()
@@ -28,6 +37,19 @@ struct EnglishTravelScreen: View {
         }
         .background(MetaSelfStyle.background)
         .navigationTitle("旅行场景口语")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func sceneSymbol(_ id: String) -> String {
+        switch id {
+        case "hotel": "bed.double"
+        case "mango": "bag"
+        case "reservation": "calendar.badge.checkmark"
+        case "dining": "fork.knife"
+        case "lv": "wallet.bifold"
+        case "chanel": "paintpalette"
+        default: "bubble.left.and.bubble.right"
+        }
     }
 }
 
@@ -40,52 +62,39 @@ private struct EnglishTravelDialogueScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if scene.topics.count > 1 {
-                    Menu {
-                        ForEach(scene.topics) { item in
-                            Button {
-                                topicID = item.id
-                            } label: {
-                                if item.id == topic?.id {
-                                    Label(item.title, systemImage: "checkmark")
-                                } else {
-                                    Text(item.title)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            Text("话题").foregroundStyle(.secondary)
-                            Spacer(minLength: 12)
-                            if let topic { Text(topic.title).fontWeight(.semibold) }
-                            Image(systemName: "chevron.up.chevron.down").font(.caption)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
-                        .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .accessibilityLabel("话题")
-                    .accessibilityValue(topic?.title ?? "")
-                }
-
+        VStack(spacing: 0) {
+            if scene.topics.count > 1 { topicStrip }
+            ScrollView {
                 if let topic {
-                    if scene.topics.count <= 1 {
+                    LazyVStack(alignment: .leading, spacing: 12) {
                         Text(topic.title).font(.headline).accessibilityAddTraits(.isHeader)
+                        ForEach(Array(topic.phrases.enumerated()), id: \.offset) { _, phrase in
+                            phraseBubble(phrase)
+                        }
                     }
-                    ForEach(Array(topic.phrases.enumerated()), id: \.offset) { _, phrase in
-                        phraseBubble(phrase)
-                    }
+                    .frame(maxWidth: 680, alignment: .leading)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .frame(maxWidth: 680, alignment: .leading)
-            .padding(20)
-            .frame(maxWidth: .infinity)
+            .id(topic?.id)
         }
         .background(MetaSelfStyle.background)
         .navigationTitle(scene.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var topicStrip: some View {
+        let current = topic?.id ?? scene.topics.first?.id ?? ""
+        return TactileSlidingTabs(
+            options: scene.topics.map(\.id),
+            selection: current,
+            title: { id in scene.topics.first { $0.id == id }?.title ?? "" },
+            dotColor: { _ in MetaSelfStyle.violet },
+            identifier: { "english-topic-" + $0 },
+            compact: true,
+            scrollable: true
+        ) { topicID = $0 }
     }
 
     private func phraseBubble(_ phrase: EnglishTravelScene.Topic.Phrase) -> some View {

@@ -9,7 +9,12 @@ extension APIClient {
             for (index, photo) in photos.enumerated() {
                 try Task.checkCancellation()
                 await progress("\(person.name) 照片 \(index + 1)/\(photos.count)")
-                do { _ = try await relationPhotoData(id: photo.id, accessToken: token) }
+                do {
+                    _ = try await relationPhotoData(id: photo.id, accessToken: token)
+                    if let format = photo.livePhoto {
+                        _ = try await relationLivePhotoFiles(id: photo.id, format: format, accessToken: token)
+                    }
+                }
                 catch APIError.server(401, let code, let message, let id) { throw APIError.server(status: 401, code: code, message: message, requestID: id) }
                 catch { try Task.checkCancellation(); failed += 1 }
             }
@@ -60,11 +65,31 @@ extension APIClient {
         let remote = usingOfflineStore(offlineStore, networkOnly: true)
         var failures: [String] = []
         let jobs: [(String, @Sendable () async throws -> Void)] = [
+            ("礼物", {
+                if try await remote.familyGiftsAvailable(accessToken: token) {
+                    _ = try await remote.familyGifts(accessToken: token, refresh: true)
+                }
+            }),
+            ("想法资产", {
+                guard try await remote.ideaAssetsAvailable(accessToken: token) else { return }
+                let ideas = try await remote.ideaAssets(accessToken: token, refresh: true)
+                for idea in ideas {
+                    try Task.checkCancellation()
+                    _ = try await remote.ideaImageFile(idea, accessToken: token)
+                }
+            }),
             ("厨房", { _ = try await remote.kitchenWorkspace(accessToken: token) }),
             ("家务", { _ = try await remote.familyChores(accessToken: token) }),
             ("客服", { _ = try await remote.familySupport(accessToken: token) }),
+            ("半存账本", {
+                if try await remote.financeLedgerAvailable(accessToken: token) {
+                    _ = try await remote.financeLedger(accessToken: token)
+                }
+            }),
             ("家庭资产", { _ = try await remote.householdAssets(accessToken: token) }),
             ("名言", { _ = try await remote.playQuotes(accessToken: token) }),
+            ("好吃的店", { _ = try await remote.playSavedPlaces(.dining, accessToken: token) }),
+            ("好玩的地方", { _ = try await remote.playSavedPlaces(.outing, accessToken: token) }),
             ("身体", { _ = try await remote.bodyWorkspace(accessToken: token) }),
             ("报销", { _ = try await remote.bodyReimbursements(accessToken: token) }),
             ("心态", {

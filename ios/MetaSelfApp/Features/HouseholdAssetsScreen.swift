@@ -5,6 +5,7 @@ import SwiftUI
 struct HouseholdAssetsScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.colorScheme) private var colorScheme
     @State private var assets: [HouseholdAsset]?
     @State private var draft: AssetEditorSelection?
     @State private var query = ""
@@ -24,19 +25,19 @@ struct HouseholdAssetsScreen: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 14) {
                 if let assets {
                     overview(assets)
                     if !session.isNetworkAvailable {
-                        Label("离线 · 修改会在联网后同步", systemImage: "wifi.slash")
-                            .font(.footnote).foregroundStyle(MetaSelfStyle.secondary)
+                        TactileStatusBanner(offlineText: "离线 · 修改会在联网后同步")
                     }
                 }
                 if let error {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(error).foregroundStyle(MetaSelfStyle.secondary)
-                        Button("重试") { Task { await load() } }.frame(minHeight: 44)
-                    }.font(.subheadline)
+                    TactileStatusBanner(
+                        errorText: error,
+                        canRetry: true,
+                        onRetry: { Task { await load() } }
+                    )
                 }
                 if let assets, !assets.isEmpty {
                     if assets.count > pageSize || !query.isEmpty { search }
@@ -45,18 +46,21 @@ struct HouseholdAssetsScreen: View {
                     ProgressView("正在载入家庭资产").frame(maxWidth: .infinity, minHeight: 170)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 36)
         }
+        .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .metaselfSurface()
         .navigationTitle("家庭资产")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if assets?.isEmpty != true {
                     Button("添加资产", systemImage: "plus") { draft = AssetEditorSelection(asset: nil) }
-                        .labelStyle(.iconOnly).accessibilityIdentifier("household-asset-add")
+                        .labelStyle(.iconOnly)
+                        .accessibilityIdentifier("household-asset-add")
                 }
             }
         }
@@ -71,47 +75,71 @@ struct HouseholdAssetsScreen: View {
 
     private func overview(_ values: [HouseholdAsset]) -> some View {
         let total = values.reduce(Decimal.zero) { $0 + Decimal($1.valueFen) }
-        return VStack(alignment: .leading, spacing: 11) {
-            Label("总估值", systemImage: "square.grid.2x2")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MetaSelfStyle.accent)
+        return TactileCard(
+            radius: HomeStyle.canvasRadius,
+            padding: 20,
+            spacing: 12,
+            ambientGlow: MetaSelfStyle.violet,
+            glowRadius: 165,
+            isElevated: true,
+            showDotGrid: true
+        ) {
+            TactileSectionHeader(title: "总估值", symbol: "square.grid.2x2", tint: MetaSelfStyle.violet) {
+                Text("\(values.count) 件物品")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                    .monospacedDigit()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .tactileRecessed(radius: 10)
+            }
+
             Text(yuan(total))
-                .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                .font(.system(size: 36, weight: .bold, design: .rounded))
+                .foregroundStyle(MetaSelfStyle.ink)
                 .monospacedDigit()
+                .minimumScaleFactor(0.75)
+                .lineLimit(1)
                 .accessibilityIdentifier("household-asset-total")
-            Text("\(values.count) 件物品")
-                .font(.subheadline)
-                .foregroundStyle(MetaSelfStyle.secondary)
+
             if values.isEmpty {
-                Button("添加资产", systemImage: "plus") { draft = AssetEditorSelection(asset: nil) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("household-asset-add")
+                Button {
+                    draft = AssetEditorSelection(asset: nil)
+                } label: {
+                    Label("添加资产", systemImage: "plus")
+                        .font(.headline.weight(.medium))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .tactileSurface(MetaSelfStyle.surfaceElevated, radius: 23, isElevated: true)
+                }
+                .buttonStyle(MetaSelfHomePressStyle())
+                .accessibilityIdentifier("household-asset-add")
             }
         }
-        .padding(22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [MetaSelfStyle.featuredSurface, MetaSelfStyle.highlight],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: .rect(cornerRadius: 24)
-        )
     }
 
     private var search: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "magnifyingglass").foregroundStyle(MetaSelfStyle.secondary).accessibilityHidden(true)
-            TextField("搜索物品", text: $query)
-                .accessibilityIdentifier("household-asset-search")
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(MetaSelfStyle.secondary)
+                .accessibilityHidden(true)
+            TextField(
+                "搜索物品", text: $query,
+                prompt: Text("搜索物品").foregroundStyle(MetaSelfStyle.secondary)
+            )
+            .foregroundStyle(MetaSelfStyle.ink)
+            .accessibilityIdentifier("household-asset-search")
             if !query.isEmpty {
                 Button("清空搜索", systemImage: "xmark.circle.fill") { query = "" }
                     .labelStyle(.iconOnly)
+                    .foregroundStyle(MetaSelfStyle.secondary)
                     .frame(minWidth: 44, minHeight: 44)
             }
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 48)
-        .background(MetaSelfStyle.surface, in: .rect(cornerRadius: 14))
+        .tactileRecessed(radius: 16)
     }
 
     @ViewBuilder
@@ -119,7 +147,11 @@ struct HouseholdAssetsScreen: View {
         if matching.isEmpty {
             ContentUnavailableView("没有匹配的物品", systemImage: "magnifyingglass")
         } else {
-            Text("价值分布").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("价值分布")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(MetaSelfStyle.secondary)
+                .padding(.leading, 4)
+                .accessibilityAddTraits(.isHeader)
             if dynamicType.isAccessibilitySize {
                 accessibleMap
             } else {
@@ -136,7 +168,7 @@ struct HouseholdAssetsScreen: View {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(pageAssets.enumerated()), id: \.element.id) { index, asset in
                     if frames.indices.contains(index) {
-                        let rect = frames[index].insetBy(dx: 3, dy: 3)
+                        let rect = frames[index].insetBy(dx: 3.5, dy: 3.5)
                         tile(asset, index: index, rect: rect)
                             .frame(width: rect.width, height: rect.height)
                             .position(x: rect.midX, y: rect.midY)
@@ -144,32 +176,69 @@ struct HouseholdAssetsScreen: View {
                 }
             }
         }
-        .frame(height: pageAssets.count == 1 ? 158 : pageAssets.count <= 3 ? 280 : 345)
+        .frame(height: pageAssets.count == 1 ? 162 : pageAssets.count <= 3 ? 286 : 352)
     }
 
     private func tile(_ asset: HouseholdAsset, index: Int, rect: CGRect) -> some View {
-        let palette = AssetTilePalette.forIndex(index)
+        let accent = AssetTileAccent.forIndex(index)
         let compact = rect.width < 104 || rect.height < 82
+        let tileRadius: CGFloat = compact ? 14 : 18
+        let isTop = index == 0
+
         return Button {
             draft = AssetEditorSelection(asset: asset)
         } label: {
-            VStack(alignment: .leading, spacing: compact ? 4 : 8) {
-                Spacer(minLength: 0)
-                Text(asset.name)
-                    .font(compact ? .footnote.weight(.semibold) : .headline)
-                    .lineLimit(compact ? 1 : 2)
-                    .minimumScaleFactor(0.78)
-                Text(yuan(Decimal(asset.valueFen)))
-                    .font(compact ? .caption.weight(.medium) : .subheadline.weight(.semibold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.66)
+            ZStack(alignment: .topLeading) {
+                if isTop && !compact {
+                    HomeDotGridBackdrop(
+                        spacing: 7,
+                        dotSize: 1.3,
+                        color: accent.opacity(colorScheme == .dark ? 0.24 : 0.16)
+                    )
+                    .mask {
+                        LinearGradient(
+                            colors: [.black.opacity(0.85), .clear],
+                            startPoint: .topTrailing,
+                            endPoint: .bottomLeading
+                        )
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: compact ? 3 : 6) {
+                    HStack(alignment: .top) {
+                        Circle()
+                            .fill(accent)
+                            .frame(width: compact ? 5 : 6, height: compact ? 5 : 6)
+                            .shadow(color: colorScheme == .dark ? accent.opacity(0.8) : .clear, radius: 4)
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityHidden(true)
+
+                    Spacer(minLength: 0)
+
+                    Text(asset.name)
+                        .font(compact ? .footnote.weight(.semibold) : .headline)
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .lineLimit(compact ? 1 : 2)
+                        .minimumScaleFactor(0.78)
+                    Text(yuan(Decimal(asset.valueFen)))
+                        .font(compact ? .caption.weight(.medium) : .subheadline.weight(.semibold))
+                        .foregroundStyle(isTop ? accent : MetaSelfStyle.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.66)
+                }
+                .padding(compact ? 9 : 14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             }
-            .foregroundStyle(palette.ink)
-            .padding(compact ? 8 : 13)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .background(palette.surface, in: .rect(cornerRadius: compact ? 12 : 17))
-            .contentShape(.rect)
+            .tactileSurface(
+                isTop ? MetaSelfStyle.featuredSurface : MetaSelfStyle.surface,
+                radius: tileRadius,
+                ambientGlow: accent,
+                glowCenter: .topLeading,
+                glowRadius: compact ? 75 : 135,
+                isElevated: isTop
+            )
         }
         .buttonStyle(MetaSelfHomePressStyle())
         .accessibilityLabel(asset.name)
@@ -179,16 +248,19 @@ struct HouseholdAssetsScreen: View {
 
     private var accessibleMap: some View {
         let top = Double(max(1, pageAssets.first?.valueFen ?? 0))
-        return ForEach(pageAssets) { asset in
+        return ForEach(Array(pageAssets.enumerated()), id: \.element.id) { index, asset in
+            let accent = AssetTileAccent.forIndex(index)
             Button { draft = AssetEditorSelection(asset: asset) } label: {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text(asset.name).font(.headline)
-                    Text(yuan(Decimal(asset.valueFen))).monospacedDigit()
-                    ProgressView(value: Double(asset.valueFen), total: top)
-                        .tint(MetaSelfStyle.accent).accessibilityHidden(true)
+                TactileCard(radius: 18, padding: 16, spacing: 10, ambientGlow: accent, glowRadius: 100) {
+                    Text(asset.name)
+                        .font(.headline)
+                        .foregroundStyle(MetaSelfStyle.ink)
+                    Text(yuan(Decimal(asset.valueFen)))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(accent)
+                        .monospacedDigit()
+                    TactileProgressTrack(fraction: Double(asset.valueFen) / top, tint: accent, height: 6)
                 }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(MetaSelfStyle.surface, in: .rect(cornerRadius: 16))
             }
             .buttonStyle(MetaSelfHomePressStyle())
             .accessibilityLabel(asset.name)
@@ -200,14 +272,24 @@ struct HouseholdAssetsScreen: View {
     private var pagination: some View {
         HStack {
             Button("上一组", systemImage: "chevron.left") { page -= 1 }
-                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).disabled(page == 0)
+                .labelStyle(.iconOnly)
+                .foregroundStyle(page == 0 ? MetaSelfStyle.muted : MetaSelfStyle.ink)
+                .frame(width: 44, height: 44)
+                .disabled(page == 0)
             Spacer()
             Text("\(page * pageSize + 1)–\(min((page + 1) * pageSize, matching.count)) / \(matching.count)")
-                .font(.footnote.monospacedDigit()).foregroundStyle(MetaSelfStyle.secondary)
+                .font(.footnote.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(MetaSelfStyle.secondary)
             Spacer()
             Button("下一组", systemImage: "chevron.right") { page += 1 }
-                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).disabled(page + 1 == pageCount)
+                .labelStyle(.iconOnly)
+                .foregroundStyle(page + 1 == pageCount ? MetaSelfStyle.muted : MetaSelfStyle.ink)
+                .frame(width: 44, height: 44)
+                .disabled(page + 1 == pageCount)
         }
+        .padding(.horizontal, 6)
+        .tactileRecessed(radius: 22)
     }
 
     private func load() async {
@@ -234,21 +316,17 @@ struct HouseholdAssetsScreen: View {
     }
 }
 
-private struct AssetTilePalette {
-    let surface: Color
-    let ink: Color
-
-    static func forIndex(_ index: Int) -> Self {
-        let tones: [(UInt32, UInt32, UInt32, UInt32)] = [
-            (0x405537, 0xBCCC9F, 0xFFFFFF, 0x202819),
-            (0xDDE8D4, 0x394735, 0x273B28, 0xE6F0E1),
-            (0xEEE2CB, 0x4B3E2D, 0x4D3824, 0xF6E9D4),
-            (0xD9E5E9, 0x344752, 0x243D4B, 0xE1EFF5),
-            (0xE8E0D9, 0x493F3C, 0x453935, 0xF3E9E4),
-            (0xE8EBE0, 0x343C30, 0x2D382A, 0xE6EEE0),
+private enum AssetTileAccent {
+    static func forIndex(_ index: Int) -> Color {
+        let accents: [Color] = [
+            MetaSelfStyle.violet,
+            MetaSelfStyle.dataPink,
+            MetaSelfStyle.info,
+            MetaSelfStyle.mint,
+            MetaSelfStyle.amber,
+            MetaSelfStyle.coral
         ]
-        let (light, dark, lightInk, darkInk) = tones[index % tones.count]
-        return Self(surface: MetaSelfStyle.adaptive(light, dark), ink: MetaSelfStyle.adaptive(lightInk, darkInk))
+        return accents[index % accents.count]
     }
 }
 
@@ -293,7 +371,7 @@ private struct HouseholdAssetEditor: View {
                 }.metaselfRowSurface()
                 Section("人民币估值") {
                     HStack {
-                        Text("¥").foregroundStyle(MetaSelfStyle.accent).accessibilityHidden(true)
+                        Text("¥").foregroundStyle(MetaSelfStyle.violet).accessibilityHidden(true)
                         TextField("0.00", text: $value)
                             .keyboardType(.decimalPad)
                             .accessibilityLabel("人民币估值").accessibilityIdentifier("household-asset-value")

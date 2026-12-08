@@ -101,22 +101,70 @@ struct LoginScreen: View {
 }
 
 struct AccountScreen: View {
+    @Environment(AppSession.self) private var session
 
     var body: some View {
-        MetaSelfHomeScreen(title: "个人") {
-            MetaSelfHomeEntry(title: "身体", symbol: "heart.text.square", hint: "测量、睡眠与健康记录", prominence: .featured) {
+        MetaSelfHomeCanvas(title: "个人") {
+            HomePortalLink(title: "身体", hint: "测量、睡眠与健康记录") {
                 BodyWorkspaceScreen()
-            }
-            MetaSelfHomePair {
-                MetaSelfHomeEntry(title: "心态", symbol: "book.closed", hint: "记录情绪与心理状态") {
-                    MindWorkspaceScreen()
+            } label: {
+                HomeHeroCard(
+                    title: "身体",
+                    symbol: "waveform.path.ecg",
+                    accent: MetaSelfStyle.mint,
+                    height: HomeStyle.featureHeight
+                ) {
+                    BodyHeroHairlineMotif()
                 }
-                MetaSelfHomeEntry(title: "工作", symbol: "briefcase", hint: "工作日志、档案与证件") {
-                    WorkWorkspaceScreen()
-                }
             }
-            MetaSelfHomeEntry(title: "BC", symbol: "person.2", hint: "人物与相处记录", prominence: .compact) {
-                RelationWorkspaceScreen()
+
+            if session.showsPrivateDetails {
+                HomeAdaptiveColumns {
+                    mindEntry
+                } trailing: {
+                    HomePortalLink(title: "工作", hint: "档案、证件与工作资产") {
+                        WorkWorkspaceScreen()
+                    } label: {
+                        HomeModuleCard(
+                            title: "工作",
+                            symbol: "briefcase",
+                            accent: MetaSelfStyle.info,
+                            height: 120
+                        )
+                    }
+                }
+
+                HomeAdaptiveColumns {
+                    ideasEntry
+                } trailing: {
+                    HomePortalLink(title: "BC", hint: "人物与相处记录") {
+                        RelationWorkspaceScreen()
+                    } label: {
+                        HomeModuleCard(
+                            title: "BC",
+                            symbol: "person.2",
+                            accent: MetaSelfStyle.hardwareRed,
+                            height: 120
+                        )
+                    }
+                }
+            } else {
+                HomeAdaptiveColumns {
+                    mindEntry
+                } trailing: {
+                    ideasEntry
+                }
+
+                HomePortalLink(title: "BC", hint: "人物与相处记录") {
+                    RelationWorkspaceScreen()
+                } label: {
+                    HomeModuleBar(
+                        title: "BC",
+                        symbol: "person.2",
+                        accent: MetaSelfStyle.hardwareRed,
+                        height: HomeStyle.rowHeight
+                    )
+                }
             }
         }
         .toolbar {
@@ -128,6 +176,96 @@ struct AccountScreen: View {
                 .accessibilityIdentifier("home-settings")
             }
         }
+    }
+
+    private var mindEntry: some View {
+        HomePortalLink(title: "心态", hint: "记录情绪与心理状态") {
+            MindWorkspaceScreen()
+        } label: {
+            HomeModuleCard(
+                title: "心态",
+                symbol: "sun.horizon",
+                accent: MetaSelfStyle.amber,
+                height: 120
+            )
+        }
+    }
+
+    private var ideasEntry: some View {
+        HomePortalLink(title: "想法资产", hint: "用图片记录一个想法") {
+            IdeaAssetsScreen()
+        } label: {
+            HomeModuleCard(
+                title: "想法资产",
+                symbol: "photo.stack",
+                accent: MetaSelfStyle.violet,
+                height: 120
+            )
+        }
+    }
+}
+
+private struct BodyHeroHairlineMotif: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Canvas { context, size in
+            let mint = MetaSelfStyle.mint
+            let startX = size.width * 0.36
+            let endX = size.width - 18
+            let span = max(1, endX - startX)
+            let baseline = size.height * 0.64
+
+            // Primary glowing waveform
+            let wave1 = ecgWavePath(startX: startX, span: span, baseline: baseline, amplitude: 18)
+            context.stroke(
+                wave1,
+                with: .color(mint.opacity(colorScheme == .dark ? 0.30 : 0.16)),
+                style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round)
+            )
+            context.stroke(
+                wave1,
+                with: .color(mint.opacity(colorScheme == .dark ? 0.85 : 0.78)),
+                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
+            )
+
+            // Secondary faint baseline echo
+            let wave2 = ecgWavePath(startX: startX, span: span, baseline: baseline + 14, amplitude: 7)
+            context.stroke(
+                wave2,
+                with: .color(MetaSelfStyle.dotMatrixOn.opacity(colorScheme == .dark ? 0.12 : 0.10)),
+                style: StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round)
+            )
+
+            // Luminous pulse node at ECG peak
+            let peakX = startX + span * 0.62
+            let peakY = baseline - 22
+            let halo = Path(ellipseIn: CGRect(x: peakX - 11, y: peakY - 11, width: 22, height: 22))
+            context.fill(halo, with: .color(mint.opacity(colorScheme == .dark ? 0.32 : 0.20)))
+            let core = Path(ellipseIn: CGRect(x: peakX - 3.5, y: peakY - 3.5, width: 7, height: 7))
+            context.fill(core, with: .color(mint))
+            let hot = Path(ellipseIn: CGRect(x: peakX - 1.5, y: peakY - 1.5, width: 3, height: 3))
+            context.fill(hot, with: .color(Color.white.opacity(0.85)))
+        }
+    }
+
+    private func ecgWavePath(startX: CGFloat, span: CGFloat, baseline: CGFloat, amplitude: CGFloat) -> Path {
+        var path = Path()
+        let samples = 64
+        for i in 0...samples {
+            let t = CGFloat(i) / CGFloat(samples)
+            let x = startX + t * span
+            // Smooth breathing sine + crisp localized heartbeat pulse at t = 0.62
+            let breath = sin(t * .pi * 2.4) * (amplitude * 0.32)
+            let dist = (t - 0.62) / 0.045
+            let pulse = exp(-dist * dist) * (-amplitude * 1.25)
+            let dipDist = (t - 0.68) / 0.035
+            let dip = exp(-dipDist * dipDist) * (amplitude * 0.55)
+            let y = baseline + breath + pulse + dip
+            if i == 0 { path.move(to: CGPoint(x: x, y: y)) }
+            else { path.addLine(to: CGPoint(x: x, y: y)) }
+        }
+        return path
     }
 }
 

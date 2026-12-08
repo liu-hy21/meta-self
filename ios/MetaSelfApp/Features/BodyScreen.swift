@@ -28,16 +28,24 @@ struct BodyScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("记录类别", selection: $section) {
-                ForEach(RecordsSection.allCases, id: \.self) { item in
-                    Text(item.rawValue).tag(item)
-                }
+            TactileSlidingTabs(
+                options: RecordsSection.allCases,
+                selection: section,
+                title: { $0.rawValue },
+                dotColor: {
+                    switch $0 {
+                    case .weight: MetaSelfStyle.mint
+                    case .measurement: MetaSelfStyle.info
+                    case .medical: MetaSelfStyle.hardwareRed
+                    }
+                },
+                containerIdentifier: "body-record-sections"
+            ) { next in
+                section = next
+                weightFocused = false
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("body-record-sections")
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .onChange(of: section) { _, _ in weightFocused = false }
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.vertical, 10)
 
             switch section {
             case .weight:
@@ -69,6 +77,7 @@ struct BodyScreen: View {
         .background(MetaSelfStyle.background)
         .toolbarBackground(MetaSelfStyle.background, for: .navigationBar)
         .navigationTitle("身体记录")
+        .navigationBarTitleDisplayMode(.inline)
         .task { await open() }
         .onChange(of: connectivity.isOnline) { _, online in
             if online { Task { await open(); await refreshWorkspace() } }
@@ -194,6 +203,7 @@ struct BodyScreen: View {
                     }
                     .metaselfSurface()
                     .navigationTitle("看病记录")
+                    .navigationBarTitleDisplayMode(.inline)
                 } label: {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 5) {

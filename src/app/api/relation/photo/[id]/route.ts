@@ -1,7 +1,6 @@
-import { unlink } from "node:fs/promises";
 import { prisma } from "@/lib/db";
 import { findOwnedRelationPhoto, relationPhotoBytes } from "@/lib/relation/photo-service";
-import { photoFile } from "@/lib/relation/photo-storage";
+import { removeRelationPhotoFiles } from "@/lib/relation/photo-storage";
 import { webRoute } from "@/lib/web-route";
 
 export const runtime = "nodejs";
@@ -17,6 +16,6 @@ export const DELETE = webRoute(async (userId, _request: Request, { params }: Con
   const photo = await findOwnedRelationPhoto(userId, (await params).id);
   if (!photo) return Response.json({ error: "找不到照片" }, { status: 404 });
   await prisma.relationPhoto.delete({ where: { id: photo.id } });
-  await unlink(photoFile(photo.storedName)).catch(() => undefined);
+  await removeRelationPhotoFiles(photo.storedName);
   return Response.json({ ok: true });
 });

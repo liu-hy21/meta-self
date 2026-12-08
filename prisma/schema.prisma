@@ -134,6 +134,8 @@ model User {
   workProfile           WorkProfile?
   workInfoLogs          WorkInfoLog[]
   workCredentials       WorkCredential[]
+  ideaAssets            IdeaAsset[]
+  gifts                 FamilyGift[]
   workAssets            WorkAsset[]
   relationProfile       RelationProfile?
   relationInfoLogs      RelationInfoLog[]
@@ -147,6 +149,7 @@ model User {
   financeQqqPlan        FinanceQqqPlan?
   financeGoldPlan       FinanceGoldPlan?
   financeLargeExpenses  FinanceLargeExpense[]
+  financeLedger          FinanceLedgerBook?
   choreLogs             ChoreLog[]
   kitchenSeasonings     KitchenSeasoning[]
   kitchenVegetables     KitchenVegetable[]
@@ -158,6 +161,8 @@ model User {
   familySupportContacts FamilySupportContact[]
   householdAssets       HouseholdAsset[]
   playQuotes            PlayQuote[]
+  playRestaurants       PlayRestaurant[]
+  playOutings           PlayOuting[]
   playDistricts         PlayDistrict[]
   playRhythmEntries     PlayRhythmEntry[]
   trips                 Trip[]
@@ -575,6 +580,39 @@ model WorkAsset {
   @@index([userId, createdAt])
 }
 
+enum GiftRecipient {
+  ELDERS
+  PARTNER
+}
+
+model FamilyGift {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipient GiftRecipient
+  name      String        @db.VarChar(120)
+  occasion  String?       @db.VarChar(80)
+  note      String?       @db.Text
+  createdAt DateTime      @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model IdeaAsset {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String   @db.Char(36)
+  text      String   @db.Text
+  mime      String   @db.VarChar(16)
+  sizeBytes Int
+  sha256    String   @db.Char(64)
+  image     Bytes    @db.MediumBlob
+  createdAt DateTime
+
+  @@id([userId, id])
+  @@index([userId, createdAt])
+}
+
 model RelationProfile {
   id        String   @id @default(cuid())
   userId    String   @unique
@@ -696,6 +734,8 @@ model FinanceLargeExpense {
 enum PlayQuoteCategory {
   WANG_CHUAN
   OTHER
+  OWN
+  JUDGMENT
 }
 
 model PlayQuote {
@@ -705,7 +745,40 @@ model PlayQuote {
   category  PlayQuoteCategory
   text      String            @db.Text
   author    String?           @db.VarChar(120)
+  summaryDay String?          @db.Char(10)
   createdAt DateTime          @default(now())
+
+  @@index([userId, createdAt, id])
+}
+
+model PlayRestaurant {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @db.VarChar(120)
+  dishes    String?  @db.VarChar(240)
+  location  String?  @db.VarChar(240)
+  note      String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt, id])
+}
+
+enum PlayOutingRange {
+  NEARBY
+  AWAY
+}
+
+model PlayOuting {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @db.VarChar(120)
+  activity  String?  @db.VarChar(240)
+  travelRange PlayOutingRange?
+  location  String?  @db.VarChar(240)
+  note      String?  @db.Text
+  createdAt DateTime @default(now())
 
   @@index([userId, createdAt, id])
 }
@@ -1118,4 +1191,45 @@ model WebSession {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+
+enum FinanceLedgerKind {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum FinanceLedgerCategory {
+  LIVING
+  FOOD
+  SHOPPING
+  CLOTHING
+}
+
+model FinanceLedgerBook {
+  userId              String               @id
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revision            Int                  @default(0)
+  salaryOpeningMinor  BigInt               @default(0)
+  savingsOpeningMinor BigInt               @default(0)
+  entries             FinanceLedgerEntry[]
+}
+
+model FinanceLedgerEntry {
+  userId     String
+  ledger     FinanceLedgerBook      @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  id         String                 @db.Char(36)
+  type       FinanceLedgerKind
+  amountMinor BigInt
+  category   FinanceLedgerCategory?
+  isSalary   Boolean                @default(false)
+  refundOf   String?                @db.Char(36)
+  day        String                 @db.Char(10)
+  remark     String                 @db.VarChar(240)
+  createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
+
+  @@id([userId, id])
+  @@index([userId, day])
 }

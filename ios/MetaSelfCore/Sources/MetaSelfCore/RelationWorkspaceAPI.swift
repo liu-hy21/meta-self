@@ -44,6 +44,37 @@ public struct RelationPersonRecord: Decodable, Identifiable, Sendable {
     public let jobTitle: String?
     public let note: String?
     public let recentInteractions: [RelationInteraction]?
+
+    /// A stable local-only record used by a named photo wall before its remote
+    /// person has been created or resolved. Keeping this record deterministic
+    /// lets offline drafts survive app relaunches and later sync to the same wall.
+    public static func photoWallPlaceholder(name: String) -> RelationPersonRecord {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = trimmed.lowercased().unicodeScalars.map { scalar in
+            CharacterSet.alphanumerics.contains(scalar) ? String(scalar) : "-"
+        }.joined().split(separator: "-", omittingEmptySubsequences: true).joined(separator: "-")
+        let safeKey = key.isEmpty ? "wall" : key
+        return RelationPersonRecord(
+            id: "local-wall-\(safeKey)",
+            name: trimmed.isEmpty ? "照片墙" : trimmed,
+            kinds: [.other],
+            archive: nil,
+            birthDate: nil,
+            zodiac: nil,
+            mbti: nil,
+            heightCm: nil,
+            weightKg: nil,
+            hometown: nil,
+            familySituation: nil,
+            undergraduate: nil,
+            graduate: nil,
+            major: nil,
+            company: nil,
+            jobTitle: nil,
+            note: nil,
+            recentInteractions: nil
+        )
+    }
 }
 
 public struct RelationLogRecord: Decodable, Identifiable, Sendable {
@@ -478,6 +509,15 @@ public struct RelationPhotoWorkspace: Codable, Sendable {
             drafts.removeAll()
         }
         if drafts.isEmpty { queued = false }
+    }
+
+    /// Rebinds locally queued photos to the server person once a named wall
+    /// has been resolved online. Existing JPEG data and operation IDs remain
+    /// untouched, so retrying is safe and idempotent from the client side.
+    public mutating func assignDraftPerson(_ personID: String) {
+        for index in drafts.indices {
+            drafts[index].personId = personID
+        }
     }
 
     public init(from decoder: Decoder) throws {

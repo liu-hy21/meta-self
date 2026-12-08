@@ -18,6 +18,7 @@ enum APIClientChecks {
         }
         if CommandLine.arguments.contains("--offline-only") {
             try await OfflineChecks.run()
+            try await LedgerChecks.run()
             return
         }
         if CommandLine.arguments.contains("--server-url-only") {

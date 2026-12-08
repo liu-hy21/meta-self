@@ -76,6 +76,7 @@ public struct FinanceRule: Codable, Identifiable, Sendable {
     public var id: String { key }
     public let key: String
     public let label: String
+    public let layerKey: String?
     public let limitPct: Double
     public let currentCnyMinor: Int
     public let ratioPct: Double?

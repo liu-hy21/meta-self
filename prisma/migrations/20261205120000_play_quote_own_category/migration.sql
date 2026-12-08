@@ -1,0 +1,2 @@
+ALTER TABLE `PlayQuote`
+    MODIFY COLUMN `category` ENUM('WANG_CHUAN', 'OTHER', 'OWN') NOT NULL;

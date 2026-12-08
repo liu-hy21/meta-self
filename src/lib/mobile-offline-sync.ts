@@ -4,9 +4,12 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/api-v1/response";
 import { choreInput, supportInput } from "@/lib/api-v1/family-chores-support";
+import { ledgerRequest, saveLedger } from "@/lib/api-v1/finance-ledger";
 import { playQuoteInput } from "@/lib/api-v1/play-quotes";
+import { playOutingInput, playRestaurantInput } from "@/lib/api-v1/play-restaurants";
 import { householdAssetInput, householdAssetPatch, householdAssetView } from "@/lib/api-v1/household-assets";
 import { startOfWeekMondayInTimezone } from "@/lib/dates";
+import { giftInput } from "@/lib/api-v1/family-gifts";
 
 const text = z.string().trim().refine((s) => Buffer.byteLength(s, "utf8") <= 60_000);
 const optionalText = text.nullish().transform((s) => s || null);
@@ -19,8 +22,8 @@ const mindLog = z.object({ emotion: optionalText, psyche: optionalText }).strict
 const workLog = z.object({ occasion: optionalText, outcome: optionalText, nextChange: optionalText }).strict();
 const operationInput = z.object({
   id: z.uuid(), path: z.string().max(400), method: z.enum(["POST", "PATCH", "PUT"]),
-  body: z.string().max(300_000), base: z.string().max(300_000).nullable().optional(), createdAt: z.iso.datetime(),
-}).strict();
+  body: z.string().max(4_000_000), base: z.string().max(300_000).nullable().optional(), createdAt: z.iso.datetime(),
+}).strict().refine(({ path, body }) => path === "/finance/ledger" || body.length <= 300_000);
 
 function parseJSON(raw: string): unknown {
   try { return JSON.parse(raw); } catch { throw new ApiError("INVALID_REQUEST"); }
@@ -83,6 +86,35 @@ export async function acceptOfflineOperation(userId: string, raw: unknown) {
         } else if (op.path === "/play/quotes" && op.method === "POST") {
           const data = validated(playQuoteInput, input);
           await tx.playQuote.create({ data: { id: op.id, userId, ...data, createdAt: new Date(op.createdAt) } });
+        } else if (parts.length === 3 && parts[0] === "play" && parts[1] === "quotes" && op.method === "PATCH") {
+          const { category, ...data } = validated(playQuoteInput, input);
+          const row = await tx.playQuote.findFirst({ where: { id: parts[2], userId, category } });
+          if (!row) throw new ApiError("NOT_FOUND");
+          assertOfflineBase(row, base, Object.keys(data));
+          await tx.playQuote.update({ where: { id: row.id }, data });
+        } else if (op.path === "/finance/ledger" && op.method === "POST") {
+          await saveLedger(tx, userId, validated(ledgerRequest, input));
+        } else if (op.path === "/play/restaurants" && op.method === "POST") {
+          const data = validated(playRestaurantInput, input);
+          await tx.playRestaurant.create({ data: { id: op.id, userId, ...data, createdAt: new Date(op.createdAt) } });
+        } else if (parts.length === 3 && parts[0] === "play" && parts[1] === "restaurants" && op.method === "PATCH") {
+          const data = validated(playRestaurantInput, input);
+          const row = await tx.playRestaurant.findFirst({ where: { id: parts[2], userId } });
+          if (!row) throw new ApiError("NOT_FOUND");
+          assertOfflineBase(row, base, Object.keys(data));
+          await tx.playRestaurant.update({ where: { id: row.id }, data });
+        } else if (op.path === "/play/outings" && op.method === "POST") {
+          const data = validated(playOutingInput, input);
+          await tx.playOuting.create({ data: { id: op.id, userId, ...data, createdAt: new Date(op.createdAt) } });
+        } else if (parts.length === 3 && parts[0] === "play" && parts[1] === "outings" && op.method === "PATCH") {
+          const data = validated(playOutingInput, input);
+          const row = await tx.playOuting.findFirst({ where: { id: parts[2], userId } });
+          if (!row) throw new ApiError("NOT_FOUND");
+          assertOfflineBase(row, base, Object.keys(data));
+          await tx.playOuting.update({ where: { id: row.id }, data });
+        } else if (op.path === "/family/gifts" && op.method === "POST") {
+          const gift = validated(giftInput, input);
+          await tx.familyGift.create({ data: { id: op.id, userId, ...gift, createdAt: new Date(op.createdAt) } });
         } else if (op.path === "/family/assets" && op.method === "POST") {
           const data = validated(householdAssetInput, input);
           await tx.householdAsset.create({ data: { id: op.id, userId, ...data, createdAt: new Date(op.createdAt) } });

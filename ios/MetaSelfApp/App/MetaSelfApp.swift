@@ -44,11 +44,13 @@ private struct HomeTabs: View {
     @AppStorage("metaself.offlineMode") private var offlineMode = false
     @State private var selectedTab = 1
     @State private var music: MusicPlayer
+    let scope: String
     // Keep the board implementation available while hiding its tab entry.
     private let showsBoard = false
     private let showsLibrary = false
 
     init(scope: String) {
+        self.scope = scope
         _music = State(initialValue: MusicPlayer(scope: scope))
     }
 
@@ -59,7 +61,7 @@ private struct HomeTabs: View {
                 .tag(0)
                 .tabItem { Label("看板", systemImage: "rectangle.grid.1x2") }
             }
-            NavigationStack { FamilyScreen() }
+            NavigationStack { FamilyScreen(scope: scope) }
                 .tag(1)
                 .tabItem { Label("家庭", systemImage: "house") }
             NavigationStack { PlayHubScreen() }
@@ -108,25 +110,52 @@ private struct HomeTabs: View {
     }
 }
 
-// One app-wide visual system. Navigation sections do not own colors.
+// One app-wide TactileGlassUI visual system (OLED Tactile Glass Dark + Alabaster Hardware Light).
 enum MetaSelfStyle {
-    static let background = adaptive(0xF4F5F2, 0x151714)
-    static let surface = adaptive(0xFFFFFF, 0x21241E)
-    static let ink = adaptive(0x272B25, 0xF1F3ED)
-    static let secondary = adaptive(0x60665D, 0xB4BDB0)
-    static let accent = adaptive(0x52653A, 0xC0D39D)
-    static let featuredSurface = adaptive(0xFCFDF9, 0x262B23)
-    static let highlight = adaptive(0xE7EDDE, 0x384331)
-    static let onAccent = adaptive(0xFFFFFF, 0x212619)
-    static let selection = accent.opacity(0.09)
-    static let border = ink.opacity(0.10)
+    // Surface ladder
+    static let background = adaptive(0xF3F3F5, 0x000000)
+    static let surface = adaptive(0xFFFFFF, 0x121215)
+    static let surfaceElevated = adaptive(0xFFFFFF, 0x1C1C21)
+    static let surfaceRecessed = adaptive(0xE5E5E9, 0x0C0C0F)
+    static let featuredSurface = adaptive(0xFFFFFF, 0x16161B)
+
+    // Ink hierarchy
+    static let ink = adaptiveAlpha(0x111114, 0.94, 0xFFFFFF, 0.94)
+    static let secondary = adaptiveAlpha(0x111114, 0.54, 0xFFFFFF, 0.56)
+    static let muted = adaptiveAlpha(0x111114, 0.34, 0xFFFFFF, 0.34)
+
+    // Brand & restrained semantic accents (Titanium monochrome chrome, zero green UI)
+    static let accent = adaptive(0x18181B, 0xF4F4F6)
+    static let highlight = adaptive(0xEAEAEF, 0x24242B)
+    static let onAccent = adaptive(0xFFFFFF, 0x0A0A0D)
+    static let selection = adaptiveAlpha(0x111114, 0.08, 0xFFFFFF, 0.10)
+    static let border = adaptiveAlpha(0x000000, 0.08, 0xFFFFFF, 0.10)
+
+    // Tactile module glow & hardware accents (budgeted per screen, zero green)
+    static let amber = adaptive(0xD97706, 0xF59E0B)
+    static let coral = adaptive(0xEA580C, 0xFB923C)
+    static let info = adaptive(0x3B82F6, 0x60A5FA)
+    static let mint = adaptive(0x0284C7, 0x38BDF8)      // Glacial ice-cyan (replaces legacy green)
+    static let violet = adaptive(0x7C3AED, 0xA78BFA)
+    static let dataPink = adaptive(0xEC4899, 0xF472B6)
+    static let hardwareRed = adaptive(0xD71921, 0xF43F5E)
+
+    // Dot-matrix ink
+    static let dotMatrixOff = adaptiveAlpha(0x111114, 0.08, 0xFFFFFF, 0.08)
+    static let dotMatrixOn = adaptiveAlpha(0x111114, 0.86, 0xFFFFFF, 0.88)
 
     static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+        adaptiveAlpha(light, 1, dark, 1)
+    }
+
+    static func adaptiveAlpha(_ light: UInt32, _ lightAlpha: CGFloat, _ dark: UInt32, _ darkAlpha: CGFloat) -> Color {
         Color(uiColor: UIColor { traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            let isDark = traits.userInterfaceStyle == .dark
+            let hex = isDark ? dark : light
+            let alpha = isDark ? darkAlpha : lightAlpha
             return UIColor(red: CGFloat((hex >> 16) & 255) / 255,
                            green: CGFloat((hex >> 8) & 255) / 255,
-                           blue: CGFloat(hex & 255) / 255, alpha: 1)
+                           blue: CGFloat(hex & 255) / 255, alpha: alpha)
         })
     }
 }

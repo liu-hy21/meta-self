@@ -46,6 +46,7 @@ struct RelationPersonaScreen: View {
             }
         }.metaselfSurface()
         .navigationTitle("角色模拟")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: session.dataRevision) { await load() }
         .refreshable { await load() }
         .onChange(of: role) { _, _ in reset() }
@@ -64,21 +65,16 @@ struct RelationPersonaScreen: View {
     }
 
     private func tabs(_ entries: [(String, String)], selection: Binding<String>) -> some View {
-        HStack(spacing: 8) {
-            ForEach(entries, id: \.0) { entry in
-                let selected = selection.wrappedValue == entry.0
-                Button { selection.wrappedValue = entry.0 } label: {
-                    Text(entry.1)
-                        .font(.subheadline.weight(selected ? .semibold : .regular))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(selected ? Color.accentColor.opacity(0.15) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 10))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
+        let lookup = Dictionary(uniqueKeysWithValues: entries)
+        return TactileSlidingTabs(
+            options: entries.map(\.0),
+            selection: selection.wrappedValue,
+            title: { lookup[$0] ?? $0 },
+            dotColor: { _ in MetaSelfStyle.violet },
+            compact: true
+        ) { selection.wrappedValue = $0 }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
     }
 
     private func chat(_ record: RelationPersonaRecord) -> some View {

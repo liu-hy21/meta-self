@@ -12,50 +12,41 @@ struct KitchenDashboard: View {
         let dishes = sections[.dish, default: []]
         let cleanings = sections[.cleaning, default: []]
         let easyDishes = dishes.filter { $0.group == .low }.sorted { lhs, rhs in
+            let lhsGuided = KitchenRecipe(ingredients: nil, cookingProcess: lhs.cookingProcess).hasNamedSteps
+            let rhsGuided = KitchenRecipe(ingredients: nil, cookingProcess: rhs.cookingProcess).hasNamedSteps
+            if lhsGuided != rhsGuided { return lhsGuided }
             let lhsHasSteps = hasCookingSteps(lhs)
             let rhsHasSteps = hasCookingSteps(rhs)
             if lhsHasSteps != rhsHasSteps { return lhsHasSteps }
             return kitchenNameOrder(lhs, rhs)
         }
         ScrollView {
-            LazyVStack(spacing: 16) {
-                KitchenCard {
-                    KitchenModuleHeader(title: "菜谱", symbol: "fork.knife") {
-                        catalogLink(kind: .dish, label: "全部菜谱")
+            LazyVStack(spacing: HomeStyle.gap + 2) {
+                if !easyDishes.isEmpty { quickRecipes(easyDishes) }
+
+                TactileCard(ambientGlow: MetaSelfStyle.amber, showDotGrid: true) {
+                    TactileSectionHeader(title: "菜谱", symbol: "fork.knife", tint: MetaSelfStyle.amber) {
+                        catalogLink(kind: .dish, label: "全部菜谱", tint: MetaSelfStyle.amber)
                     }
-                    Text("\(dishes.count) 道")
-                        .font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                        .monospacedDigit()
-                        .accessibilityLabel("共 \(dishes.count) 道菜")
                     if dishes.isEmpty {
                         Text("暂无菜谱").font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
                     } else {
                         difficultyChart(dishes)
                     }
-                    if !easyDishes.isEmpty {
-                        Divider()
-                        Text("简单做").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                        ForEach(easyDishes.prefix(2)) { entry in
-                            NavigationLink {
-                                KitchenDetailScreen(workspace: $workspace, kind: .dish, id: entry.id, edit: edit)
-                            } label: {
-                                KitchenEntryRow(entry: entry)
-                            }
-                            .buttonStyle(MetaSelfHomePressStyle())
-                            .accessibilityIdentifier("kitchen-easy-" + entry.id)
-                        }
-                    }
                 }
-                KitchenCard {
-                    KitchenModuleHeader(title: "常备食材", symbol: "basket") { EmptyView() }
+
+                TactileCard(ambientGlow: MetaSelfStyle.mint) {
+                    TactileSectionHeader(title: "常备食材", symbol: "basket", tint: MetaSelfStyle.mint) { EmptyView() }
                     KitchenCardColumns {
                         ForEach(pantryKinds) { kind in
                             NavigationLink {
                                 catalog(kind)
                             } label: {
                                 KitchenTile(
-                                    title: kind.displayTitle, count: sections[kind, default: []].count,
-                                    symbol: kind.symbol, color: MetaSelfStyle.accent
+                                    title: kind.displayTitle,
+                                    count: sections[kind, default: []].count,
+                                    symbol: kind.symbol,
+                                    color: kind.accentColor
                                 )
                             }
                             .buttonStyle(MetaSelfHomePressStyle())
@@ -63,9 +54,10 @@ struct KitchenDashboard: View {
                         }
                     }
                 }
-                KitchenCard {
-                    KitchenModuleHeader(title: "厨房清洁", symbol: "sparkles") {
-                        catalogLink(kind: .cleaning, label: "全部清洁项")
+
+                TactileCard(ambientGlow: MetaSelfStyle.violet) {
+                    TactileSectionHeader(title: "厨房清洁", symbol: "sparkles", tint: MetaSelfStyle.violet) {
+                        catalogLink(kind: .cleaning, label: "全部清洁项", tint: MetaSelfStyle.violet)
                     }
                     KitchenCardColumns {
                         ForEach(KitchenKind.cleaning.choices) { choice in
@@ -75,7 +67,7 @@ struct KitchenDashboard: View {
                                 KitchenTile(
                                     title: choice.title,
                                     count: cleanings.filter { $0.group == choice }.count,
-                                    color: MetaSelfStyle.accent
+                                    color: MetaSelfStyle.violet
                                 )
                             }
                             .buttonStyle(MetaSelfHomePressStyle())
@@ -84,12 +76,14 @@ struct KitchenDashboard: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 36)
         }
+        .scrollIndicators(.hidden)
         .metaselfSurface()
         .navigationTitle("厨房")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -112,15 +106,40 @@ struct KitchenDashboard: View {
         KitchenCatalogScreen(workspace: $workspace, kind: kind, choice: choice, edit: edit)
     }
 
-    private func catalogLink(kind: KitchenKind, label: String) -> some View {
+    private func quickRecipes(_ dishes: [KitchenEntry]) -> some View {
+        TactileCard(ambientGlow: MetaSelfStyle.coral, isElevated: true, showDotGrid: true) {
+            TactileSectionHeader(title: "简单做", symbol: "flame", tint: MetaSelfStyle.coral) {
+                if dishes.count > 2 {
+                    NavigationLink("全部") { catalog(.dish, choice: .low) }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.coral)
+                        .frame(minHeight: 44)
+                        .accessibilityLabel("全部简单做菜谱")
+                }
+            }
+            VStack(spacing: 10) {
+                ForEach(dishes.prefix(2)) { entry in
+                    NavigationLink {
+                        KitchenDetailScreen(workspace: $workspace, kind: .dish, id: entry.id, edit: edit)
+                    } label: {
+                        KitchenEntryRow(entry: entry, quickStart: true)
+                    }
+                    .buttonStyle(MetaSelfHomePressStyle())
+                    .accessibilityIdentifier("kitchen-easy-" + entry.id)
+                }
+            }
+        }
+    }
+
+    private func catalogLink(kind: KitchenKind, label: String, tint: Color) -> some View {
         NavigationLink {
             catalog(kind)
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Text(label).font(.subheadline.weight(.semibold))
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).accessibilityHidden(true)
             }
-            .foregroundStyle(MetaSelfStyle.accent)
+            .foregroundStyle(tint)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -142,8 +161,10 @@ struct KitchenDashboard: View {
                     catalog(.dish, choice: choice)
                 } label: {
                     KitchenTile(
-                        title: KitchenKind.dish.groupTitle(choice), count: count,
-                        color: choice.difficultyColor, proportion: Double(count) / Double(maximum)
+                        title: KitchenKind.dish.groupTitle(choice),
+                        count: count,
+                        color: choice.difficultyColor,
+                        proportion: Double(count) / Double(maximum)
                     )
                     .accessibilityLabel("\(KitchenKind.dish.groupTitle(choice))，\(count) 道")
                 }
@@ -197,7 +218,7 @@ struct KitchenCatalogScreen: View {
                         Image(systemName: "chevron.down").font(.caption.weight(.semibold)).accessibilityHidden(true)
                     }
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(MetaSelfStyle.accent)
+                    .foregroundStyle(kind.accentColor)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
@@ -219,7 +240,9 @@ struct KitchenCatalogScreen: View {
                             NavigationLink {
                                 KitchenDetailScreen(workspace: $workspace, kind: entry.kind, id: entry.id, edit: edit)
                             } label: {
-                                Text(entry.name).font(.body.weight(.medium))
+                                Text(entry.name)
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(MetaSelfStyle.ink)
                                     .padding(.vertical, 6)
                             }
                             .accessibilityIdentifier("kitchen-entry-" + entry.id)
@@ -230,15 +253,16 @@ struct KitchenCatalogScreen: View {
         }
         .metaselfSurface()
         .navigationTitle(kind.displayTitle)
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: kind == .dish ? "搜索菜名或食材" : "搜索" + kind.displayTitle)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(kind.addTitle, systemImage: "plus") {
                     edit(.init(kind: kind, entry: nil, defaultChoice: choice))
                 }
-                    .labelStyle(.iconOnly)
-                    .disabled(!connectivity.isOnline || !session.isNetworkAvailable)
-                    .accessibilityIdentifier("kitchen-catalog-add")
+                .labelStyle(.iconOnly)
+                .disabled(!connectivity.isOnline || !session.isNetworkAvailable)
+                .accessibilityIdentifier("kitchen-catalog-add")
             }
         }
     }
@@ -259,35 +283,29 @@ struct KitchenDetailScreen: View {
     var body: some View {
         ScrollView {
             if let entry {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .top, spacing: 12) {
-                        KitchenBadgeIcon(symbol: kind.symbol)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(entry.name)
-                                .font(.title2.weight(.semibold))
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(kind == .dish ? kind.groupTitle(entry.group) : kind.fieldTitle + " · " + entry.group.title)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(MetaSelfStyle.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 14) {
                     if kind == .dish {
-                        textCard("原材料", symbol: "basket", text: entry.ingredients)
-                        textCard("烹饪流程", symbol: "list.bullet.rectangle", text: entry.cookingProcess)
+                        let recipe = KitchenRecipe(ingredients: entry.ingredients, cookingProcess: entry.cookingProcess)
+                        recipeMetadata(entry, recipe: recipe)
+                        if recipe.hasNamedSteps {
+                            guidedRecipe(recipe)
+                        } else {
+                            textCard("原材料", symbol: "basket", tint: MetaSelfStyle.mint, text: entry.ingredients)
+                            textCard("烹饪流程", symbol: "list.bullet.rectangle", tint: MetaSelfStyle.amber, text: recipe.process)
+                        }
                     } else {
-                        textCard("说明", symbol: "text.alignleft", text: entry.description)
+                        textCard("说明", symbol: "text.alignleft", tint: kind.accentColor, text: entry.description)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
+                .padding(.horizontal, HomeStyle.gutter)
+                .padding(.vertical, 14)
             } else {
                 ContentUnavailableView("未找到条目", systemImage: kind.symbol)
                     .padding(.top, 44)
             }
         }
+        .scrollIndicators(.hidden)
         .metaselfSurface()
         .navigationTitle(entry?.name ?? kind.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -303,66 +321,107 @@ struct KitchenDetailScreen: View {
         }
     }
 
-    private func textCard(_ title: String, symbol: String, text: String?) -> some View {
-        KitchenCard {
-            KitchenModuleHeader(title: title, symbol: symbol) { EmptyView() }
+    private func recipeMetadata(_ entry: KitchenEntry, recipe: KitchenRecipe) -> some View {
+        HStack(spacing: 10) {
+            if let duration = recipe.duration {
+                Label(duration, systemImage: "clock")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(MetaSelfStyle.amber)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .tactileRecessed(radius: 12)
+                    .accessibilityIdentifier("kitchen-recipe-duration")
+            }
+            Text(kind.groupTitle(entry.group))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(entry.group.difficultyColor)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .tactileRecessed(radius: 12)
+        }
+    }
+
+    @ViewBuilder
+    private func guidedRecipe(_ recipe: KitchenRecipe) -> some View {
+        TactileCard(ambientGlow: MetaSelfStyle.amber) {
+            TactileSectionHeader(title: "烹饪流程", symbol: "list.bullet.rectangle", tint: MetaSelfStyle.amber) { EmptyView() }
+            ForEach(Array(recipe.steps.enumerated()), id: \.offset) { index, step in
+                let content = recipe.content(for: step)
+                if index > 0 { TactileDashedDivider() }
+                VStack(alignment: .leading, spacing: 10) {
+                    if let title = step.title {
+                        HStack(spacing: 8) {
+                            Text(String(format: "%02d", index + 1))
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(MetaSelfStyle.amber)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .tactileRecessed(radius: 7)
+                                .accessibilityHidden(true)
+
+                            Text("\(index + 1). \(title)")
+                                .font(.headline)
+                                .foregroundStyle(MetaSelfStyle.ink)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("kitchen-recipe-step-\(index + 1)")
+                        }
+                    }
+                    if !content.lines.isEmpty {
+                        Text(content.lines.joined(separator: "\n"))
+                            .font(.body)
+                            .foregroundStyle(MetaSelfStyle.ink)
+                            .lineSpacing(4)
+                            .textSelection(.enabled)
+                    }
+                    if !content.ingredients.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ingredientGroups(content.ingredients)
+                        }
+                        .padding(13)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .tactileRecessed(radius: 14)
+                    }
+                }
+            }
+        }
+        if !recipe.standaloneIngredients.isEmpty {
+            TactileCard(ambientGlow: MetaSelfStyle.mint) {
+                TactileSectionHeader(title: "原材料", symbol: "basket", tint: MetaSelfStyle.mint) { EmptyView() }
+                ingredientGroups(recipe.standaloneIngredients)
+            }
+        }
+    }
+
+    private func ingredientGroups(_ groups: [KitchenRecipe.Section]) -> some View {
+        ForEach(Array(groups.enumerated()), id: \.offset) { _, section in
+            VStack(alignment: .leading, spacing: 4) {
+                if let title = section.title {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.mint)
+                }
+                Text(section.lines.joined(separator: "\n"))
+                    .font(.subheadline)
+                    .lineSpacing(2)
+                    .foregroundStyle(MetaSelfStyle.ink)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    private func textCard(_ title: String, symbol: String, tint: Color, text: String?) -> some View {
+        TactileCard(ambientGlow: tint) {
+            TactileSectionHeader(title: title, symbol: symbol, tint: tint) { EmptyView() }
             if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(text).lineSpacing(5).textSelection(.enabled)
+                Text(text)
+                    .foregroundStyle(MetaSelfStyle.ink)
+                    .lineSpacing(5)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("未填写").foregroundStyle(MetaSelfStyle.secondary)
             }
         }
-    }
-}
-
-private struct KitchenCard<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14, content: content)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
-            .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(MetaSelfStyle.border, lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
-    }
-}
-
-private struct KitchenModuleHeader<Action: View>: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    let title: String
-    let symbol: String
-    @ViewBuilder let action: () -> Action
-
-    var body: some View {
-        let layout = dynamicTypeSize >= .xxxLarge
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-            HStack(spacing: 10) {
-                KitchenBadgeIcon(symbol: symbol)
-                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            action()
-        }
-    }
-}
-
-private struct KitchenBadgeIcon: View {
-    let symbol: String
-
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(MetaSelfStyle.accent)
-            .frame(width: 38, height: 38)
-            .background(MetaSelfStyle.selection, in: RoundedRectangle(cornerRadius: 13))
-            .accessibilityHidden(true)
     }
 }
 
@@ -386,61 +445,79 @@ private struct KitchenTile: View {
     var proportion: Double? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
             if let symbol {
-                Image(systemName: symbol).font(.headline).foregroundStyle(color).accessibilityHidden(true)
+                HomeGlowIcon(symbol: symbol, tint: color, size: 16)
+            } else {
+                Circle()
+                    .fill(color)
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
             }
-            Text(title).font(.subheadline.weight(.medium))
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(MetaSelfStyle.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(count, format: .number)
                 .font(.system(.title2, design: .rounded).weight(.semibold))
+                .foregroundStyle(MetaSelfStyle.ink)
                 .monospacedDigit()
             if let proportion {
-                GeometryReader { proxy in
-                    Capsule().fill(color.opacity(0.12))
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(color).frame(width: CGFloat(proportion) * proxy.size.width)
-                        }
-                }
-                .frame(height: 5)
-                .accessibilityHidden(true)
+                TactileProgressTrack(fraction: proportion, tint: color, height: 5)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .padding(12)
-        .background(MetaSelfStyle.background, in: RoundedRectangle(cornerRadius: 15))
-        .contentShape(RoundedRectangle(cornerRadius: 15))
+        .tactileRecessed(radius: 15)
         .accessibilityElement(children: .combine)
     }
 }
 
 private struct KitchenEntryRow: View {
     let entry: KitchenEntry
+    var quickStart = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(entry.name).font(.subheadline.weight(.medium))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(MetaSelfStyle.secondary)
-                .accessibilityHidden(true)
+        HStack(spacing: 12) {
+            if quickStart, entry.name == "冷冻红油抄手" {
+                Image("KitchenWontonsCover")
+                    .resizable().scaledToFill()
+                    .frame(width: 74, height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                    }
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(entry.name)
+                    .font(quickStart ? .headline : .subheadline.weight(.semibold))
+                    .foregroundStyle(MetaSelfStyle.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if entry.kind == .dish,
+                   let duration = KitchenRecipe(ingredients: nil, cookingProcess: entry.cookingProcess).duration {
+                    Label(duration, systemImage: "clock")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(MetaSelfStyle.amber)
+                }
+            }
+            Spacer(minLength: 4)
+            TactileChevronBadge()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(minHeight: 44)
-        .background(MetaSelfStyle.selection, in: RoundedRectangle(cornerRadius: 13))
-        .contentShape(RoundedRectangle(cornerRadius: 13))
+        .padding(.horizontal, 13)
+        .padding(.vertical, 10)
+        .frame(minHeight: 52)
+        .tactileRecessed(radius: 15)
     }
 }
 
 private extension KitchenChoice {
     var difficultyColor: Color {
         switch self {
-        case .low: MetaSelfStyle.accent
-        case .medium: MetaSelfStyle.adaptive(0x807047, 0xD6C59C)
-        case .high: MetaSelfStyle.adaptive(0xA26650, 0xE5AC97)
+        case .low: MetaSelfStyle.mint
+        case .medium: MetaSelfStyle.amber
+        case .high: MetaSelfStyle.hardwareRed
         default: MetaSelfStyle.accent
         }
     }
@@ -452,6 +529,16 @@ private extension KitchenKind {
         case .dish: "菜谱"
         case .meat: "肉类"
         default: title
+        }
+    }
+
+    var accentColor: Color {
+        switch self {
+        case .dish: MetaSelfStyle.amber
+        case .seasoning: MetaSelfStyle.amber
+        case .vegetable: MetaSelfStyle.mint
+        case .meat: MetaSelfStyle.coral
+        case .cleaning: MetaSelfStyle.violet
         }
     }
 

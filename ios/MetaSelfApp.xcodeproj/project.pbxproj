@@ -10,6 +10,7 @@
 		E20000000000000000000003 /* MusicPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30000000000000000000003; };
 		E20000000000000000000004 /* MusicFileLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30000000000000000000004; };
 		D20000000000000000000005 /* FinanceDashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000005; };
+		D20000000000000000000010 /* FinanceDetailViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000010; };
 		D20000000000000000000004 /* OfflineSyncScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000004; };
 		D20000000000000000000001 /* MetaSelfHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000001; };
 		D20000000000000000000002 /* MetaSelfHomeEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002; };
@@ -54,6 +55,18 @@
 		D20000000000000000000007 /* KitchenDashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000007; };
 		A2000000000000000000002A /* FamilyChoresSupportScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000002A; };
 		D20000000000000000000008 /* ChoresDashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000008; };
+		D20000000000000000000011 /* PlaySavedPlacesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000011; };
+		D20000000000000000000012 /* PlaySavedPlaceEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000012; };
+		D20000000000000000000013 /* PlayWorkflowScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000013; };
+		D20000000000000000000014 /* FinanceLedgerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000014; };
+		D20000000000000000000015 /* FinanceLedgerEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000015; };
+		D20000000000000000000016 /* FinanceLedgerAnalytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000016; };
+		D20000000000000000000017 /* IdeaAssetsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000017; };
+		D20000000000000000000018 /* IdeaAssetEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000018; };
+		D20000000000000000000019 /* FamilyGiftsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000019; };
+		D2000000000000000000001A /* GiftCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000001A; };
+		D2000000000000000000001B /* RenovationKnowledgeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000001B; };
+		D2000000000000000000001C /* RenovationGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000001C; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -62,6 +75,7 @@
 		E30000000000000000000003 /* MusicPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPlayer.swift; sourceTree = "<group>"; };
 		E30000000000000000000004 /* MusicFileLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicFileLibrary.swift; sourceTree = "<group>"; };
 		D30000000000000000000005 /* FinanceDashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Features/FinanceDashboardViews.swift; sourceTree = "<group>"; };
+		D30000000000000000000010 /* FinanceDetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceDetailViews.swift; sourceTree = "<group>"; };
 		D30000000000000000000004 /* OfflineSyncScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Features/OfflineSyncScreen.swift; sourceTree = "<group>"; };
 		D30000000000000000000001 /* MetaSelfHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfHomeScreen.swift; sourceTree = "<group>"; };
 		D30000000000000000000002 /* MetaSelfHomeEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfHomeEntry.swift; sourceTree = "<group>"; };
@@ -108,6 +122,18 @@
 		D30000000000000000000007 /* KitchenDashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitchenDashboardViews.swift; sourceTree = "<group>"; };
 		A3000000000000000000002A /* FamilyChoresSupportScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyChoresSupportScreens.swift; sourceTree = "<group>"; };
 		D30000000000000000000008 /* ChoresDashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChoresDashboardViews.swift; sourceTree = "<group>"; };
+		D30000000000000000000011 /* PlaySavedPlacesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaySavedPlacesScreen.swift; sourceTree = "<group>"; };
+		D30000000000000000000012 /* PlaySavedPlaceEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaySavedPlaceEditor.swift; sourceTree = "<group>"; };
+		D30000000000000000000013 /* PlayWorkflowScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayWorkflowScreen.swift; sourceTree = "<group>"; };
+		D30000000000000000000014 /* FinanceLedgerScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceLedgerScreen.swift; sourceTree = "<group>"; };
+		D30000000000000000000015 /* FinanceLedgerEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceLedgerEditor.swift; sourceTree = "<group>"; };
+		D30000000000000000000016 /* FinanceLedgerAnalytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceLedgerAnalytics.swift; sourceTree = "<group>"; };
+		D30000000000000000000017 /* IdeaAssetsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdeaAssetsScreen.swift; sourceTree = "<group>"; };
+		D30000000000000000000018 /* IdeaAssetEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdeaAssetEditor.swift; sourceTree = "<group>"; };
+		D30000000000000000000019 /* FamilyGiftsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyGiftsScreen.swift; sourceTree = "<group>"; };
+		D3000000000000000000001A /* GiftCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GiftCover.swift; sourceTree = "<group>"; };
+		D3000000000000000000001B /* RenovationKnowledgeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenovationKnowledgeScreen.swift; sourceTree = "<group>"; };
+		D3000000000000000000001C /* RenovationGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenovationGuide.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -157,7 +183,7 @@
 		};
 		A50000000000000000000005 /* Features */ = {
 			isa = PBXGroup;
-			children = (A30000000000000000000006 /* AccountScreens.swift */, A30000000000000000000007 /* AnnualPlanScreen.swift */, A3000000000000000000000A /* FamilyScreen.swift */, A3000000000000000000000B /* BodyScreen.swift */, A3000000000000000000000C /* RelationScreen.swift */, A3000000000000000000000D /* PlayPlacesScreen.swift */, A30000000000000000000015 /* FinanceScreen.swift */, A30000000000000000000014 /* PlayVideoScreen.swift */, A30000000000000000000013 /* PlayEditors.swift */, A30000000000000000000012 /* PlayCommerceScreen.swift */, A30000000000000000000011 /* EnglishTravelScreen.swift */, A30000000000000000000010 /* PlayHubScreen.swift */, D3000000000000000000000C /* PlayQuotesScreen.swift */, D3000000000000000000000D /* BodyReimbursementsScreen.swift */, D3000000000000000000000E /* HouseholdAssetsScreen.swift */, A30000000000000000000026 /* RelationPersonaScreen.swift */, A3000000000000000000002A /* FamilyChoresSupportScreens.swift */, D30000000000000000000008 /* ChoresDashboardViews.swift */, A30000000000000000000029 /* KitchenWorkspaceScreen.swift */, D30000000000000000000007 /* KitchenDashboardViews.swift */, A30000000000000000000028 /* LibraryScreen.swift */, A30000000000000000000025 /* RelationAnalysisScreens.swift */, A30000000000000000000024 /* RelationPersonScreen.swift */, A30000000000000000000023 /* RelationWorkspaceScreen.swift */, A30000000000000000000022 /* WorkWorkspaceScreen.swift */, D30000000000000000000009 /* WorkAssetsScreen.swift */, D3000000000000000000000A /* ImportedPhotoFile.swift */, D3000000000000000000000F /* PhotoViewer.swift */, D3000000000000000000000B /* WorkCredentialGallery.swift */, A30000000000000000000021 /* BodyWorkspaceScreen.swift */, D30000000000000000000006 /* BodyDashboardViews.swift */, A30000000000000000000020 /* MindWorkspaceScreen.swift */, );
+			children = (A30000000000000000000006 /* AccountScreens.swift */, A30000000000000000000007 /* AnnualPlanScreen.swift */, A3000000000000000000000A /* FamilyScreen.swift */, A3000000000000000000000B /* BodyScreen.swift */, A3000000000000000000000C /* RelationScreen.swift */, A3000000000000000000000D /* PlayPlacesScreen.swift */, A30000000000000000000015 /* FinanceScreen.swift */, D30000000000000000000010 /* FinanceDetailViews.swift */, D30000000000000000000016 /* FinanceLedgerAnalytics.swift */, D30000000000000000000015 /* FinanceLedgerEditor.swift */, D30000000000000000000014 /* FinanceLedgerScreen.swift */, A30000000000000000000014 /* PlayVideoScreen.swift */, A30000000000000000000013 /* PlayEditors.swift */, A30000000000000000000012 /* PlayCommerceScreen.swift */, A30000000000000000000011 /* EnglishTravelScreen.swift */, A30000000000000000000010 /* PlayHubScreen.swift */, D30000000000000000000013 /* PlayWorkflowScreen.swift */, D3000000000000000000000C /* PlayQuotesScreen.swift */, D30000000000000000000012 /* PlaySavedPlaceEditor.swift */, D30000000000000000000011 /* PlaySavedPlacesScreen.swift */, D3000000000000000000000D /* BodyReimbursementsScreen.swift */, D3000000000000000000000E /* HouseholdAssetsScreen.swift */, A30000000000000000000026 /* RelationPersonaScreen.swift */, A3000000000000000000002A /* FamilyChoresSupportScreens.swift */, D30000000000000000000008 /* ChoresDashboardViews.swift */, A30000000000000000000029 /* KitchenWorkspaceScreen.swift */, D30000000000000000000007 /* KitchenDashboardViews.swift */, A30000000000000000000028 /* LibraryScreen.swift */, A30000000000000000000025 /* RelationAnalysisScreens.swift */, A30000000000000000000024 /* RelationPersonScreen.swift */, A30000000000000000000023 /* RelationWorkspaceScreen.swift */, A30000000000000000000022 /* WorkWorkspaceScreen.swift */, D30000000000000000000009 /* WorkAssetsScreen.swift */, D3000000000000000000000A /* ImportedPhotoFile.swift */, D3000000000000000000000F /* PhotoViewer.swift */, D3000000000000000000000B /* WorkCredentialGallery.swift */, D30000000000000000000018 /* IdeaAssetEditor.swift */, D3000000000000000000001A /* GiftCover.swift */, D3000000000000000000001B /* RenovationKnowledgeScreen.swift */, D3000000000000000000001C /* RenovationGuide.swift */, D30000000000000000000019 /* FamilyGiftsScreen.swift */, D30000000000000000000017 /* IdeaAssetsScreen.swift */, A30000000000000000000021 /* BodyWorkspaceScreen.swift */, D30000000000000000000006 /* BodyDashboardViews.swift */, A30000000000000000000020 /* MindWorkspaceScreen.swift */, );
 			path = Features;
 			sourceTree = "<group>";
 		};
@@ -242,6 +268,10 @@
 				E20000000000000000000003 /* MusicPlayer.swift in Sources */,
 				E20000000000000000000004 /* MusicFileLibrary.swift in Sources */,
 				D20000000000000000000005 /* FinanceDashboardViews.swift in Sources */,
+				D20000000000000000000014 /* FinanceLedgerScreen.swift in Sources */,
+				D20000000000000000000015 /* FinanceLedgerEditor.swift in Sources */,
+				D20000000000000000000016 /* FinanceLedgerAnalytics.swift in Sources */,
+				D20000000000000000000010 /* FinanceDetailViews.swift in Sources */,
 				D20000000000000000000004 /* OfflineSyncScreen.swift in Sources */,
 				D20000000000000000000001 /* MetaSelfHomeScreen.swift in Sources */,
 				D20000000000000000000002 /* MetaSelfHomeEntry.swift in Sources */,
@@ -261,14 +291,23 @@
 				A20000000000000000000013 /* PlayEditors.swift in Sources */,
 				A20000000000000000000012 /* PlayCommerceScreen.swift in Sources */,
 				A20000000000000000000011 /* EnglishTravelScreen.swift in Sources */,
+				D20000000000000000000013 /* PlayWorkflowScreen.swift in Sources */,
 				A20000000000000000000010 /* PlayHubScreen.swift in Sources */,
 				D2000000000000000000000C /* PlayQuotesScreen.swift in Sources */,
+				D20000000000000000000012 /* PlaySavedPlaceEditor.swift in Sources */,
+				D20000000000000000000011 /* PlaySavedPlacesScreen.swift in Sources */,
 				D2000000000000000000000D /* BodyReimbursementsScreen.swift in Sources */,
 				D2000000000000000000000E /* HouseholdAssetsScreen.swift in Sources */,
 				A20000000000000000000026 /* RelationPersonaScreen.swift in Sources */,
 				A2000000000000000000002A /* FamilyChoresSupportScreens.swift in Sources */,
 				D20000000000000000000008 /* ChoresDashboardViews.swift in Sources */,
 				A20000000000000000000029 /* KitchenWorkspaceScreen.swift in Sources */,
+				D20000000000000000000018 /* IdeaAssetEditor.swift in Sources */,
+				D2000000000000000000001A /* GiftCover.swift in Sources */,
+				D2000000000000000000001B /* RenovationKnowledgeScreen.swift in Sources */,
+				D2000000000000000000001C /* RenovationGuide.swift in Sources */,
+				D20000000000000000000019 /* FamilyGiftsScreen.swift in Sources */,
+				D20000000000000000000017 /* IdeaAssetsScreen.swift in Sources */,
 				D20000000000000000000007 /* KitchenDashboardViews.swift in Sources */,
 				A20000000000000000000028 /* LibraryScreen.swift in Sources */,
 				A20000000000000000000025 /* RelationAnalysisScreens.swift in Sources */,

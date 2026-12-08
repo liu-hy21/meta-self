@@ -3,21 +3,124 @@ import SwiftData
 import SwiftUI
 
 struct FamilyScreen: View {
+    @Environment(AppSession.self) private var session
+    let scope: String
+
     var body: some View {
-        MetaSelfHomeScreen(title: "家庭") {
-            MetaSelfHomeEntry(title: "厨房", symbol: "fork.knife", hint: "食材、菜谱与烹饪流程", prominence: .featured) {
+        MetaSelfHomeCanvas(title: "家庭") {
+            HomePortalLink(title: "厨房", hint: "食材、菜谱与烹饪流程") {
                 KitchenWorkspaceScreen()
+            } label: {
+                HomeHeroCard(
+                    title: "厨房",
+                    symbol: "fork.knife",
+                    accent: MetaSelfStyle.amber,
+                    height: HomeStyle.featureHeight
+                ) {
+                    KitchenHeroHairlineMotif()
+                }
             }
-            MetaSelfHomePair {
-                MetaSelfHomeEntry(title: "家务", symbol: "checklist", hint: "安排与记录日常家务") {
+
+            HomeAdaptiveColumns {
+                HomePortalLink(title: "家务", hint: "安排与记录日常家务") {
                     ChoresWorkspaceScreen()
+                } label: {
+                    HomeModuleCard(
+                        title: "家务",
+                        symbol: "checklist",
+                        accent: MetaSelfStyle.mint,
+                        height: HomeStyle.tileHeight
+                    )
                 }
-                MetaSelfHomeEntry(title: "客服", symbol: "headphones", hint: "设备、售后与联系方式") {
+            } trailing: {
+                HomePortalLink(title: "客服", hint: "设备、售后与联系方式") {
                     SupportWorkspaceScreen()
+                } label: {
+                    HomeModuleCard(
+                        title: "客服",
+                        symbol: "headphones",
+                        accent: MetaSelfStyle.info,
+                        height: HomeStyle.tileHeight
+                    )
                 }
             }
-            MetaSelfHomeEntry(title: "家庭资产", symbol: "square.grid.2x2", hint: "物品、人民币估值和价值分布", prominence: .compact) {
-                HouseholdAssetsScreen()
+
+            HomePortalLink(title: "装修知识", hint: "按阶段查装修攻略与现场核对清单") {
+                RenovationKnowledgeScreen(scope: scope)
+            } label: {
+                HomeModuleBar(title: "装修知识", symbol: "hammer", accent: MetaSelfStyle.coral)
+            }
+
+            if session.showsPrivateDetails {
+                HomePortalLink(title: "礼物", hint: "送长辈与送恋人的礼物灵感") {
+                    FamilyGiftsScreen()
+                } label: {
+                    HomeGiftBanner(
+                        title: "礼物",
+                        leadingImage: "GiftEldersCover",
+                        trailingImage: "GiftPartnerCover",
+                        height: 118
+                    )
+                }
+
+                HomePortalLink(title: "家庭资产", hint: "物品、人民币估值和价值分布") {
+                    HouseholdAssetsScreen()
+                } label: {
+                    HomeModuleBar(
+                        title: "家庭资产",
+                        symbol: "square.grid.2x2",
+                        accent: MetaSelfStyle.violet,
+                        height: HomeStyle.rowHeight
+                    )
+                }
+            }
+        }
+    }
+}
+
+private struct KitchenHeroHairlineMotif: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Canvas { context, size in
+            let center = CGPoint(x: size.width - 54, y: size.height * 0.56)
+            let rings: [(radius: CGFloat, dots: Int, opacity: Double, size: CGFloat)] = [
+                (18, 12, 0.75, 2.8),
+                (34, 20, 0.52, 2.4),
+                (52, 28, 0.34, 2.1),
+                (72, 36, 0.20, 1.8),
+                (94, 44, 0.11, 1.5)
+            ]
+
+            let halo = Path(ellipseIn: CGRect(x: center.x - 42, y: center.y - 42, width: 84, height: 84))
+            context.fill(
+                halo,
+                with: .radialGradient(
+                    Gradient(colors: [
+                        MetaSelfStyle.amber.opacity(colorScheme == .dark ? 0.22 : 0.12),
+                        .clear
+                    ]),
+                    center: center,
+                    startRadius: 2,
+                    endRadius: 48
+                )
+            )
+
+            for (ringIndex, ring) in rings.enumerated() {
+                for i in 0..<ring.dots {
+                    let angle = (Double(i) / Double(ring.dots)) * .pi * 2
+                    let x = center.x + CGFloat(cos(angle)) * ring.radius
+                    let y = center.y + CGFloat(sin(angle)) * ring.radius
+                    let rect = CGRect(
+                        x: x - ring.size / 2,
+                        y: y - ring.size / 2,
+                        width: ring.size,
+                        height: ring.size
+                    )
+                    let tint = ringIndex <= 1 ? MetaSelfStyle.amber : MetaSelfStyle.dotMatrixOn
+                    let alpha = colorScheme == .dark ? ring.opacity : ring.opacity * 0.72
+                    context.fill(Path(ellipseIn: rect), with: .color(tint.opacity(alpha)))
+                }
             }
         }
     }
@@ -125,6 +228,7 @@ private struct FamilyLazyScreen: View {
             }
         }.metaselfSurface()
         .navigationTitle("懒人世界")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
         .onChange(of: connectivity.isOnline) { _, online in
@@ -320,6 +424,7 @@ private struct FamilyPlanScreen: View {
                     }.metaselfRowSurface()
                 }.metaselfSurface()
                 .navigationTitle(plan.name)
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     Button("编辑") { editing = true }.disabled(!connectivity.isOnline || working)
                 }

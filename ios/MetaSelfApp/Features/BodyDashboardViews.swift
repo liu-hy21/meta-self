@@ -244,6 +244,7 @@ struct BodyRecentRecords<Item: Identifiable, Row: View>: View {
                     List(records) { item in row(item).metaselfRowSurface() }
                         .metaselfSurface()
                         .navigationTitle(title)
+                        .navigationBarTitleDisplayMode(.inline)
                 } label: {
                     bodyActionLabel("全部" + title, symbol: "list.bullet", trailing: "chevron.right")
                 }

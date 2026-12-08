@@ -100,6 +100,7 @@ struct PlayVideoScreen: View {
             }.metaselfRowSurface()
         }.metaselfSurface()
         .navigationTitle("视频")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("上传视频", systemImage: "square.and.arrow.up") { editor = .upload }
                 .disabled(busy || !connectivity.isOnline)

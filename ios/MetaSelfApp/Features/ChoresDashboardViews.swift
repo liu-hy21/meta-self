@@ -18,9 +18,9 @@ struct ChoresDashboard: View {
             ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
         }
         let layout = dynamicTypeSize >= .xxxLarge
-            ? AnyLayout(VStackLayout(spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        VStack(spacing: 16) {
+            ? AnyLayout(VStackLayout(spacing: HomeStyle.gap))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: HomeStyle.gap))
+        VStack(spacing: HomeStyle.gap + 2) {
             WeeklyChorePanel(
                 pending: pending, completed: completed, working: working,
                 add: { add(.weekly) }, edit: edit, complete: complete
@@ -44,80 +44,83 @@ struct ChoresDashboard: View {
     }
 
     private func cadenceTile(_ cadence: FamilyChoreCadence, count: Int) -> some View {
-        ChorePanel {
+        let tint = cadence == .daily ? MetaSelfStyle.amber : MetaSelfStyle.info
+        let symbol = cadence == .daily ? "sun.max" : "calendar"
+        return TactileCard(radius: HomeStyle.radius, padding: 16, spacing: 14, ambientGlow: tint, glowRadius: 110) {
             HStack(spacing: 8) {
-                ChoreIcon(cadence == .daily ? "sun.max" : "calendar")
+                HomeGlowIcon(symbol: symbol, tint: tint, size: 19)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(MetaSelfStyle.secondary)
-                    .accessibilityHidden(true)
+                TactileChevronBadge()
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(cadence.label + "家务").font(.headline)
+                Text(cadence.label + "家务")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(MetaSelfStyle.secondary)
                 Text("\(count) 项")
                     .font(.system(.title2, design: .rounded).weight(.semibold))
+                    .foregroundStyle(MetaSelfStyle.ink)
                     .monospacedDigit()
             }
         }
-        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
 
 private struct WeeklyChorePanel: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
     let pending: [FamilyChore]
     let completed: [FamilyChore]
     let working: Bool
     let add: () -> Void
     let edit: (FamilyChore) -> Void
     let complete: (FamilyChore, Bool) -> Void
-    @State private var showingRemaining = false
-    @State private var showingCompleted = false
-
-    private let previewLimit = 3
     private var total: Int { pending.count + completed.count }
 
     var body: some View {
-        ChorePanel {
+        TactileCard(
+            radius: HomeStyle.canvasRadius,
+            padding: 18,
+            spacing: 14,
+            ambientGlow: MetaSelfStyle.mint,
+            glowRadius: 155,
+            isElevated: true,
+            showDotGrid: true
+        ) {
             progressHeader
-            Divider()
+            TactileDashedDivider()
             if total == 0 {
                 Text("还没有每周家务").font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
-                Button("新增每周家务", systemImage: "plus", action: add)
-                    .buttonStyle(.bordered)
-                    .disabled(working)
+                Button(action: add) {
+                    Label("新增每周家务", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .padding(.horizontal, 16)
+                        .frame(height: 44)
+                        .tactileRecessed(radius: 14)
+                }
+                .buttonStyle(MetaSelfHomePressStyle())
+                .disabled(working)
             } else {
                 if pending.isEmpty {
-                    Label("本周家务已全部完成", systemImage: "checkmark.circle")
+                    Label("本周家务已全部完成", systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(MetaSelfStyle.accent)
+                        .foregroundStyle(MetaSelfStyle.mint)
                         .padding(.vertical, 4)
                 } else {
-                    Text("待完成").font(.headline).accessibilityAddTraits(.isHeader)
-                    choreRows(pending.prefix(previewLimit), done: false)
-                    if pending.count > previewLimit {
-                        DisclosureGroup(isExpanded: $showingRemaining) {
-                            choreRows(pending.dropFirst(previewLimit), done: false)
-                                .padding(.top, 6)
-                        } label: {
-                            Text("还有 \(pending.count - previewLimit) 项待完成")
-                                .frame(minHeight: 44)
-                        }
-                        .font(.subheadline.weight(.medium))
-                    }
+                    Text("待完成")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.secondary)
+                        .accessibilityAddTraits(.isHeader)
+                    choreRows(pending, done: false)
                 }
                 if !completed.isEmpty {
-                    Divider()
-                    DisclosureGroup(isExpanded: $showingCompleted) {
-                        choreRows(completed[...], done: true)
-                            .padding(.top, 6)
-                    } label: {
-                        Text("已完成 · \(completed.count) 项").frame(minHeight: 44)
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .accessibilityIdentifier("chores-completed")
+                    TactileDashedDivider()
+                    Text("已完成 · \(completed.count) 项")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.secondary)
+                        .accessibilityAddTraits(.isHeader)
+                    choreRows(completed, done: true)
                 }
             }
         }
@@ -128,21 +131,23 @@ private struct WeeklyChorePanel: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
-                    ChoreIcon("checklist")
+                    HomeGlowIcon(symbol: "checklist", tint: MetaSelfStyle.mint, size: 18)
                     Text("本周家务")
-                        .font(.headline)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
                         .accessibilityAddTraits(.isHeader)
                 }
                 if total > 0 {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("\(completed.count) / \(total)")
-                            .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                            .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                            .foregroundStyle(MetaSelfStyle.ink)
                             .monospacedDigit()
                             .fixedSize(horizontal: false, vertical: true)
                         Text("已完成")
-                            .font(.subheadline)
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(MetaSelfStyle.secondary)
                     }
                     .accessibilityElement(children: .ignore)
@@ -159,30 +164,40 @@ private struct WeeklyChorePanel: View {
 
     private func progressRing(fraction: Double) -> some View {
         ZStack {
-            Circle().strokeBorder(MetaSelfStyle.highlight, lineWidth: 7)
-            Circle().inset(by: 3.5)
+            Circle()
+                .strokeBorder(
+                    colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07),
+                    lineWidth: 7
+                )
+            Circle()
+                .inset(by: 3.5)
                 .trim(from: 0, to: fraction)
-                .stroke(MetaSelfStyle.accent, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .stroke(MetaSelfStyle.mint, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                .shadow(color: colorScheme == .dark ? MetaSelfStyle.mint.opacity(0.55) : .clear, radius: 6)
             Image(systemName: fraction == 1 ? "checkmark" : "calendar")
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(MetaSelfStyle.accent)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(MetaSelfStyle.mint)
         }
         .frame(width: 76, height: 76)
         .accessibilityHidden(true)
     }
 
-    private func choreRows(_ items: ArraySlice<FamilyChore>, done: Bool) -> some View {
+    private func choreRows(_ items: [FamilyChore], done: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(items) { chore in
-                if chore.id != items.first?.id { Divider() }
+                if chore.id != items.first?.id { TactileDashedDivider() }
                 HStack(spacing: 6) {
                     Button {
                         complete(chore, !done)
                     } label: {
                         Image(systemName: done ? "checkmark.circle.fill" : "circle")
                             .font(.title2)
-                            .foregroundStyle(done ? MetaSelfStyle.accent : MetaSelfStyle.secondary)
+                            .foregroundStyle(done ? MetaSelfStyle.mint : MetaSelfStyle.muted)
+                            .shadow(
+                                color: done && colorScheme == .dark ? MetaSelfStyle.mint.opacity(0.45) : .clear,
+                                radius: 5
+                            )
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -221,6 +236,7 @@ private struct ChoreCadenceScreen: View {
         }
         .metaselfSurface()
         .navigationTitle(cadence.label + "家务")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("新增家务", systemImage: "plus") { add(cadence) }
@@ -242,51 +258,21 @@ private struct ChoreEditRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(chore.text)
                     .foregroundStyle(subdued ? MetaSelfStyle.secondary : MetaSelfStyle.ink)
+                    .strikethrough(subdued, color: MetaSelfStyle.muted)
                     .lineLimit(3)
                 Spacer(minLength: 4)
                 Image(systemName: "pencil")
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(MetaSelfStyle.accent)
+                    .foregroundStyle(MetaSelfStyle.secondary)
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 10)
-            .padding(.trailing, 3)
+            .padding(.trailing, 4)
             .frame(minHeight: 46)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("编辑家务 " + chore.text)
         .accessibilityIdentifier("chores-edit-" + chore.id)
-    }
-}
-
-private struct ChorePanel<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14, content: content)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
-            .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(MetaSelfStyle.border, lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
-    }
-}
-
-private struct ChoreIcon: View {
-    let symbol: String
-
-    init(_ symbol: String) { self.symbol = symbol }
-
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(MetaSelfStyle.accent)
-            .frame(width: 38, height: 38)
-            .background(MetaSelfStyle.selection, in: RoundedRectangle(cornerRadius: 13))
-            .accessibilityHidden(true)
     }
 }

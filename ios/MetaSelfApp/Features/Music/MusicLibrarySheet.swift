@@ -19,12 +19,14 @@ struct MusicLibrarySheet: View {
     var body: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                Picker("曲库", selection: $section) {
-                    Text("全部歌曲").tag(SectionChoice.songs)
-                    Text("歌单").tag(SectionChoice.playlists)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 20)
+                TactileSlidingTabs(
+                    options: [SectionChoice.songs, SectionChoice.playlists],
+                    selection: section,
+                    title: { $0 == .songs ? "全部歌曲" : "歌单" },
+                    dotColor: { _ in MetaSelfStyle.accent },
+                    compact: true
+                ) { section = $0 }
+                .padding(.horizontal, HomeStyle.gutter)
                 .padding(.vertical, 10)
 
                 if player.importing {
@@ -68,7 +70,8 @@ struct MusicLibrarySheet: View {
                     playlists
                 }
             }
-            .background(MusicStyle.background.ignoresSafeArea())
+            .background(MusicStyle.surface.ignoresSafeArea())
+            .toolbarBackground(MusicStyle.surface, for: .navigationBar)
             .navigationTitle("曲库")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -91,6 +94,7 @@ struct MusicLibrarySheet: View {
         }
         .tint(MusicStyle.control)
         .foregroundStyle(MusicStyle.ink)
+        .presentationBackground(MusicStyle.surface)
         .fileImporter(isPresented: $filePicker, allowedContentTypes: audioTypes, allowsMultipleSelection: true) { result in
             player.importFiles(result)
         }
@@ -107,52 +111,51 @@ struct MusicLibrarySheet: View {
         List {
             Button("新建歌单", systemImage: "plus") { makingPlaylist = true }
                 .disabled(player.library.tracks.isEmpty || player.importing)
-                .listRowBackground(MusicStyle.background)
+                .listRowBackground(MusicStyle.surface)
                 .accessibilityIdentifier("music-new-playlist")
             if player.library.tracks.isEmpty {
                 Text("先导入歌曲，再创建歌单。")
                     .font(.footnote)
                     .foregroundStyle(MusicStyle.secondary)
-                    .listRowBackground(MusicStyle.background)
+                    .listRowBackground(MusicStyle.surface)
             }
             ForEach(player.library.playlists) { playlist in
                 NavigationLink(value: playlist.id) {
                     HStack(spacing: 12) {
-                        Image(systemName: "music.note.list")
-                            .frame(width: 22)
-                            .foregroundStyle(MusicStyle.secondary)
-                            .accessibilityHidden(true)
+                        MusicLibraryIcon(symbol: "music.note.list")
                         Text(playlist.name)
                         Spacer()
                         Text("\(playlist.trackIDs.count) 首")
-                            .font(.subheadline)
+                            .font(.subheadline.monospacedDigit())
                             .foregroundStyle(MusicStyle.secondary)
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 52)
                 }
-                .listRowBackground(MusicStyle.background)
+                .listRowBackground(MusicStyle.surface)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(MusicStyle.background)
+        .background(MusicStyle.surface)
     }
 
     private func trackList(_ tracks: [MusicTrack]) -> some View {
         List(tracks) { track in
+            let isCurrent = player.currentTrack?.id == track.id
             Button {
                 player.select(track, from: tracks)
                 dismiss()
             } label: {
-                MusicTrackRow(track: track, symbol: player.currentTrack?.id == track.id ? "waveform" : "music.note")
+                MusicTrackRow(track: track, symbol: isCurrent ? "waveform" : "music.note", highlighted: isCurrent,
+                              playbackStatus: isCurrent ? (player.isPlaying ? "正在播放" : "当前曲目") : nil)
             }
             .buttonStyle(.plain)
-            .accessibilityAddTraits(player.currentTrack?.id == track.id ? .isSelected : [])
-            .listRowBackground(MusicStyle.background)
+            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            .listRowBackground(isCurrent ? MusicStyle.control.opacity(0.10) : MusicStyle.surface)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(MusicStyle.background)
+        .background(MusicStyle.surface)
     }
 }
 
@@ -237,27 +240,57 @@ private struct MusicPlaylistEditor: View {
 }
 
 private struct MusicTrackRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let track: MusicTrack
     let symbol: String
+    var highlighted = false
+    var playbackStatus: String?
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .frame(width: 22)
-                .foregroundStyle(MusicStyle.control)
-                .accessibilityHidden(true)
+            MusicLibraryIcon(symbol: symbol, highlighted: highlighted)
             VStack(alignment: .leading, spacing: 3) {
-                Text(track.title).lineLimit(2)
+                Text(track.title)
+                    .font(.body.weight(highlighted ? .semibold : .regular))
                 if let artist = track.artist {
                     Text(artist).font(.caption).foregroundStyle(MusicStyle.secondary)
                 }
+                if let playbackStatus {
+                    Text(playbackStatus).font(.caption.weight(.medium)).foregroundStyle(MusicStyle.control)
+                }
+                if typeSize.isAccessibilitySize {
+                    duration
+                }
             }
             Spacer(minLength: 12)
-            Text(musicTime(track.duration))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(MusicStyle.secondary)
+            if !typeSize.isAccessibilitySize {
+                duration
+            }
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: 52)
         .contentShape(Rectangle())
+    }
+
+    private var duration: some View {
+        Text(musicTime(track.duration))
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(MusicStyle.secondary)
+            .fixedSize()
+    }
+}
+
+private struct MusicLibraryIcon: View {
+    let symbol: String
+    var highlighted = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .medium))
+            .foregroundStyle(highlighted ? MusicStyle.ink : MusicStyle.control)
+            .frame(width: 36, height: 36)
+            .background(MusicStyle.control.opacity(highlighted ? 0.19 : 0.09), in: shape)
+            .overlay { shape.strokeBorder(MusicStyle.outline, lineWidth: 0.5) }
+            .accessibilityHidden(true)
     }
 }

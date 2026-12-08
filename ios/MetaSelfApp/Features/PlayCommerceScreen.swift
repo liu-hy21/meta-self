@@ -20,6 +20,7 @@ struct PlayCommerceScreen: View {
             }.metaselfRowSurface()
         }.metaselfSurface()
         .navigationTitle("玩商")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -68,6 +69,7 @@ private struct PlayApproachScreen: View {
             }
         }.metaselfSurface()
         .navigationTitle("搭讪")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -130,6 +132,7 @@ private struct PlayRhythmScreen: View {
             }
         }.metaselfSurface()
         .navigationTitle("玩的节奏")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editor) { item in
             PlayEditorScreen(
                 title: (item.entry == nil ? "新增 · " : "编辑 · ") + item.category.label,

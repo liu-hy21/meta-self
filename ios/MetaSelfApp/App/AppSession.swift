@@ -209,8 +209,58 @@ final class AppSession {
             let remote = client.usingOfflineStore(offlineStore, networkOnly: true)
             syncStage = "上传本机修改"
             let pending = await offlineStore.status().pending
-            for operation in pending {
+            // These new records do not depend on queued edits in other modules.
+            let independentWrites = pending.filter { IdeaAsset.isUploadPath($0.path) || $0.path == FamilyGift.key }
+            // Ledger revisions depend only on earlier ledger writes.
+            let ledgerWrites = pending.filter { $0.path == "/finance/ledger" }
+            let otherWrites = pending.filter {
+                $0.path != "/finance/ledger" && !IdeaAsset.isUploadPath($0.path) && $0.path != FamilyGift.key
+            }
+            var placeSyncAvailability: [PlayPlaceCategory: PlayPlaceSyncSupport] = [:]
+            var quoteSyncSupport: PlayQuoteSyncSupport?
+            var ledgerAvailable: Bool?
+            var ideasAvailable: Bool?
+            var giftsAvailable: Bool?
+            for operation in independentWrites + ledgerWrites + otherWrites {
                 guard identity == sessionID else { return }
+                let isIdeaUpload = IdeaAsset.isUploadPath(operation.path)
+                let isGift = operation.path == FamilyGift.key
+                if isGift {
+                    if operation.problem != nil { continue }
+                    if giftsAvailable == nil {
+                        giftsAvailable = try await remote.familyGiftsAvailable(accessToken: account.credentials.accessToken)
+                    }
+                    guard giftsAvailable == true else { continue }
+                }
+                if isIdeaUpload {
+                    if operation.problem != nil { continue }
+                    if ideasAvailable == nil {
+                        ideasAvailable = try await remote.ideaAssetsAvailable(accessToken: account.credentials.accessToken)
+                    }
+                    guard ideasAvailable == true else { continue }
+                }
+                if let category = PlayPlaceCategory(mutationPath: operation.path) {
+                    // An older server can still sync the other modules while these records wait on-device.
+                    if placeSyncAvailability[category] == nil {
+                        placeSyncAvailability[category] = try await remote.playPlaceSyncSupport(category, accessToken: account.credentials.accessToken)
+                    }
+                    guard placeSyncAvailability[category]?.allows(operation) == true else { continue }
+                }
+                if operation.path == "/finance/ledger" {
+                    if ledgerAvailable == nil {
+                        ledgerAvailable = try await remote.financeLedgerAvailable(accessToken: account.credentials.accessToken)
+                    }
+                    guard ledgerAvailable == true else { continue }
+                    // A conflict in this ledger holds subsequent revisions without blocking other modules.
+                    if operation.problem != nil { ledgerAvailable = false; continue }
+                }
+                let requiredQuoteSupport = operation.requiredQuoteSupport
+                if !requiredQuoteSupport.isEmpty {
+                    if quoteSyncSupport == nil {
+                        quoteSyncSupport = try await remote.playQuoteSyncSupport(accessToken: account.credentials.accessToken)
+                    }
+                    guard quoteSyncSupport?.isSuperset(of: requiredQuoteSupport) == true else { continue }
+                }
                 // A failed dependency stays queued; never replay later edits over it.
                 if operation.problem != nil { break }
                 do {
@@ -218,6 +268,8 @@ final class AppSession {
                     try await offlineStore.acknowledge(operation.id)
                 } catch APIError.server(let status, _, let message, _) where (400..<500).contains(status) && status != 401 && status != 429 {
                     try await offlineStore.markProblem(operation.id, message: message)
+                    if operation.path == "/finance/ledger" { ledgerAvailable = false; continue }
+                    if isIdeaUpload || isGift { continue }
                     break
                 }
             }

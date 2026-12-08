@@ -90,6 +90,7 @@ struct RelationChatScreen: View {
             }
         }
         .navigationTitle("聊天原文")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func load(page target: Int) async {
@@ -141,20 +142,15 @@ struct RelationAnalysisScreen: View {
 
     var body: some View {
         List {
-            HStack(spacing: 8) {
-                ForEach(tabs, id: \.self) { option in
-                    Button { tab = option } label: {
-                        Text(option)
-                            .font(.subheadline.weight(tab == option ? .semibold : .regular))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(tab == option ? Color.accentColor.opacity(0.15) : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 10))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityAddTraits(tab == option ? .isSelected : [])
-                }
-            }
+            TactileSlidingTabs(
+                options: tabs,
+                selection: tab,
+                title: { $0 },
+                dotColor: { _ in MetaSelfStyle.hardwareRed },
+                compact: true
+            ) { tab = $0 }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
             if let archive = snapshot?.archive {
                 Section {
                     Text(archive.analysisStatus == "ANALYZED" ? "已分析" : "待分析")
@@ -191,6 +187,7 @@ struct RelationAnalysisScreen: View {
             }
         }.metaselfSurface()
         .navigationTitle("数据分析")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: session.dataRevision) { await load() }
         .refreshable { await load() }
         .sheet(item: $editor) { item in
@@ -419,6 +416,7 @@ struct RelationAnalysisScreen: View {
                     Section("计算口径") { Text(item.calculation).textSelection(.enabled) }.metaselfRowSurface()
                 }.metaselfSurface()
                 .navigationTitle(item.name)
+                .navigationBarTitleDisplayMode(.inline)
             }
         } else {
             Text(title)
@@ -506,6 +504,7 @@ private struct RelationLedgerEditor: View {
             .onChange(of: record.name) { _, _ in dirty = true }
             .onChange(of: record.calculation) { _, _ in dirty = true }
             .navigationTitle(record.savedId == nil ? "新增指标" : "编辑指标")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") {
                         if dirty { confirmingDiscard = true } else { dismiss() }
@@ -582,6 +581,7 @@ struct RelationReportScreen: View {
             }
         }.metaselfSurface()
         .navigationTitle("AI 分析")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: session.dataRevision) { await load() }
         .refreshable { await load() }
     }

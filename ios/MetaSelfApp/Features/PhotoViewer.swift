@@ -1,12 +1,19 @@
 import ImageIO
 import MetaSelfCore
 import Photos
+import PhotosUI
 import SwiftUI
 import UIKit
 
 enum PhotoSource: Sendable {
     case bytes(Data)
     case file(URL, owner: (any Sendable)? = nil)
+    case live(RelationLivePhotoFiles, owner: (any Sendable)? = nil)
+
+    var isLive: Bool {
+        if case .live = self { return true }
+        return false
+    }
 
     func thumbnail(maxPixels: Int) async -> CGImage? {
         await decode(maxPixels: maxPixels)?.image
@@ -23,6 +30,9 @@ enum PhotoSource: Sendable {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 guard let file = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+                return Self.decode(file, maxPixels: maxPixels)
+            case let .live(files, _):
+                guard let file = CGImageSourceCreateWithURL(files.still as CFURL, nil) else { return nil }
                 return Self.decode(file, maxPixels: maxPixels)
             }
             guard let source else { return nil }
@@ -43,6 +53,14 @@ enum PhotoSource: Sendable {
 
     fileprivate func saveToPhotos(format: String?, fallback: UIImage) async throws {
         defer { withExtendedLifetime(self) {} }
+        if case let .live(files, _) = self {
+            try await PHPhotoLibrary.shared().performChanges {
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .photo, fileURL: files.still, options: nil)
+                request.addResource(with: .pairedVideo, fileURL: files.video, options: nil)
+            }
+            return
+        }
         do {
             switch self {
             case let .bytes(data):
@@ -59,11 +77,26 @@ enum PhotoSource: Sendable {
                     options.uniformTypeIdentifier = format
                     PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: url, options: options)
                 }
+            case .live:
+                break
             }
         } catch let error as PHPhotosError where error.code == .invalidResource {
             // Keep the original resource whenever Photos can import it.
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetChangeRequest.creationRequestForAsset(from: fallback)
+            }
+        }
+    }
+
+    @MainActor
+    fileprivate func loadLivePhoto() async -> PHLivePhoto? {
+        guard case let .live(files, _) = self else { return nil }
+        defer { withExtendedLifetime(self) {} }
+        return await withCheckedContinuation { continuation in
+            PHLivePhoto.request(withResourceFileURLs: [files.still, files.video], placeholderImage: nil,
+                                targetSize: .zero, contentMode: .aspectFit) { photo, info in
+                guard info[PHLivePhotoInfoIsDegradedKey] as? Bool != true else { return }
+                continuation.resume(returning: photo)
             }
         }
     }
@@ -75,14 +108,52 @@ private struct DecodedPhoto: Sendable {
 }
 
 @MainActor
+struct PhotoPager<Item: Identifiable, Page: View>: View {
+    let photos: [Item]
+    let title: (Item) -> String
+    let page: (Item) -> Page
+    @State private var selection: Item.ID
+
+    init(photos: [Item], initial: Item, title: @escaping (Item) -> String, @ViewBuilder page: @escaping (Item) -> Page) {
+        self.photos = photos
+        self.title = title
+        self.page = page
+        _selection = State(initialValue: initial.id)
+    }
+
+    var body: some View {
+        let index = photos.firstIndex { $0.id == selection } ?? 0
+        VStack(spacing: 0) {
+            if photos.count > 1 {
+                Text("\(index + 1) / \(photos.count)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.vertical, 8)
+                    .accessibilityLabel("第 \(index + 1) 张，共 \(photos.count) 张")
+            }
+            TabView(selection: $selection) {
+                ForEach(photos) { photo in
+                    page(photo).tag(photo.id)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+        }
+        .background(PhotoViewer.background.ignoresSafeArea())
+        .navigationTitle(photos.indices.contains(index) ? title(photos[index]) : "照片")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+@MainActor
 struct PhotoViewer: View {
     static let background = Color(white: 0.07)
 
     let title: String
     var imageIdentifier = "photo-viewer-image"
-    var saveIdentifier = "photo-viewer-save"
     var caption = ""
     var date: Date? = nil
+    var expectsLive = false
+    var captionIsNote = false
     let load: () async throws -> PhotoSource
 
     @Environment(AppSession.self) private var session
@@ -93,11 +164,13 @@ struct PhotoViewer: View {
     @State private var saving = false
     @State private var saved = false
     @State private var saveProblem: String?
+    @State private var playbackRequest = 0
 
     private struct LoadedPhoto {
         let source: PhotoSource
         let image: UIImage
         let format: String?
+        let live: PHLivePhoto?
     }
 
     private struct LoadKey: Equatable {
@@ -110,8 +183,32 @@ struct PhotoViewer: View {
         VStack(spacing: 0) {
             Group {
                 if let photo {
-                    PhotoZoomView(image: photo.image, title: title, identifier: imageIdentifier,
-                                  allowAnimation: !reduceMotion, canSave: !saving && !saved, save: startSave)
+                    PhotoZoomView(image: photo.image, livePhoto: photo.live, title: title, identifier: imageIdentifier,
+                                  playbackRequest: playbackRequest,
+                                  allowAnimation: !reduceMotion, canSave: canSave(photo), save: startSave)
+                        .overlay(alignment: .topLeading) {
+                            if photo.live != nil {
+                                Button {
+                                    playbackRequest += 1
+                                } label: {
+                                    Label("实况", systemImage: "livephoto")
+                                        .font(.footnote.weight(.semibold))
+                                        .padding(.horizontal, 12)
+                                        .frame(minHeight: 44)
+                                        .background(.black.opacity(0.62), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("长按实况标记可保存到相册")
+                                .accessibilityIdentifier("photo-viewer-live")
+                                .contextMenu { saveMenu(photo) }
+                                .accessibilityAction(named: Text("保存到相册")) { startSave() }
+                                .padding(12)
+                            } else if expectsLive || photo.source.isLive {
+                                Label("实况暂不可用", systemImage: "livephoto.slash")
+                                    .font(.footnote)
+                                    .padding(12)
+                            }
+                        }
                 } else if let problem {
                     ContentUnavailableView {
                         Label("无法打开照片", systemImage: "photo")
@@ -126,16 +223,31 @@ struct PhotoViewer: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottom) {
+                if saving || saved {
+                    Label(saved ? "已保存到相册" : "正在保存", systemImage: saved ? "checkmark" : "clock")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.72), in: Capsule())
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(saved ? "已保存到相册" : "正在保存")
+                        .accessibilityIdentifier("photo-viewer-save-status")
+                        .padding(.bottom, 12)
+                        .allowsHitTesting(false)
+                }
+            }
 
-            if photo != nil {
+            if (photo != nil || captionIsNote) && (!caption.isEmpty || date != nil) {
                 VStack(spacing: 4) {
                     if !caption.isEmpty {
                         ViewThatFits(in: .vertical) {
                             Text(caption).fixedSize(horizontal: false, vertical: true)
-                            ScrollView { Text(caption).frame(maxWidth: .infinity) }
+                            ScrollView { Text(caption).frame(maxWidth: .infinity, alignment: captionIsNote ? .leading : .center) }
                                 .frame(height: 104)
                         }
-                        .multilineTextAlignment(.center)
+                        .multilineTextAlignment(captionIsNote ? .leading : .center)
+                        .frame(maxWidth: .infinity, alignment: captionIsNote ? .leading : .center)
                         .frame(maxHeight: 104)
                     }
                     if let date {
@@ -143,20 +255,10 @@ struct PhotoViewer: View {
                             .font(.footnote)
                             .foregroundStyle(.white.opacity(0.72))
                     }
-                    Button(action: startSave) {
-                        Label(saved ? "已保存到相册" : saving ? "正在保存" : "保存到相册",
-                              systemImage: saved ? "checkmark" : "square.and.arrow.down")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                            .background(.white.opacity(0.10), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(saving || saved)
-                    .accessibilityIdentifier(saveIdentifier)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+                .background(captionIsNote ? Color(white: 0.13) : .clear)
             }
         }
         .background(Self.background.ignoresSafeArea())
@@ -164,7 +266,7 @@ struct PhotoViewer: View {
         .tint(.white)
         .environment(\.colorScheme, .dark)
         .task(id: LoadKey(session: session.sessionID, online: session.isNetworkAvailable, attempt: attempt)) {
-            if photo == nil { await openPhoto() }
+            if photo == nil || (expectsLive && photo?.source.isLive == false && session.isNetworkAvailable) { await openPhoto() }
         }
         .onChange(of: session.sessionID) { _, _ in
             photo = nil
@@ -186,7 +288,9 @@ struct PhotoViewer: View {
             let source = try await load()
             guard let decoded = await source.decode(maxPixels: 4_096) else { throw APIError.invalidResponse }
             try Task.checkCancellation()
-            photo = LoadedPhoto(source: source, image: UIImage(cgImage: decoded.image), format: decoded.format)
+            let live = await source.loadLivePhoto()
+            try Task.checkCancellation()
+            photo = LoadedPhoto(source: source, image: UIImage(cgImage: decoded.image), format: decoded.format, live: live)
         } catch {
             if !Task.isCancelled { problem = appErrorMessage(error) }
         }
@@ -196,8 +300,19 @@ struct PhotoViewer: View {
         Task { await savePhoto() }
     }
 
+    private func canSave(_ photo: LoadedPhoto) -> Bool {
+        !saving && !saved && (!(expectsLive || photo.source.isLive) || photo.live != nil)
+    }
+
+    @ViewBuilder
+    private func saveMenu(_ photo: LoadedPhoto) -> some View {
+        if canSave(photo) {
+            Button("保存到相册", systemImage: "square.and.arrow.down", action: startSave)
+        }
+    }
+
     private func savePhoto() async {
-        guard let photo, !saving, !saved, let identity = session.sessionID else { return }
+        guard let photo, canSave(photo), let identity = session.sessionID else { return }
         saving = true
         defer { saving = false }
         let access = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
@@ -217,8 +332,10 @@ struct PhotoViewer: View {
 
 private struct PhotoZoomView: UIViewRepresentable {
     let image: UIImage
+    let livePhoto: PHLivePhoto?
     let title: String
     let identifier: String
+    let playbackRequest: Int
     let allowAnimation: Bool
     let canSave: Bool
     let save: () -> Void
@@ -229,12 +346,16 @@ private struct PhotoZoomView: UIViewRepresentable {
         view.updateImage(image, title: title, identifier: identifier)
         view.allowAnimation = allowAnimation
         view.save = canSave ? save : nil
+        view.updateLivePhoto(livePhoto, playbackRequest: playbackRequest)
     }
 }
 
 // UIScrollView keeps the pinch centered on the fingers and supplies native pan momentum.
 private final class ZoomingPhotoScrollView: UIScrollView, UIScrollViewDelegate, UIContextMenuInteractionDelegate {
     private let artwork = UIImageView()
+    private let liveView = PHLivePhotoView()
+    private lazy var saveMenuInteraction = UIContextMenuInteraction(delegate: self)
+    private var lastPlaybackRequest = 0
     private var lastViewport: CGSize = .zero
     var allowAnimation = true
     var save: (() -> Void)?
@@ -261,7 +382,13 @@ private final class ZoomingPhotoScrollView: UIScrollView, UIScrollViewDelegate, 
                 return true
             },
         ]
-        artwork.addInteraction(UIContextMenuInteraction(delegate: self))
+        artwork.addInteraction(saveMenuInteraction)
+        liveView.contentMode = .scaleAspectFit
+        liveView.isUserInteractionEnabled = true
+        liveView.isAccessibilityElement = false
+        liveView.isHidden = true
+        liveView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        artwork.addSubview(liveView)
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(toggleZoom(_:)))
         doubleTap.numberOfTapsRequired = 2
         artwork.addGestureRecognizer(doubleTap)
@@ -277,6 +404,24 @@ private final class ZoomingPhotoScrollView: UIScrollView, UIScrollViewDelegate, 
             artwork.image = image
             lastViewport = .zero
             setNeedsLayout()
+        }
+    }
+
+    func updateLivePhoto(_ photo: PHLivePhoto?, playbackRequest: Int) {
+        if liveView.livePhoto !== photo {
+            liveView.stopPlayback()
+            liveView.livePhoto = photo
+            liveView.isHidden = photo == nil
+            liveView.frame = artwork.bounds
+            if photo != nil {
+                artwork.removeInteraction(saveMenuInteraction)
+            } else if !artwork.interactions.contains(where: { $0 === saveMenuInteraction }) {
+                artwork.addInteraction(saveMenuInteraction)
+            }
+        }
+        if playbackRequest != lastPlaybackRequest {
+            lastPlaybackRequest = playbackRequest
+            if photo != nil { liveView.startPlayback(with: .full) }
         }
     }
 

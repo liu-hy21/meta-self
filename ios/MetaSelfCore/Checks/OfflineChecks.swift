@@ -27,6 +27,23 @@ enum OfflineChecks {
         let otherServer = try OfflineStore(scope: "https://b.example\nowner", root: root)
         try expect(await other.read("/mind?page=1") == nil, "Accounts must be isolated")
         try expect(await otherServer.read("/mind?page=1") == nil, "Servers must be isolated")
+        let image = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mPQSvhIU8QwasGoBaMWjFowasGoBaMWDBULAMqL7ExUxSMLAAAAAElFTkSuQmCC")!
+        let ideasScope = "idea-assets"
+        let originalIdeaStore = try OfflineStore(scope: ideasScope, root: root)
+        let idea = try await client.usingOfflineStore(originalIdeaStore)
+            .addIdea(text: "  记下这张图的想法  ", image: image, format: .png)
+        try await originalIdeaStore.save(Data(#"{"data":[]}"#.utf8), key: "/personal/ideas")
+        let ideaStore = try OfflineStore(scope: ideasScope, root: root)
+        let offlineIdeas = client.usingOfflineStore(ideaStore)
+        let ideas = try await offlineIdeas.ideaAssets(accessToken: "expired-token")
+        try expect(ideas.map(\.id) == [idea.id] && ideas.first?.text == "记下这张图的想法",
+                   "Pending ideas survive a remote refresh and relaunch")
+        let localImage = try await offlineIdeas.ideaImageFile(idea, accessToken: "expired-token")
+        try expect(try Data(contentsOf: localImage) == image, "Offline ideas keep the original image")
+        let pendingIdea = await ideaStore.status().pending.first(where: { IdeaAsset.isUploadPath($0.path) })
+        try expect(pendingIdea?.id == idea.id && pendingIdea?.method == "PUT", "Idea upload keeps its local identifier")
+        try expect(try await client.usingOfflineStore(other).ideaAssets(accessToken: "expired-token").isEmpty,
+                   "Idea listings are isolated by account")
         do {
             _ = try await client.workWorkspace(accessToken: "expired-token")
             throw Failure(message: "Missing offline data must not become an empty workspace")
@@ -50,6 +67,90 @@ enum OfflineChecks {
         let offlineAssets = client.usingOfflineStore(reopenedAssets)
         let assets = try await offlineAssets.householdAssets(accessToken: "expired-token")
         try expect(assets.count == 1 && assets.first?.valueFen == 500000, "An offline asset and its edited value must survive restart")
+
+        let restaurantStore = try OfflineStore(scope: "play-restaurants", root: root)
+        let localRestaurants = client.usingOfflineStore(restaurantStore)
+        try expect(try await localRestaurants.playSavedPlaces(.dining, accessToken: "expired-token").isEmpty,
+                   "A first-use restaurant collection must be available offline")
+        var draft = PlaySavedPlaceDraft()
+        draft.name = "  山间小馆 "
+        draft.recommendation = "菌菇饭"
+        let restaurant = try await localRestaurants.savePlayPlace(.dining, id: nil, draft: draft, accessToken: "expired-token")
+        draft = PlaySavedPlaceDraft(restaurant)
+        draft.recommendation = ""
+        draft.location = "河边"
+        _ = try await localRestaurants.savePlayPlace(.dining, id: restaurant.id, draft: draft, accessToken: "expired-token")
+        try await restaurantStore.save(Data(#"{"data":[]}"#.utf8), key: "/play/restaurants")
+        let reopenedRestaurants = try OfflineStore(scope: "play-restaurants", root: root)
+        let records = try await client.usingOfflineStore(reopenedRestaurants).playSavedPlaces(.dining, accessToken: "expired-token")
+        try expect(records.count == 1 && records[0].id == restaurant.id && records[0].name == "山间小馆"
+                   && records[0].location == "河边" && records[0].recommendation == nil, "Offline edits and cleared fields must survive restart")
+        let restaurantOperations = await reopenedRestaurants.status().pending
+        try expect(restaurantOperations.map(\.method) == ["POST", "PATCH"]
+                   && restaurantOperations.last?.path == "/play/restaurants/" + restaurant.id, "The edit must replay after creation")
+
+        draft = PlaySavedPlaceDraft()
+        draft.name = "河畔公园"
+        draft.recommendation = "看日落"
+        let outing = try await localRestaurants.savePlayPlace(.outing, id: nil, draft: draft, accessToken: "expired-token")
+        draft = PlaySavedPlaceDraft(outing)
+        draft.location = "河畔东门"
+        draft.travelRange = .away
+        _ = try await localRestaurants.savePlayPlace(.outing, id: outing.id, draft: draft, accessToken: "expired-token")
+        let reopenedPlaces = try OfflineStore(scope: "play-restaurants", root: root)
+        let offlinePlaces = client.usingOfflineStore(reopenedPlaces)
+        let outings = try await offlinePlaces.playSavedPlaces(.outing, accessToken: "expired-token")
+        let dining = try await offlinePlaces.playSavedPlaces(.dining, accessToken: "expired-token")
+        try expect(outings.map(\.id) == [outing.id] && outings.first?.recommendation == "看日落"
+                   && outings.first?.location == "河畔东门" && outings.first?.travelRange == .away
+                   && dining.first?.travelRange == nil && dining.map(\.id) == [restaurant.id],
+                   "Outings must persist independently of existing dining records")
+        let placeOperations = await reopenedPlaces.status().pending
+        try expect(placeOperations.suffix(2).map(\.path) == ["/play/outings", "/play/outings/" + outing.id],
+                   "Outing changes must use their own sync queue paths")
+        try expect(PlayPlaceSyncSupport.records.allows(placeOperations[2])
+                   && !PlayPlaceSyncSupport.records.allows(placeOperations[3])
+                   && PlayPlaceSyncSupport.outingRanges.allows(placeOperations[3]),
+                   "Older servers may replay legacy outings while range edits wait on-device")
+
+        let savedSummary = try await localRestaurants.addPlayQuote(
+            category: .own, text: "补记总结", author: nil, summaryDay: "2024-02-29", accessToken: "expired-token"
+        )
+        let summaryReplica = try OfflineStore(scope: "play-restaurants", root: root)
+        let reopenedSummaries = try await client.usingOfflineStore(summaryReplica).playQuotes(accessToken: "expired-token")
+        let summaryOperations = await summaryReplica.status().pending
+        try expect(reopenedSummaries.first?.summaryDay == "2024-02-29" && reopenedSummaries.first?.id == savedSummary.id
+                   && summaryOperations.last?.requiredQuoteSupport == .summaryDay,
+                   "A backdated summary must retain its calendar date locally and in the upload queue")
+
+        let judgment = try await localRestaurants.addPlayQuote(
+            category: .judgment, text: "  保留自己的判断  ", author: "不存作者", accessToken: "expired-token"
+        )
+        let reopenedQuotes = try OfflineStore(scope: "play-restaurants", root: root)
+        let localQuotes = try await client.usingOfflineStore(reopenedQuotes).playQuotes(accessToken: "expired-token")
+        let judgmentOperation = await reopenedQuotes.status().pending.last
+        try expect(localQuotes.contains { $0.id == savedSummary.id && $0.summaryDay == "2024-02-29" }
+                   && localQuotes.contains { $0.id == judgment.id && $0.category == .judgment && $0.author == nil
+                       && $0.text == "保留自己的判断" },
+                   "Judgments must survive restart alongside dated personal summaries")
+        try expect(judgmentOperation?.requiredQuoteSupport == .judgment
+                   && !PlayQuoteSyncSupport.summaryDay.isSuperset(of: .judgment),
+                   "Servers that support summary dates alone must leave judgments queued")
+
+        let attribution = try await localRestaurants.addPlayQuote(
+            category: .other, text: "初稿", author: "作者", accessToken: "expired-token"
+        )
+        let revised = try await localRestaurants.updatePlayQuote(
+            attribution, text: " 修订稿 ", author: nil, accessToken: "expired-token"
+        )
+        let editedQuoteStore = try OfflineStore(scope: "play-restaurants", root: root)
+        let editedQuotes = try await client.usingOfflineStore(editedQuoteStore).playQuotes(accessToken: "expired-token")
+        let edit = await editedQuoteStore.status().pending.last
+        try expect(revised.id == attribution.id && revised.createdAt == attribution.createdAt && revised.author == nil
+                   && editedQuotes.filter { $0.id == attribution.id }.map(\.text) == ["修订稿"],
+                   "Quote edits and cleared authors must survive restart without creating a duplicate")
+        try expect(edit?.path == "/play/quotes/" + attribution.id && edit?.requiredQuoteSupport == .editing,
+                   "Editing must queue a PATCH that waits for server support")
 
         let source = root.appendingPathComponent("original")
         try Data("attachment".utf8).write(to: source)

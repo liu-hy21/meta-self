@@ -66,6 +66,7 @@ struct PlayPlacesScreen: View {
             }
         }.metaselfSurface()
         .navigationTitle("去哪玩")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showNewTrip) {
             if let trip = places?.trips.first(where: { $0.id == newTrip }) {
                 tripDetail(trip)

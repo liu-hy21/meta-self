@@ -23,12 +23,14 @@ struct LibraryScreen: View {
             }.metaselfRowSurface()
         }.metaselfSurface()
         .navigationTitle("资料库")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func assetPage(_ title: String, message: String) -> some View {
         ContentUnavailableView("暂不可用", systemImage: "archivebox", description: Text(message))
             .metaselfSurface()
             .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -79,6 +81,7 @@ private struct LibraryArticleScreen: View {
             }
         }.metaselfSurface()
         .navigationTitle(topic.title)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("记一条", systemImage: "square.and.pencil") { editing = true }
                 .disabled(loading || articles == nil || !connectivity.isOnline)

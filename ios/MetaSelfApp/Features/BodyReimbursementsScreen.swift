@@ -44,6 +44,7 @@ struct BodyReimbursementsScreen: View {
         }
         .metaselfSurface()
         .navigationTitle("报销")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if records?.isEmpty != true {
@@ -172,9 +173,9 @@ private struct ReimbursementEditor: View {
                         ForEach(materials[category] ?? []) { draft in
                             HStack {
                                 NavigationLink {
-                                    PhotoViewer(title: "照片 \(draft.number)") { .file(draft.file.url) }
-                                        .navigationTitle("照片 \(draft.number)")
-                                        .navigationBarTitleDisplayMode(.inline)
+                                    PhotoPager(photos: materials[category] ?? [], initial: draft, title: { "照片 \($0.number)" }) { photo in
+                                        PhotoViewer(title: "照片 \(photo.number)") { .file(photo.file.url) }
+                                    }
                                 } label: {
                                     Label("照片 \(draft.number)", systemImage: "photo")
                                 }
@@ -281,6 +282,7 @@ private struct ReimbursementDetail: View {
     let record: BodyReimbursement
 
     var body: some View {
+        let gallery = ReimbursementKind.allCases.flatMap { kind in record.images.filter { $0.kind == kind } }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 Text(reimbursementDateLabel(record.day))
@@ -295,7 +297,7 @@ private struct ReimbursementDetail: View {
                                       spacing: 12) {
                                 ForEach(Array(images.enumerated()), id: \.element.id) { index, image in
                                     NavigationLink {
-                                        ReimbursementPhotoScreen(image: image, number: index + 1)
+                                        ReimbursementPhotoScreen(images: gallery, initial: image)
                                     } label: {
                                         ReimbursementThumbnail(image: image)
                                     }
@@ -345,18 +347,23 @@ private struct ReimbursementThumbnail: View {
 @MainActor
 private struct ReimbursementPhotoScreen: View {
     @Environment(AppSession.self) private var session
-    let image: ReimbursementImage
-    let number: Int
+    let images: [ReimbursementImage]
+    let initial: ReimbursementImage
 
     var body: some View {
-        PhotoViewer(title: image.kind.title, imageIdentifier: "body-reimbursement-full-photo") {
-            let url = try await session.authorized { api, token in
-                try await api.reimbursementImage(image, accessToken: token)
+        PhotoPager(photos: images, initial: initial, title: photoTitle) { image in
+            PhotoViewer(title: photoTitle(image), imageIdentifier: "body-reimbursement-full-photo") {
+                let url = try await session.authorized { api, token in
+                    try await api.reimbursementImage(image, accessToken: token)
+                }
+                return .file(url)
             }
-            return .file(url)
         }
-        .navigationTitle("\(image.kind.title) \(number)")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func photoTitle(_ image: ReimbursementImage) -> String {
+        let position = images.filter { $0.kind == image.kind }.firstIndex { $0.id == image.id } ?? 0
+        return "\(image.kind.title) \(position + 1)"
     }
 }
 
