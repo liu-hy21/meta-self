@@ -4,6 +4,8 @@ import {
   getMetaSelfCard,
   getMetaSelfHub,
   getMetaSelfOverview,
+  getMetaSelfProfileSummary,
+  safeJsonStringify,
   searchMetaSelf,
   type MetaSelfCardId,
   type MetaSelfHubId,
@@ -29,6 +31,16 @@ const CARD_IDS = Object.keys(CARD_REGISTRY) as MetaSelfCardId[];
 const HUB_IDS: MetaSelfHubId[] = ["family", "play", "personal"];
 
 const TOOLS = [
+  {
+    name: "metaself_profile_summary",
+    description:
+      "Fast, compact (~5 KB) profile summary across 家庭 / 玩转 / 个人 for an AI agent's initial handshake without pulling large raw logs.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
   {
     name: "metaself_overview",
     description:
@@ -104,6 +116,12 @@ const TOOLS = [
 
 const RESOURCES = [
   {
+    uri: "metaself://summary",
+    name: "MetaSelf Profile Summary",
+    description: "Fast compact (~5 KB) user profile summary for AI initial handshake.",
+    mimeType: "application/json",
+  },
+  {
     uri: "metaself://overview",
     name: "MetaSelf Overview",
     description: "3-hub card hierarchy and record counts across 家庭 / 玩转 / 个人.",
@@ -148,7 +166,7 @@ function toolJson(payload: unknown) {
     content: [
       {
         type: "text",
-        text: JSON.stringify(payload, null, 2),
+        text: safeJsonStringify(payload, 2),
       },
     ],
   };
@@ -187,6 +205,10 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
 
       try {
         switch (name) {
+          case "metaself_profile_summary": {
+            const data = await getMetaSelfProfileSummary(userId);
+            return ok(id, toolJson(data));
+          }
           case "metaself_overview": {
             const data = await getMetaSelfOverview(userId);
             return ok(id, toolJson(data));
@@ -238,7 +260,9 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
     case "resources/read": {
       const uri = typeof req.params?.uri === "string" ? req.params.uri : "";
       let payload: unknown;
-      if (uri === "metaself://overview") {
+      if (uri === "metaself://summary") {
+        payload = await getMetaSelfProfileSummary(userId);
+      } else if (uri === "metaself://overview") {
         payload = await getMetaSelfOverview(userId);
       } else if (uri === "metaself://export/all") {
         payload = await exportMetaSelfAll(userId);
@@ -263,7 +287,7 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
           {
             uri,
             mimeType: "application/json",
-            text: JSON.stringify(payload, null, 2),
+            text: safeJsonStringify(payload, 2),
           },
         ],
       });

@@ -441,6 +441,82 @@ export async function getMetaSelfOverview(userId: string) {
   };
 }
 
+export function safeJsonStringify(value: unknown, space?: number): string {
+  return JSON.stringify(
+    value,
+    (_key, v) => {
+      if (typeof v === "bigint") {
+        const asNum = Number(v);
+        return Number.isSafeInteger(asNum) ? asNum : v.toString();
+      }
+      return v;
+    },
+    space,
+  );
+}
+
+export async function getMetaSelfProfileSummary(userId: string) {
+  const [
+    user,
+    bodyProfile,
+    latestMeasure,
+    mindProfile,
+    workProfile,
+    techStack,
+    workAssetsCount,
+    financeProfile,
+    holdings,
+    relationProfile,
+    people,
+    annualPlans,
+    quotesCount,
+    wardrobeCount,
+    householdAssetsCount,
+    giftsCount,
+  ] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, displayName: true, timezone: true } }),
+    safe(() => prisma.bodyProfile.findUnique({ where: { userId } }), null),
+    safe(() => prisma.bodyMeasureLog.findFirst({ where: { userId }, orderBy: { createdAt: "desc" } }), null),
+    safe(() => prisma.mindProfile.findUnique({ where: { userId } }), null),
+    safe(() => prisma.workProfile.findUnique({ where: { userId } }), null),
+    safe(() => prisma.techStackItem.findMany({ where: { userId }, take: 30 }), []),
+    safe(() => prisma.workAsset.count({ where: { userId } }), 0),
+    safe(() => prisma.financeProfile.findUnique({ where: { userId } }), null),
+    safe(() => prisma.financeHolding.findMany({ where: { userId }, take: 30 }), []),
+    safe(() => prisma.relationProfile.findUnique({ where: { userId } }), null),
+    safe(() => prisma.relationPerson.findMany({ where: { userId }, select: { id: true, name: true }, take: 30 }), []),
+    safe(() => prisma.annualPlan.findMany({ where: { userId }, orderBy: { year: "desc" }, take: 2 }), []),
+    safe(() => prisma.playQuote.count({ where: { userId } }), 0),
+    safe(() => prisma.wardrobeItem.count({ where: { userId } }), 0),
+    safe(() => prisma.householdAsset.count({ where: { userId } }), 0),
+    safe(() => prisma.familyGift.count({ where: { userId } }), 0),
+  ]);
+
+  return {
+    schemaVersion: "1.0",
+    exportedAt: new Date().toISOString(),
+    user,
+    summary: {
+      personal: {
+        body: { profile: bodyProfile, latestMeasure },
+        mind: { profile: mindProfile },
+        work: { profile: workProfile, techStackCount: techStack.length, workAssetsCount },
+        relation: { profile: relationProfile, peopleCount: people.length, people },
+        annualPlans,
+      },
+      play: {
+        finance: { profile: financeProfile, holdingsCount: holdings.length, holdings },
+        quotesCount,
+        wardrobeCount,
+      },
+      family: {
+        householdAssetsCount,
+        giftsCount,
+      },
+    },
+  };
+}
+
 export async function searchMetaSelf(userId: string, query: string, limit = 30) {
   const q = query.trim().toLowerCase();
   if (!q) return { query, total: 0, matches: [] };
@@ -454,7 +530,7 @@ export async function searchMetaSelf(userId: string, query: string, limit = 30) 
         const list = Array.isArray(value) ? value : value ? [value] : [];
         for (const item of list) {
           if (matches.length >= limit) break;
-          if (JSON.stringify(item).toLowerCase().includes(q)) {
+          if (safeJsonStringify(item).toLowerCase().includes(q)) {
             matches.push({ hub: hub.id, card: card.id, cardTitle: card.title, section, item });
           }
         }
