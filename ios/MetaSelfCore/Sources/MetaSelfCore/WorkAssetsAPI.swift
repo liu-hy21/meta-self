@@ -9,10 +9,58 @@ public struct WorkAsset: Codable, Identifiable, Sendable {
     public let sizeBytes: Int
     public let sha256: String
     public let createdAt: Date
+    public let parsedAt: Date?
+    public let parserEngine: String?
 
+    public var isParsed: Bool { parsedAt != nil }
     public var fileExtension: String { (originalName as NSString).pathExtension.lowercased() }
     fileprivate var cacheKey: String { "work-asset/\(id)/\(sha256)" }
+    fileprivate var markdownCacheKey: String { "work-asset-md/\(id)/\(sha256)" }
     public static func isUploadPath(_ path: String) -> Bool { path.hasPrefix("/work/assets/upload/") }
+
+    public init(
+        id: String, originalName: String, sizeBytes: Int, sha256: String, createdAt: Date,
+        parsedAt: Date? = nil, parserEngine: String? = nil
+    ) {
+        self.id = id
+        self.originalName = originalName
+        self.sizeBytes = sizeBytes
+        self.sha256 = sha256
+        self.createdAt = createdAt
+        self.parsedAt = parsedAt
+        self.parserEngine = parserEngine
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        originalName = try c.decode(String.self, forKey: .originalName)
+        sizeBytes = try c.decode(Int.self, forKey: .sizeBytes)
+        sha256 = try c.decode(String.self, forKey: .sha256)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        parsedAt = try c.decodeIfPresent(Date.self, forKey: .parsedAt)
+        parserEngine = try c.decodeIfPresent(String.self, forKey: .parserEngine)
+    }
+
+    public func withParsed(at date: Date, engine: String) -> WorkAsset {
+        WorkAsset(
+            id: id, originalName: originalName, sizeBytes: sizeBytes,
+            sha256: sha256, createdAt: createdAt, parsedAt: date, parserEngine: engine
+        )
+    }
+}
+
+public struct WorkAssetParseResult: Codable, Sendable {
+    public let asset: WorkAsset
+    public let markdown: String
+    public let parsedAt: Date
+    public let parserEngine: String
+}
+
+private struct WorkAssetMarkdownPayload: Codable, Sendable {
+    let markdown: String
+    let parsedAt: Date
+    let parserEngine: String
 }
 
 private struct PendingWorkAssetUpload: Codable {
@@ -170,6 +218,36 @@ extension APIClient {
         let source = try await fetchWorkAsset(item, accessToken: accessToken)
         defer { try? FileManager.default.removeItem(at: source) }
         _ = try await offlineStore.saveAsset(source: source, key: item.cacheKey, ext: item.fileExtension)
+    }
+
+    public func parseWorkAssetOnServer(_ item: WorkAsset, accessToken: String) async throws -> WorkAssetParseResult {
+        guard !offlineOnly else { throw OfflineError.unavailable }
+        let result: WorkAssetParseResult = try await send(["work", "assets", item.id, "parse"], method: "POST", accessToken: accessToken)
+        if let offlineStore {
+            try? await offlineStore.saveAsset(data: Data(result.markdown.utf8), key: result.asset.markdownCacheKey, ext: "md")
+            try? await offlineStore.rememberWorkAsset(result.asset, replacingID: item.id)
+        }
+        return result
+    }
+
+    public func saveLocalParsedWorkAsset(_ item: WorkAsset, markdown: String, engine: String) async throws -> WorkAsset {
+        guard let offlineStore else { throw OfflineError.unavailable }
+        let updated = item.withParsed(at: .now, engine: engine)
+        try await offlineStore.saveAsset(data: Data(markdown.utf8), key: updated.markdownCacheKey, ext: "md")
+        try await offlineStore.rememberWorkAsset(updated, replacingID: item.id)
+        return updated
+    }
+
+    public func loadWorkAssetMarkdown(_ item: WorkAsset, accessToken: String) async throws -> String? {
+        if let url = try await offlineStore?.assetURL(key: item.markdownCacheKey, ext: "md"),
+           let data = try? Data(contentsOf: url),
+           let text = String(data: data, encoding: .utf8) {
+            return text
+        }
+        guard !offlineOnly, !item.id.hasPrefix("local-") else { return nil }
+        let payload: WorkAssetMarkdownPayload = try await send(["work", "assets", item.id, "markdown"], accessToken: accessToken)
+        try? await offlineStore?.saveAsset(data: Data(payload.markdown.utf8), key: item.markdownCacheKey, ext: "md")
+        return payload.markdown
     }
 
     private func cachedWorkAsset(_ item: WorkAsset) async throws -> URL? {

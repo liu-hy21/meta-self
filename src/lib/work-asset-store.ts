@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, stat, unlink } from "node:fs/promises";
+import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -9,21 +9,88 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { ApiError } from "@/lib/api-v1/response";
 import { prisma } from "@/lib/db";
 
-const maxBytes = 50 * 1024 * 1024;
+const maxBytes = 150 * 1024 * 1024;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fields = { id: true, originalName: true, sizeBytes: true, sha256: true, createdAt: true } as const;
+
+export interface WorkAssetMarkdownMeta {
+  parsedAt: string;
+  parserEngine: string;
+  sizeBytes: number;
+}
 
 export function workAssetPath(storedName: string) {
   if (!storedName.endsWith(".bin") || !uuid.test(storedName.slice(0, -4))) return null;
   return path.join(process.env.WORK_ASSET_DIR ?? path.join(process.cwd(), "storage", "work-assets"), storedName);
 }
 
-export function listWorkAssets(userId: string) {
-  return prisma.workAsset.findMany({
+export function workAssetMarkdownPath(storedName: string) {
+  const bin = workAssetPath(storedName);
+  return bin ? bin.replace(/\.bin$/, ".md") : null;
+}
+
+function workAssetMarkdownMetaPath(storedName: string) {
+  const md = workAssetMarkdownPath(storedName);
+  return md ? `${md}.meta.json` : null;
+}
+
+export async function readWorkAssetMarkdownMeta(storedName: string): Promise<WorkAssetMarkdownMeta | null> {
+  const metaPath = workAssetMarkdownMetaPath(storedName);
+  if (!metaPath) return null;
+  try {
+    const raw = await readFile(metaPath, "utf8");
+    const parsed = JSON.parse(raw) as WorkAssetMarkdownMeta;
+    if (typeof parsed.parsedAt === "string" && typeof parsed.parserEngine === "string") {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readWorkAssetMarkdown(storedName: string): Promise<string | null> {
+  const mdPath = workAssetMarkdownPath(storedName);
+  if (!mdPath) return null;
+  return readFile(mdPath, "utf8").catch(() => null);
+}
+
+export async function saveWorkAssetMarkdown(
+  storedName: string,
+  markdown: string,
+  parserEngine: string,
+): Promise<WorkAssetMarkdownMeta> {
+  const mdPath = workAssetMarkdownPath(storedName);
+  const metaPath = workAssetMarkdownMetaPath(storedName);
+  if (!mdPath || !metaPath) throw new ApiError("INVALID_WORK_ASSET");
+  await mkdir(path.dirname(mdPath), { recursive: true, mode: 0o700 });
+  const bytes = Buffer.from(markdown, "utf8");
+  const meta: WorkAssetMarkdownMeta = {
+    parsedAt: new Date().toISOString(),
+    parserEngine,
+    sizeBytes: bytes.byteLength,
+  };
+  await writeFile(mdPath, bytes, { mode: 0o600 });
+  await writeFile(metaPath, JSON.stringify(meta), { mode: 0o600 });
+  return meta;
+}
+
+export async function listWorkAssets(userId: string) {
+  const rows = await prisma.workAsset.findMany({
     where: { userId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: fields,
+    select: { ...fields, storedName: true },
   });
+  return Promise.all(
+    rows.map(async ({ storedName, ...rest }) => {
+      const meta = await readWorkAssetMarkdownMeta(storedName);
+      return {
+        ...rest,
+        parsedAt: meta?.parsedAt ?? null,
+        parserEngine: meta?.parserEngine ?? null,
+      };
+    }),
+  );
 }
 
 export async function saveWorkAsset(userId: string, request: Request) {

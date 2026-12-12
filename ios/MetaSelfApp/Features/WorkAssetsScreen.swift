@@ -1,7 +1,9 @@
 import MetaSelfCore
+import PDFKit
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
+import Vision
 
 @MainActor
 struct WorkAssetsScreen: View {
@@ -136,7 +138,14 @@ struct WorkAssetsScreen: View {
                     ForEach(matches) { item in
                         Divider()
                         NavigationLink {
-                            WorkAssetDetail(item: item)
+                            WorkAssetDetail(item: item) { updated in
+                                var current = self.assets ?? []
+                                if let idx = current.firstIndex(where: { $0.id == updated.id }) {
+                                    current[idx] = updated
+                                    self.assets = current
+                                    revision += 1
+                                }
+                            }
                         } label: {
                             assetRow(item)
                         }
@@ -162,9 +171,12 @@ struct WorkAssetsScreen: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
                     .foregroundStyle(MetaSelfStyle.ink)
-                Text("\(item.fileExtension.isEmpty ? family.title : item.fileExtension.uppercased()) · \(workAssetSize(Int64(item.sizeBytes)))")
-                    .font(.footnote)
-                    .foregroundStyle(MetaSelfStyle.secondary)
+                HStack(spacing: 6) {
+                    Text("\(item.fileExtension.isEmpty ? family.title : item.fileExtension.uppercased()) · \(workAssetSize(Int64(item.sizeBytes)))")
+                        .font(.footnote)
+                        .foregroundStyle(MetaSelfStyle.secondary)
+                    WorkAssetParseBadge(isParsed: item.isParsed)
+                }
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.semibold))
@@ -298,32 +310,133 @@ private struct WorkAssetsUploadSheet: View {
 @MainActor
 private struct WorkAssetDetail: View {
     @Environment(AppSession.self) private var session
+    @Environment(Connectivity.self) private var connectivity
+    @State private var currentItem: WorkAsset
     @State private var download: WorkAssetDownload?
     @State private var preview: URL?
     @State private var loading = false
+    @State private var parsing = false
+    @State private var markdown: String?
+    @State private var parseError: String?
     @State private var problem: String?
-    let item: WorkAsset
+    let onUpdated: (WorkAsset) -> Void
+
+    init(item: WorkAsset, onUpdated: @escaping (WorkAsset) -> Void) {
+        _currentItem = State(initialValue: item)
+        self.onUpdated = onUpdated
+    }
+
+    private var online: Bool { connectivity.isOnline && session.isNetworkAvailable }
+
+    private var markdownFilename: String {
+        let base = (currentItem.originalName as NSString).deletingPathExtension
+        return (base.isEmpty ? "document" : base) + ".md"
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 WorkSectionCard {
-                    Label(WorkAssetFamily(item).title, systemImage: WorkAssetFamily(item).symbol)
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(MetaSelfStyle.accent)
-                    Text(item.originalName).font(.title2.weight(.semibold)).textSelection(.enabled)
-                    LabeledContent("大小", value: workAssetSize(Int64(item.sizeBytes)))
+                    HStack {
+                        Label(WorkAssetFamily(currentItem).title, systemImage: WorkAssetFamily(currentItem).symbol)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(MetaSelfStyle.accent)
+                        Spacer()
+                        WorkAssetParseBadge(isParsed: currentItem.isParsed)
+                    }
+                    Text(currentItem.originalName).font(.title2.weight(.semibold)).textSelection(.enabled)
+                    LabeledContent("大小", value: workAssetSize(Int64(currentItem.sizeBytes)))
                     LabeledContent("上传日期") {
-                        Text(item.createdAt, format: .dateTime.year().month().day())
+                        Text(currentItem.createdAt, format: .dateTime.year().month().day())
+                    }
+                    if let engine = currentItem.parserEngine {
+                        LabeledContent("解析引擎", value: parserEngineLabel(engine))
                     }
                 }
+
+                // Markdown Parsing Card
                 WorkSectionCard {
-                    if WorkAssetFamily(item) == .image {
+                    HStack {
+                        Label("Markdown 解析", systemImage: "doc.plaintext")
+                            .font(.headline)
+                            .foregroundStyle(MetaSelfStyle.mint)
+                        Spacer()
+                        if currentItem.isParsed {
+                            Text("原文件已保留")
+                                .font(.caption)
+                                .foregroundStyle(MetaSelfStyle.secondary)
+                        }
+                    }
+
+                    Button {
+                        Task { await parseDocument() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if parsing {
+                                ProgressView().tint(MetaSelfStyle.onAccent)
+                                Text("正在解析为 Markdown…")
+                            } else {
+                                Image(systemName: currentItem.isParsed ? "arrow.clockwise" : "sparkles")
+                                Text(currentItem.isParsed ? "重新解析为 Markdown" : "解析为 Markdown")
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(MetaSelfStyle.onAccent)
+                        .background(MetaSelfStyle.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(parsing)
+                    .accessibilityIdentifier("work-asset-parse-button")
+
+                    if let parseError {
+                        Text(parseError)
+                            .font(.footnote)
+                            .foregroundStyle(MetaSelfStyle.hardwareRed)
+                    }
+
+                    if let markdown, !markdown.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(markdown)
+                                .font(.footnote.monospaced())
+                                .foregroundStyle(MetaSelfStyle.ink)
+                                .lineLimit(8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .tactileRecessed(radius: 12)
+
+                            HStack(spacing: 12) {
+                                NavigationLink {
+                                    WorkAssetMarkdownViewer(title: markdownFilename, markdown: markdown)
+                                } label: {
+                                    Label("查看完整 .md", systemImage: "doc.text.magnifyingglass")
+                                        .font(.subheadline.weight(.medium))
+                                        .frame(minHeight: 40)
+                                }
+
+                                Spacer()
+
+                                ShareLink(item: markdown, subject: Text(markdownFilename)) {
+                                    Label("导出 .md", systemImage: "square.and.arrow.up")
+                                        .font(.subheadline.weight(.medium))
+                                        .frame(minHeight: 40)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Original File Card
+                WorkSectionCard {
+                    Label("原文件", systemImage: "tray.full")
+                        .font(.headline)
+                        .foregroundStyle(MetaSelfStyle.ink)
+                    if WorkAssetFamily(currentItem) == .image {
                         NavigationLink {
-                            PhotoViewer(title: item.originalName, imageIdentifier: "work-asset-full-photo") {
+                            PhotoViewer(title: currentItem.originalName, imageIdentifier: "work-asset-full-photo") {
                                 let attachment = try await downloadAttachment()
                                 return .file(attachment.url, owner: attachment)
                             }
-                            .navigationTitle(item.originalName)
+                            .navigationTitle(currentItem.originalName)
                             .navigationBarTitleDisplayMode(.inline)
                         } label: {
                             Label("查看图片", systemImage: "photo").frame(minHeight: 44)
@@ -331,16 +444,16 @@ private struct WorkAssetDetail: View {
                     }
                     if let download {
                         if supportsPreview && QLPreviewController.canPreview(download.url as NSURL) {
-                            Button("预览文件", systemImage: "doc.text.magnifyingglass") { preview = download.url }
+                            Button("预览原文件", systemImage: "doc.text.magnifyingglass") { preview = download.url }
                                 .frame(minHeight: 44)
                         }
                         ShareLink(item: download.url) {
-                            Label("共享或另存", systemImage: "square.and.arrow.up").frame(minHeight: 44)
+                            Label("共享或另存原文件", systemImage: "square.and.arrow.up").frame(minHeight: 44)
                         }
                         Text("已存到本机，可离线打开")
                             .font(.footnote).foregroundStyle(MetaSelfStyle.secondary)
                     } else {
-                        Button("下载到手机", systemImage: "arrow.down.circle") { Task { await loadFile() } }
+                        Button("下载原文件到手机", systemImage: "arrow.down.circle") { Task { await loadFile() } }
                             .frame(minHeight: 44).disabled(loading)
                     }
                     if loading { ProgressView("下载中") }
@@ -354,24 +467,45 @@ private struct WorkAssetDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .quickLookPreview($preview)
         .task {
-            guard download == nil, !loading, let sessionID = session.sessionID else { return }
-            let cached = try? await session.authorized { api, token in
-                try await api.disallowingNetwork(true).downloadWorkAsset(item, accessToken: token)
+            guard let sessionID = session.sessionID else { return }
+            if download == nil && !loading {
+                let cached = try? await session.authorized { api, token in
+                    try await api.disallowingNetwork(true).downloadWorkAsset(currentItem, accessToken: token)
+                }
+                if !Task.isCancelled, session.sessionID == sessionID, download == nil { download = cached }
             }
-            if !Task.isCancelled, session.sessionID == sessionID, download == nil { download = cached }
+            if currentItem.isParsed && markdown == nil {
+                let loaded = try? await session.authorized { api, token in
+                    try await api.loadWorkAssetMarkdown(currentItem, accessToken: token)
+                }
+                if !Task.isCancelled, session.sessionID == sessionID { markdown = loaded }
+            }
         }
         .onChange(of: session.sessionID) { _, _ in preview = nil; download = nil }
     }
 
     private var supportsPreview: Bool {
-        ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md"].contains(item.fileExtension)
+        ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md"].contains(currentItem.fileExtension)
+    }
+
+    private func parserEngineLabel(_ engine: String) -> String {
+        switch engine {
+        case "docling": "IBM Docling"
+        case "markitdown": "Microsoft MarkItDown"
+        case "mineru": "MinerU OCR"
+        case "native-markdown": "原生 Markdown"
+        case "apple-vision-ocr": "Apple Vision 神经 OCR"
+        case "on-device-text": "本机文本解析"
+        case "builtin-extractor": "内置文档解析器"
+        default: engine
+        }
     }
 
     private func downloadAttachment() async throws -> WorkAssetDownload {
         if let download { return download }
         guard let identity = session.sessionID else { throw CancellationError() }
         let result = try await session.authorized { api, token in
-            try await api.downloadWorkAsset(item, accessToken: token)
+            try await api.downloadWorkAsset(currentItem, accessToken: token)
         }
         try Task.checkCancellation()
         guard session.sessionID == identity else { throw CancellationError() }
@@ -388,6 +522,198 @@ private struct WorkAssetDetail: View {
             _ = try await downloadAttachment()
         } catch {
             if !Task.isCancelled && session.sessionID == sessionID { problem = appErrorMessage(error) }
+        }
+    }
+
+    private func parseDocument() async {
+        guard !parsing, let sessionID = session.sessionID else { return }
+        parsing = true
+        parseError = nil
+        defer { parsing = false }
+
+        // 1. If online and synced with server, prefer SOTA server parser (Docling / MarkItDown / MinerU)
+        if online && !currentItem.id.hasPrefix("local-") {
+            do {
+                let result = try await session.authorized { api, token in
+                    try await api.parseWorkAssetOnServer(currentItem, accessToken: token)
+                }
+                guard session.sessionID == sessionID else { return }
+                currentItem = result.asset
+                markdown = result.markdown
+                onUpdated(result.asset)
+                return
+            } catch {
+                // Fall through to on-device parser if server is unreachable or unsupported
+            }
+        }
+
+        // 2. On-device fallback (Markdown / Text / HTML / CSV / PDFKit + Apple Vision Neural OCR)
+        do {
+            let file = try await downloadAttachment()
+            let (md, engine) = try await WorkAssetLocalParser.parse(url: file.url, originalName: currentItem.originalName)
+            let updated = try await session.authorized { api, _ in
+                try await api.saveLocalParsedWorkAsset(currentItem, markdown: md, engine: engine)
+            }
+            guard session.sessionID == sessionID else { return }
+            currentItem = updated
+            markdown = md
+            onUpdated(updated)
+        } catch {
+            if session.sessionID == sessionID {
+                parseError = error.localizedDescription
+            }
+        }
+    }
+}
+
+private struct WorkAssetParseBadge: View {
+    let isParsed: Bool
+
+    var body: some View {
+        Text(isParsed ? "已解析" : "未解析")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(isParsed ? MetaSelfStyle.mint : MetaSelfStyle.secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(isParsed ? MetaSelfStyle.mint.opacity(0.14) : MetaSelfStyle.background, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(isParsed ? MetaSelfStyle.mint.opacity(0.35) : MetaSelfStyle.border, lineWidth: 0.6)
+            }
+    }
+}
+
+private struct WorkAssetMarkdownViewer: View {
+    let title: String
+    let markdown: String
+    @State private var copied = false
+
+    var body: some View {
+        ScrollView {
+            Text(markdown)
+                .font(.subheadline.monospaced())
+                .foregroundStyle(MetaSelfStyle.ink)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+        }
+        .metaselfSurface()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button(copied ? "已复制" : "复制") {
+                    UIPasteboard.general.string = markdown
+                    copied = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copied = false
+                    }
+                }
+                ShareLink(item: markdown, subject: Text(title)) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+            }
+        }
+    }
+}
+
+private enum WorkAssetLocalParser {
+    enum ParseError: LocalizedError {
+        case requiresServerParser(String)
+        case unreadable
+
+        var errorDescription: String? {
+            switch self {
+            case .requiresServerParser(let ext):
+                "当前离线模式暂不支持本机解析 .\(ext) 文件，请连接服务端使用 Docling / MarkItDown 引擎解析。"
+            case .unreadable:
+                "无法读取该文件内容。"
+            }
+        }
+    }
+
+    static func parse(url: URL, originalName: String) async throws -> (String, String) {
+        let ext = (originalName as NSString).pathExtension.lowercased()
+        if ["md", "markdown", "mdx"].contains(ext) {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { throw ParseError.unreadable }
+            return (text, "native-markdown")
+        }
+        if ["txt", "log", "json", "yaml", "yml", "xml", "csv", "swift", "ts", "py", "sql"].contains(ext) {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { throw ParseError.unreadable }
+            return ("# \(originalName)\n\n\(text.trimmingCharacters(in: .whitespacesAndNewlines))\n", "on-device-text")
+        }
+        if ext == "html" || ext == "htm" {
+            guard let raw = try? String(contentsOf: url, encoding: .utf8) else { throw ParseError.unreadable }
+            let clean = raw.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+                .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return ("# \(originalName)\n\n\(clean)\n", "on-device-text")
+        }
+        if ext == "pdf" {
+            return try await parsePDF(url: url, title: originalName)
+        }
+        if ["png", "jpg", "jpeg", "heic", "webp"].contains(ext) {
+            guard let data = try? Data(contentsOf: url), let image = UIImage(data: data), let cg = image.cgImage else {
+                throw ParseError.unreadable
+            }
+            let text = try await recognizeText(in: cg)
+            return ("# \(originalName)\n\n\(text)\n", "apple-vision-ocr")
+        }
+        throw ParseError.requiresServerParser(ext.isEmpty ? "file" : ext)
+    }
+
+    private static func parsePDF(url: URL, title: String) async throws -> (String, String) {
+        guard let doc = PDFDocument(url: url) else { throw ParseError.unreadable }
+        var sections = ["# \(title)", ""]
+        var usedOCR = false
+        for i in 0..<doc.pageCount {
+            guard let page = doc.page(at: i) else { continue }
+            var text = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty {
+                let bounds = page.bounds(for: .mediaBox)
+                let scale: CGFloat = 2.0
+                let renderer = UIGraphicsImageRenderer(size: CGSize(width: bounds.width * scale, height: bounds.height * scale))
+                let img = renderer.image { ctx in
+                    UIColor.white.setFill()
+                    ctx.fill(CGRect(origin: .zero, size: CGSize(width: bounds.width * scale, height: bounds.height * scale)))
+                    ctx.cgContext.scaleBy(x: scale, y: scale)
+                    ctx.cgContext.translateBy(x: 0, y: bounds.height)
+                    ctx.cgContext.scaleBy(x: 1, y: -1)
+                    page.draw(with: .mediaBox, to: ctx.cgContext)
+                }
+                if let cg = img.cgImage {
+                    text = (try? await recognizeText(in: cg)) ?? ""
+                    if !text.isEmpty { usedOCR = true }
+                }
+            }
+            sections.append("## 第 \(i + 1) 页")
+            sections.append("")
+            sections.append(text.isEmpty ? "_(本页无识别文本)_" : text)
+            sections.append("")
+        }
+        return (sections.joined(separator: "\n"), usedOCR ? "apple-vision-ocr" : "on-device-text")
+    }
+
+    private static func recognizeText(in cgImage: CGImage) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            let request = VNRecognizeTextRequest { req, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let observations = (req.results as? [VNRecognizedTextObservation]) ?? []
+                let lines = observations.compactMap { $0.topCandidates(1).first?.string }
+                continuation.resume(returning: lines.joined(separator: "\n"))
+            }
+            request.recognitionLevel = .accurate
+            request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
+            request.usesLanguageCorrection = true
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            do {
+                try handler.perform([request])
+            } catch {
+                continuation.resume(throwing: error)
+            }
         }
     }
 }

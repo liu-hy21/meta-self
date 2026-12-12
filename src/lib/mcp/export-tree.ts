@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { readWorkAssetMarkdown, readWorkAssetMarkdownMeta } from "@/lib/work-asset-store";
 
 export type MetaSelfHubId = "family" | "play" | "personal";
 
@@ -302,12 +303,28 @@ export async function getMetaSelfCard(userId: string, cardId: MetaSelfCardId): P
           [],
         ),
         safe(
-          () =>
-            prisma.workAsset.findMany({
+          async () => {
+            const rows = await prisma.workAsset.findMany({
               where: { userId },
-              select: { id: true, originalName: true, sizeBytes: true, sha256: true, createdAt: true },
+              select: { id: true, originalName: true, storedName: true, sizeBytes: true, sha256: true, createdAt: true },
               orderBy: { createdAt: "desc" },
-            }),
+            });
+            return Promise.all(
+              rows.map(async ({ storedName, ...rest }) => {
+                const [meta, markdown] = await Promise.all([
+                  readWorkAssetMarkdownMeta(storedName),
+                  readWorkAssetMarkdown(storedName),
+                ]);
+                return {
+                  ...rest,
+                  isParsed: Boolean(meta && markdown !== null),
+                  parsedAt: meta?.parsedAt ?? null,
+                  parserEngine: meta?.parserEngine ?? null,
+                  parsedMarkdown: markdown,
+                };
+              }),
+            );
+          },
           [],
         ),
         safe(() => prisma.workCompanySnapshot.findMany({ where: { userId }, orderBy: { id: "desc" } }), []),
