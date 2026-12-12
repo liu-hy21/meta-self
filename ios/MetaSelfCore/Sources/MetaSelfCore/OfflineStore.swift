@@ -48,6 +48,16 @@ public actor OfflineStore {
     public func mutationRevision() -> Int { remoteMutationCount }
     public func noteRemoteMutation() { remoteMutationCount += 1 }
 
+    public static func hasExistingReplica(scope: String, root: URL? = nil) -> Bool {
+        guard let base = try? root ?? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                              appropriateFor: nil, create: false)
+            .appendingPathComponent("MetaSelfOffline", isDirectory: true) else { return false }
+        let file = base
+            .appendingPathComponent(Self.digest(Data(scope.utf8)), isDirectory: true)
+            .appendingPathComponent("replica.json")
+        return FileManager.default.fileExists(atPath: file.path)
+    }
+
     public init(scope: String, root: URL? = nil) throws {
         let root = try root ?? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                      appropriateFor: nil, create: true)

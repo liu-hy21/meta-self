@@ -6,8 +6,16 @@ struct SavedSession: Codable {
     let server: URL
     let account: AccountProfile
     var credentials: MobileCredentials
+    var storageScope: String?
 
-    var scope: String { "\(server.absoluteString)\n\(account.id)" }
+    init(server: URL, account: AccountProfile, credentials: MobileCredentials, storageScope: String? = nil) {
+        self.server = server
+        self.account = account
+        self.credentials = credentials
+        self.storageScope = storageScope
+    }
+
+    var scope: String { storageScope ?? "\(server.absoluteString)\n\(account.id)" }
 }
 
 struct SessionVault {

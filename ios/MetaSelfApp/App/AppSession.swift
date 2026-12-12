@@ -208,10 +208,25 @@ final class AppSession {
                 message = nil
                 return
             }
+            var vaultDirty = false
+            if saved.storageScope == nil {
+                let legacyScope = "http://192.168.1.93:3000\n\(saved.account.id)"
+                if saved.scope != legacyScope && OfflineStore.hasExistingReplica(scope: legacyScope) {
+                    saved.storageScope = legacyScope
+                    vaultDirty = true
+                }
+            }
             if let configured = Bundle.main.object(forInfoDictionaryKey: "MetaSelfServerURL") as? String,
                let configuredURL = try? normalizedAddress(configured),
                configuredURL != saved.server {
-                saved = SavedSession(server: configuredURL, account: saved.account, credentials: saved.credentials)
+                let preservedScope = saved.scope
+                saved = SavedSession(
+                    server: configuredURL, account: saved.account, credentials: saved.credentials,
+                    storageScope: preservedScope
+                )
+                vaultDirty = true
+            }
+            if vaultDirty {
                 try? vault.save(saved)
             }
             rememberedServer = saved.server.absoluteString
