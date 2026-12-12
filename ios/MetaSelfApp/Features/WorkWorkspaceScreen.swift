@@ -8,13 +8,13 @@ import SwiftData
 @MainActor
 struct WorkWorkspaceScreen: View {
     private enum Segment: String, CaseIterable {
-        case profile = "档案", credentials = "证件", assets = "工作资产"
+        case projects = "项目", profile = "档案", credentials = "证件", assets = "工作资产"
     }
 
     @Environment(AppSession.self) private var session
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.modelContext) private var modelContext
-    @State private var segment = Segment.profile
+    @State private var segment = Segment.projects
     @State private var workspace: WorkWorkspace?
     @State private var editor: WorkEditorKind?
     @State private var loading = false
@@ -31,17 +31,21 @@ struct WorkWorkspaceScreen: View {
                 title: { $0.rawValue },
                 dotColor: {
                     switch $0 {
+                    case .projects: MetaSelfStyle.mint
                     case .profile: MetaSelfStyle.info
                     case .credentials: MetaSelfStyle.amber
                     case .assets: MetaSelfStyle.violet
                     }
                 },
-                containerIdentifier: "work-sections"
+                containerIdentifier: "work-sections",
+                compact: true
             ) { segment = $0 }
             .padding(.horizontal, HomeStyle.gutter)
             .padding(.vertical, 10)
 
-            if segment == .assets {
+            if segment == .projects {
+                WorkProjectsTab()
+            } else if segment == .assets {
                 WorkAssetsScreen()
             } else {
                 ScrollView {
@@ -169,7 +173,6 @@ struct WorkWorkspaceScreen: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(MetaSelfStyle.accent)
-            .disabled(!online)
             .opacity(online ? 1 : 0.55)
             if count == 0 {
                 Text("还没有证件").font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
@@ -397,7 +400,7 @@ private struct WorkEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { Task { await save() } }
-                        .disabled(busy || !valid || (kind == .credential && (!connectivity.isOnline || !session.isNetworkAvailable)))
+                        .disabled(busy || !valid)
                 }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
@@ -555,5 +558,516 @@ struct WorkSectionCard<Content: View>: View {
                     .strokeBorder(MetaSelfStyle.border, lineWidth: 0.5)
                     .allowsHitTesting(false)
             }
+    }
+}
+
+// MARK: - 工作 · 项目（默认 Tab）
+
+struct WorkProject: Codable, Identifiable, Equatable, Sendable {
+    var id: UUID = UUID()
+    // 基础信息
+    var name: String = ""
+    var period: String = ""
+    var role: String = ""
+    var isStarred: Bool = false
+    // 业务信息
+    var background: String = ""
+    var coreFeatures: String = ""
+    // 技术信息
+    var techStack: String = ""
+    var responsibilities: String = ""
+    var technicalChallenges: String = ""
+    // 经验沉淀
+    var outcomes: String = ""
+    var lessonsLearned: String = ""
+    var updatedAt: Date = .now
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, period, role, isStarred, background, coreFeatures, techStack, responsibilities, technicalChallenges, outcomes, lessonsLearned, updatedAt
+    }
+
+    init(
+        id: UUID = UUID(),
+        name: String = "",
+        period: String = "",
+        role: String = "",
+        isStarred: Bool = false,
+        background: String = "",
+        coreFeatures: String = "",
+        techStack: String = "",
+        responsibilities: String = "",
+        technicalChallenges: String = "",
+        outcomes: String = "",
+        lessonsLearned: String = "",
+        updatedAt: Date = .now
+    ) {
+        self.id = id
+        self.name = name
+        self.period = period
+        self.role = role
+        self.isStarred = isStarred
+        self.background = background
+        self.coreFeatures = coreFeatures
+        self.techStack = techStack
+        self.responsibilities = responsibilities
+        self.technicalChallenges = technicalChallenges
+        self.outcomes = outcomes
+        self.lessonsLearned = lessonsLearned
+        self.updatedAt = updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        period = try c.decodeIfPresent(String.self, forKey: .period) ?? ""
+        role = try c.decodeIfPresent(String.self, forKey: .role) ?? ""
+        isStarred = try c.decodeIfPresent(Bool.self, forKey: .isStarred) ?? false
+        background = try c.decodeIfPresent(String.self, forKey: .background) ?? ""
+        coreFeatures = try c.decodeIfPresent(String.self, forKey: .coreFeatures) ?? ""
+        techStack = try c.decodeIfPresent(String.self, forKey: .techStack) ?? ""
+        responsibilities = try c.decodeIfPresent(String.self, forKey: .responsibilities) ?? ""
+        technicalChallenges = try c.decodeIfPresent(String.self, forKey: .technicalChallenges) ?? ""
+        outcomes = try c.decodeIfPresent(String.self, forKey: .outcomes) ?? ""
+        lessonsLearned = try c.decodeIfPresent(String.self, forKey: .lessonsLearned) ?? ""
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .now
+    }
+}
+
+@MainActor
+private struct WorkProjectsTab: View {
+    @Environment(AppSession.self) private var session
+    @Environment(\.modelContext) private var modelContext
+    @State private var projects: [WorkProject] = []
+    @State private var loadedScope: String?
+    @State private var creating = false
+    @State private var error: String?
+
+    private var cacheScope: String {
+        "work-projects:\(session.active?.scope ?? "local")"
+    }
+
+    private var sortedProjects: [WorkProject] {
+        projects.sorted { lhs, rhs in
+            if lhs.isStarred != rhs.isStarred { return lhs.isStarred }
+            return lhs.updatedAt > rhs.updatedAt
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                if let error {
+                    TactileStatusBanner(errorText: error)
+                }
+
+                if projects.isEmpty {
+                    TactileCard(
+                        radius: HomeStyle.canvasRadius,
+                        padding: 28,
+                        spacing: 14,
+                        ambientGlow: MetaSelfStyle.mint,
+                        showDotGrid: true
+                    ) {
+                        VStack(spacing: 12) {
+                            HomeGlowIcon(symbol: "folder.badge.gearshape", tint: MetaSelfStyle.mint, size: 24)
+                            Text("还没有项目记录")
+                                .font(.headline.weight(.medium))
+                                .foregroundStyle(MetaSelfStyle.ink)
+                            Button {
+                                creating = true
+                            } label: {
+                                Label("新增项目", systemImage: "plus")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(MetaSelfStyle.ink)
+                                    .padding(.horizontal, 18)
+                                    .frame(minHeight: 44)
+                                    .tactileSurface(
+                                        MetaSelfStyle.surfaceElevated,
+                                        radius: 22,
+                                        ambientGlow: MetaSelfStyle.mint,
+                                        glowRadius: 72,
+                                        isElevated: true
+                                    )
+                            }
+                            .buttonStyle(MetaSelfHomePressStyle())
+                            .accessibilityIdentifier("work-project-add-empty")
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 132)
+                    }
+                } else {
+                    ForEach(sortedProjects) { project in
+                        NavigationLink {
+                            WorkProjectDetailScreen(
+                                project: project,
+                                onSave: { updated in save(updated) },
+                                onDelete: { target in delete(target) }
+                            )
+                        } label: {
+                            WorkProjectListRow(project: project)
+                        }
+                        .buttonStyle(MetaSelfHomePressStyle())
+                        .accessibilityIdentifier("work-project-item-" + project.id.uuidString)
+                    }
+                }
+            }
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 6)
+            .padding(.bottom, 36)
+        }
+        .scrollIndicators(.hidden)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("新增项目", systemImage: "plus") { creating = true }
+                    .labelStyle(.iconOnly)
+                    .accessibilityIdentifier("work-project-add")
+            }
+        }
+        .sheet(isPresented: $creating) {
+            WorkProjectEditor(project: nil, onSave: { save($0) }, onDelete: nil)
+        }
+        .task(id: cacheScope) { load() }
+    }
+
+    private func load() {
+        let scope = cacheScope
+        guard loadedScope != scope else { return }
+        loadedScope = scope
+        do {
+            projects = try AppCache(context: modelContext).load([WorkProject].self, scope: scope) ?? []
+            error = nil
+        } catch {
+            self.error = "无法读取本机项目记录。"
+        }
+    }
+
+    private func save(_ item: WorkProject) {
+        var next = item
+        next.updatedAt = .now
+        if let index = projects.firstIndex(where: { $0.id == next.id }) {
+            projects[index] = next
+        } else {
+            projects.insert(next, at: 0)
+        }
+        persist()
+    }
+
+    private func delete(_ item: WorkProject) {
+        projects.removeAll { $0.id == item.id }
+        persist()
+    }
+
+    private func persist() {
+        do {
+            try AppCache(context: modelContext).save(projects, scope: cacheScope)
+            error = nil
+        } catch {
+            self.error = "无法保存本机项目记录。"
+        }
+    }
+}
+
+/// 项目列表行：严格仅展示「项目名称」与「项目周期」。
+private struct WorkProjectListRow: View {
+    let project: WorkProject
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 7) {
+                    if project.isStarred {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(MetaSelfStyle.amber)
+                            .accessibilityLabel("已星标")
+                    } else {
+                        Circle()
+                            .fill(MetaSelfStyle.mint)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                    }
+                    Text(project.name)
+                        .font(.headline)
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                let period = project.period.trimmingCharacters(in: .whitespacesAndNewlines)
+                Text(period.isEmpty ? "未填写项目周期" : period)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            TactileChevronBadge()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(minHeight: 62)
+        .tactileSurface(
+            MetaSelfStyle.surface,
+            radius: HomeStyle.rowRadius,
+            ambientGlow: project.isStarred ? MetaSelfStyle.amber : MetaSelfStyle.mint,
+            glowCenter: .topLeading,
+            glowRadius: 96
+        )
+    }
+}
+
+/// 项目详情页：展示全部 4 大信息模块、10 个字段。
+@MainActor
+private struct WorkProjectDetailScreen: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var project: WorkProject
+    @State private var editing = false
+    let onSave: (WorkProject) -> Void
+    let onDelete: (WorkProject) -> Void
+
+    init(project: WorkProject, onSave: @escaping (WorkProject) -> Void, onDelete: @escaping (WorkProject) -> Void) {
+        _project = State(initialValue: project)
+        self.onSave = onSave
+        self.onDelete = onDelete
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                // 1. 基础信息
+                TactileCard(
+                    radius: HomeStyle.canvasRadius,
+                    padding: 20,
+                    spacing: 12,
+                    ambientGlow: MetaSelfStyle.mint,
+                    isElevated: true,
+                    showDotGrid: true
+                ) {
+                    TactileSectionHeader(title: "基础信息", symbol: "folder.badge.gearshape", tint: MetaSelfStyle.mint) {
+                        Button {
+                            project.isStarred.toggle()
+                            onSave(project)
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        } label: {
+                            Image(systemName: project.isStarred ? "star.fill" : "star")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(project.isStarred ? MetaSelfStyle.amber : MetaSelfStyle.secondary)
+                                .frame(width: 36, height: 36)
+                                .tactileRecessed(radius: 18)
+                        }
+                        .buttonStyle(MetaSelfHomePressStyle())
+                        .accessibilityLabel(project.isStarred ? "取消星标" : "设为星标")
+                        .accessibilityIdentifier("work-project-star")
+                    }
+                    fieldRow(label: "项目名称", value: project.name, emphasize: true)
+                    TactileDashedDivider()
+                    fieldRow(label: "项目周期", value: project.period, monospaced: true)
+                    TactileDashedDivider()
+                    fieldRow(label: "担任角色", value: project.role)
+                    TactileDashedDivider()
+                    HStack {
+                        Text("是否星标")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(MetaSelfStyle.secondary)
+                        Spacer()
+                        Text(project.isStarred ? "已星标（置顶）" : "未星标")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(project.isStarred ? MetaSelfStyle.amber : MetaSelfStyle.muted)
+                    }
+                }
+
+                // 2. 业务信息
+                TactileCard(ambientGlow: MetaSelfStyle.info) {
+                    TactileSectionHeader(title: "业务信息", symbol: "briefcase", tint: MetaSelfStyle.info) { EmptyView() }
+                    fieldBlock(label: "项目背景", value: project.background)
+                    TactileDashedDivider()
+                    fieldBlock(label: "核心功能", value: project.coreFeatures)
+                }
+
+                // 3. 技术信息
+                TactileCard(ambientGlow: MetaSelfStyle.violet) {
+                    TactileSectionHeader(title: "技术信息", symbol: "cpu", tint: MetaSelfStyle.violet) { EmptyView() }
+                    fieldBlock(label: "技术栈", value: project.techStack)
+                    TactileDashedDivider()
+                    fieldBlock(label: "个人职责", value: project.responsibilities)
+                    TactileDashedDivider()
+                    fieldBlock(label: "技术难点", value: project.technicalChallenges)
+                }
+
+                // 4. 经验沉淀
+                TactileCard(ambientGlow: MetaSelfStyle.amber) {
+                    TactileSectionHeader(title: "经验沉淀", symbol: "sparkles", tint: MetaSelfStyle.amber) { EmptyView() }
+                    fieldBlock(label: "项目成果", value: project.outcomes)
+                    TactileDashedDivider()
+                    fieldBlock(label: "经验总结", value: project.lessonsLearned)
+                }
+            }
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 36)
+        }
+        .scrollIndicators(.hidden)
+        .metaselfSurface()
+        .navigationTitle(project.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("编辑") { editing = true }
+                    .accessibilityIdentifier("work-project-edit")
+            }
+        }
+        .sheet(isPresented: $editing) {
+            WorkProjectEditor(
+                project: project,
+                onSave: { updated in
+                    project = updated
+                    onSave(updated)
+                },
+                onDelete: { target in
+                    onDelete(target)
+                    dismiss()
+                }
+            )
+        }
+    }
+
+    private func fieldRow(label: String, value: String, emphasize: Bool = false, monospaced: Bool = false) -> some View {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(MetaSelfStyle.secondary)
+            Text(trimmed.isEmpty ? "未填写" : trimmed)
+                .font(emphasize ? .title3.weight(.semibold) : .body)
+                .foregroundStyle(trimmed.isEmpty ? MetaSelfStyle.muted : MetaSelfStyle.ink)
+                .modifier(OptionalMonospacedDigitModifier(enabled: monospaced))
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func fieldBlock(label: String, value: String) -> some View {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(MetaSelfStyle.secondary)
+            Text(trimmed.isEmpty ? "未填写" : trimmed)
+                .font(.body)
+                .foregroundStyle(trimmed.isEmpty ? MetaSelfStyle.muted : MetaSelfStyle.ink)
+                .lineSpacing(4)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct OptionalMonospacedDigitModifier: ViewModifier {
+    let enabled: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled { content.monospacedDigit() } else { content }
+    }
+}
+
+@MainActor
+private struct WorkProjectEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: WorkProject
+    @State private var confirmingDiscard = false
+    @State private var confirmingDelete = false
+
+    private let initial: WorkProject
+    private let isNew: Bool
+    private let onSave: (WorkProject) -> Void
+    private let onDelete: ((WorkProject) -> Void)?
+
+    init(project: WorkProject?, onSave: @escaping (WorkProject) -> Void, onDelete: ((WorkProject) -> Void)?) {
+        let base = project ?? WorkProject()
+        self.initial = base
+        self._draft = State(initialValue: base)
+        self.isNew = project == nil
+        self.onSave = onSave
+        self.onDelete = onDelete
+    }
+
+    private var trimmedName: String { draft.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isDirty: Bool { draft != initial }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("基础信息") {
+                    TextField("项目名称（必填）", text: $draft.name)
+                        .accessibilityIdentifier("work-project-name")
+                    TextField("项目周期（如 2025.03 – 2026.01）", text: $draft.period)
+                        .accessibilityIdentifier("work-project-period")
+                    TextField("担任角色（全栈开发、后端开发、技术负责人等）", text: $draft.role)
+                    Toggle(isOn: $draft.isStarred) {
+                        Label("是否星标", systemImage: draft.isStarred ? "star.fill" : "star")
+                            .foregroundStyle(draft.isStarred ? MetaSelfStyle.amber : MetaSelfStyle.ink)
+                    }
+                    .tint(MetaSelfStyle.amber)
+                    .accessibilityIdentifier("work-project-starred-toggle")
+                }.metaselfRowSurface()
+
+                Section("业务信息") {
+                    TextField("项目背景（为什么做这个项目，解决什么业务问题）", text: $draft.background, axis: .vertical)
+                        .lineLimit(3...8)
+                    TextField("核心功能（项目包含的主要功能模块）", text: $draft.coreFeatures, axis: .vertical)
+                        .lineLimit(3...8)
+                }.metaselfRowSurface()
+
+                Section("技术信息") {
+                    TextField("技术栈（编程语言、框架、中间件、数据库等）", text: $draft.techStack, axis: .vertical)
+                        .lineLimit(2...6)
+                    TextField("个人职责（自己负责的工作内容）", text: $draft.responsibilities, axis: .vertical)
+                        .lineLimit(3...8)
+                    TextField("技术难点（遇到的技术问题及解决方案）", text: $draft.technicalChallenges, axis: .vertical)
+                        .lineLimit(3...10)
+                }.metaselfRowSurface()
+
+                Section("经验沉淀") {
+                    TextField("项目成果（业务价值、性能提升、交付成果）", text: $draft.outcomes, axis: .vertical)
+                        .lineLimit(3...8)
+                    TextField("经验总结（技术积累、经验教训与反思）", text: $draft.lessonsLearned, axis: .vertical)
+                        .lineLimit(3...8)
+                }.metaselfRowSurface()
+
+                if !isNew, onDelete != nil {
+                    Section {
+                        Button("删除项目", role: .destructive) { confirmingDelete = true }
+                    }.metaselfRowSurface()
+                }
+            }
+            .metaselfSurface()
+            .navigationTitle(isNew ? "新增项目" : "编辑项目")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        if isDirty { confirmingDiscard = true } else { dismiss() }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        var saved = draft
+                        saved.name = trimmedName
+                        onSave(saved)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(trimmedName.isEmpty)
+                    .accessibilityIdentifier("work-project-save")
+                }
+            }
+            .draftDismissProtection(dirty: isDirty, busy: false, confirming: $confirmingDiscard) { dismiss() }
+            .confirmationDialog("删除这条项目记录？", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("删除", role: .destructive) {
+                    onDelete?(initial)
+                    dismiss()
+                }
+                Button("取消", role: .cancel) {}
+            }
+        }
     }
 }

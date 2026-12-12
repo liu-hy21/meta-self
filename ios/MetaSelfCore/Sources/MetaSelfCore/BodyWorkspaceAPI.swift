@@ -151,6 +151,12 @@ public enum BodyExamUploadError: Error, Sendable {
     case invalidImage
 }
 
+private struct PendingBodyExamUpload: Codable {
+    let reportID: String
+    let day: String
+    let imageIDs: [String]
+}
+
 extension APIClient {
     public func bodyWorkspace(accessToken: String) async throws -> BodyWorkspaceSnapshot {
         let key = OfflineStore.key(["body", "workspace"], query: [URLQueryItem(name: "offline", value: "1")])
@@ -166,6 +172,56 @@ extension APIClient {
     }
 
     public func uploadBodyExam(day: String, files: [URL], accessToken: String) async throws -> BodyExamReport {
+        guard (1...12).contains(files.count), day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else {
+            throw BodyExamUploadError.invalidImage
+        }
+        if offlineOnly {
+            return try await enqueueOfflineBodyExam(day: day, files: files)
+        }
+        do {
+            return try await performBodyExamUpload(day: day, files: files, accessToken: accessToken)
+        } catch is URLError {
+            return try await enqueueOfflineBodyExam(day: day, files: files)
+        }
+    }
+
+    func syncPendingBodyExamUpload(_ operation: OfflineOperation, token: String) async throws {
+        guard !offlineOnly, let offlineStore else { throw OfflineError.unavailable }
+        let pending = try JSONDecoder().decode(PendingBodyExamUpload.self, from: operation.body)
+        var files: [URL] = []
+        for id in pending.imageIDs {
+            guard let url = try await offlineStore.assetURL(key: "body-exam/" + id, ext: "image") else {
+                throw OfflineError.unavailable
+            }
+            files.append(url)
+        }
+        _ = try await performBodyExamUpload(day: pending.day, files: files, accessToken: token)
+    }
+
+    private func enqueueOfflineBodyExam(day: String, files: [URL]) async throws -> BodyExamReport {
+        guard let offlineStore else { throw OfflineError.unavailable }
+        let reportID = "local-\(UUID().uuidString.lowercased())"
+        var images: [BodyExamImage] = []
+        var imageIDs: [String] = []
+        for (index, file) in files.enumerated() {
+            let scoped = file.startAccessingSecurityScopedResource()
+            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+            let data = try Data(contentsOf: file, options: .mappedIfSafe)
+            let imgID = "\(reportID)-\(index)"
+            try await offlineStore.saveAsset(data: data, key: "body-exam/" + imgID, ext: "image")
+            imageIDs.append(imgID)
+            let ext = file.pathExtension.lowercased()
+            let mime = ext == "png" ? "image/png" : "image/jpeg"
+            images.append(BodyExamImage(id: imgID, originalName: file.lastPathComponent, mime: mime, sizeBytes: data.count))
+        }
+        let payload = try JSONEncoder().encode(PendingBodyExamUpload(reportID: reportID, day: day, imageIDs: imageIDs))
+        try await offlineStore.enqueueBinaryUpload(
+            id: reportID, path: "/body/exams/upload/\(reportID)", body: payload, createdAt: .now
+        )
+        return BodyExamReport(id: reportID, logDate: day, images: images)
+    }
+
+    private func performBodyExamUpload(day: String, files: [URL], accessToken: String) async throws -> BodyExamReport {
         let boundary = UUID().uuidString
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(boundary, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

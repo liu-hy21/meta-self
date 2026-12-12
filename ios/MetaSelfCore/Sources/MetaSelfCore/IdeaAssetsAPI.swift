@@ -1,13 +1,14 @@
 import Foundation
 
+public enum GalleryImageFormat: String, Codable, Sendable {
+    case png = "image/png"
+    case jpeg = "image/jpeg"
+
+    var fileExtension: String { self == .png ? "png" : "jpg" }
+}
+
 public struct IdeaAsset: Codable, Identifiable, Sendable {
-    public enum Format: String, Codable, Sendable {
-        case png = "image/png"
-        case jpeg = "image/jpeg"
-
-        var fileExtension: String { self == .png ? "png" : "jpg" }
-    }
-
+    public typealias Format = GalleryImageFormat
     public static let maxImageBytes = 4 * 1024 * 1024
     public static let maxTextLength = 4_000
     public let id: String
@@ -42,7 +43,9 @@ public enum IdeaAssetError: LocalizedError {
     }
 }
 
-struct IdeaEnvelope<Value: Codable>: Codable {
+typealias IdeaEnvelope<Value: Codable> = GalleryEnvelope<Value>
+
+struct GalleryEnvelope<Value: Codable>: Codable {
     let data: Value
 
     static func read(_ bytes: Data) throws -> Value {
@@ -122,18 +125,28 @@ extension APIClient {
               let photo = try await offlineStore?.assetURL(key: idea.assetKey, ext: idea.mime.fileExtension, expectedSize: idea.sizeBytes) else {
             throw OfflineError.unavailable
         }
-        let boundary = UUID().uuidString
-        var body = Data()
-        for (name, value) in [("text", idea.text),
-                              ("createdAt", idea.createdAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))] {
-            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
-        }
-        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"image.\(idea.mime.fileExtension)\"\r\nContent-Type: \(idea.mime.rawValue)\r\n\r\n".utf8))
-        body.append(try Data(contentsOf: photo, options: .mappedIfSafe))
-        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        let saved: IdeaAsset = try await send(IdeaAsset.path + [idea.id], method: "PUT", body: body,
-                                             contentType: "multipart/form-data; boundary=\(boundary)", accessToken: token)
+        let saved: IdeaAsset = try await uploadGalleryImage(
+            to: IdeaAsset.path + [idea.id], file: photo, format: idea.mime,
+            fields: [("text", idea.text)], date: idea.createdAt, token: token
+        )
         guard saved.id == idea.id, saved.text == idea.text, saved.sha256 == idea.sha256,
               saved.sizeBytes == idea.sizeBytes, saved.mime == idea.mime else { throw APIError.invalidResponse }
+    }
+
+    func uploadGalleryImage<Value: Decodable>(
+        to path: [String], file: URL, format: GalleryImageFormat,
+        fields: [(String, String)], date: Date, token: String
+    ) async throws -> Value {
+        let boundary = UUID().uuidString
+        var body = Data()
+        let createdAt = date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        for (name, value) in fields + [("createdAt", createdAt)] {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"image.\(format.fileExtension)\"\r\nContent-Type: \(format.rawValue)\r\n\r\n".utf8))
+        body.append(try Data(contentsOf: file, options: .mappedIfSafe))
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        return try await send(path, method: "PUT", body: body,
+                              contentType: "multipart/form-data; boundary=\(boundary)", accessToken: token)
     }
 }

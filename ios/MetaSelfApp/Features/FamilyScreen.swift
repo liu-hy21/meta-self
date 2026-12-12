@@ -8,50 +8,42 @@ struct FamilyScreen: View {
 
     var body: some View {
         MetaSelfHomeCanvas(title: "家庭") {
-            HomePortalLink(title: "厨房", hint: "食材、菜谱与烹饪流程") {
-                KitchenWorkspaceScreen()
-            } label: {
-                HomeHeroCard(
-                    title: "厨房",
-                    symbol: "fork.knife",
-                    accent: MetaSelfStyle.amber,
-                    height: HomeStyle.featureHeight
-                ) {
-                    KitchenHeroHairlineMotif()
-                }
-            }
-
-            HomeAdaptiveColumns {
-                HomePortalLink(title: "家务", hint: "安排与记录日常家务") {
-                    ChoresWorkspaceScreen()
+            if session.isCardVisible(.kitchen) {
+                HomePortalLink(title: "厨房", hint: "食材、菜谱与烹饪流程") {
+                    KitchenWorkspaceScreen()
                 } label: {
-                    HomeModuleCard(
-                        title: "家务",
-                        symbol: "checklist",
-                        accent: MetaSelfStyle.mint,
-                        height: HomeStyle.tileHeight
-                    )
+                    HomeHeroCard(
+                        title: "厨房",
+                        symbol: "fork.knife",
+                        accent: MetaSelfStyle.amber,
+                        height: HomeStyle.featureHeight
+                    ) {
+                        KitchenHeroHairlineMotif()
+                    }
                 }
-            } trailing: {
-                HomePortalLink(title: "客服", hint: "设备、售后与联系方式") {
-                    SupportWorkspaceScreen()
+            }
+
+            if session.isCardVisible(.chores) && session.isCardVisible(.support) {
+                HomeAdaptiveColumns {
+                    choresEntry(asRow: false)
+                } trailing: {
+                    supportEntry(asRow: false)
+                }
+            } else if session.isCardVisible(.chores) {
+                choresEntry(asRow: true)
+            } else if session.isCardVisible(.support) {
+                supportEntry(asRow: true)
+            }
+
+            if session.isCardVisible(.renovation) {
+                HomePortalLink(title: "装修知识", hint: "按阶段查装修攻略与现场核对清单") {
+                    RenovationKnowledgeScreen(scope: scope)
                 } label: {
-                    HomeModuleCard(
-                        title: "客服",
-                        symbol: "headphones",
-                        accent: MetaSelfStyle.info,
-                        height: HomeStyle.tileHeight
-                    )
+                    HomeModuleBar(title: "装修知识", symbol: "hammer", accent: MetaSelfStyle.coral)
                 }
             }
 
-            HomePortalLink(title: "装修知识", hint: "按阶段查装修攻略与现场核对清单") {
-                RenovationKnowledgeScreen(scope: scope)
-            } label: {
-                HomeModuleBar(title: "装修知识", symbol: "hammer", accent: MetaSelfStyle.coral)
-            }
-
-            if session.showsPrivateDetails {
+            if session.isCardVisible(.gifts) {
                 HomePortalLink(title: "礼物", hint: "送长辈与送恋人的礼物灵感") {
                     FamilyGiftsScreen()
                 } label: {
@@ -62,7 +54,9 @@ struct FamilyScreen: View {
                         height: 118
                     )
                 }
+            }
 
+            if session.isCardVisible(.householdAssets) {
                 HomePortalLink(title: "家庭资产", hint: "物品、人民币估值和价值分布") {
                     HouseholdAssetsScreen()
                 } label: {
@@ -73,6 +67,40 @@ struct FamilyScreen: View {
                         height: HomeStyle.rowHeight
                     )
                 }
+            }
+        }
+    }
+
+    private func choresEntry(asRow: Bool) -> some View {
+        HomePortalLink(title: "家务", hint: "安排与记录日常家务") {
+            ChoresWorkspaceScreen()
+        } label: {
+            if asRow {
+                HomeModuleBar(title: "家务", symbol: "checklist", accent: MetaSelfStyle.mint)
+            } else {
+                HomeModuleCard(
+                    title: "家务",
+                    symbol: "checklist",
+                    accent: MetaSelfStyle.mint,
+                    height: HomeStyle.tileHeight
+                )
+            }
+        }
+    }
+
+    private func supportEntry(asRow: Bool) -> some View {
+        HomePortalLink(title: "客服", hint: "设备、售后与联系方式") {
+            SupportWorkspaceScreen()
+        } label: {
+            if asRow {
+                HomeModuleBar(title: "客服", symbol: "headphones", accent: MetaSelfStyle.info)
+            } else {
+                HomeModuleCard(
+                    title: "客服",
+                    symbol: "headphones",
+                    accent: MetaSelfStyle.info,
+                    height: HomeStyle.tileHeight
+                )
             }
         }
     }

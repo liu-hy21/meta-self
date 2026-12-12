@@ -54,6 +54,16 @@ public final class PlayVideoDownload: Sendable {
     deinit { if !persistent { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
 }
 
+private struct PendingPlayVideoUpload: Codable {
+    let id: String
+    let fileName: String
+    let title: String
+    let category: PlayVideoCategory
+    let mime: String
+    let ext: String
+    let sizeBytes: Int
+}
+
 extension APIClient {
     public func playVideos(page: Int = 1, selectedID: String? = nil, accessToken: String) async throws -> PlayVideoPage {
         var query = [URLQueryItem(name: "page", value: String(page))]
@@ -78,8 +88,9 @@ extension APIClient {
     ) async throws -> PlayVideo {
         let scoped = file.startAccessingSecurityScopedResource()
         defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        let ext = file.pathExtension.lowercased()
         let mime: String
-        switch file.pathExtension.lowercased() {
+        switch ext {
         case "mp4": mime = "video/mp4"
         case "mov": mime = "video/quicktime"
         case "webm": mime = "video/webm"
@@ -92,9 +103,64 @@ extension APIClient {
             throw PlayVideoFileError.size
         }
 
+        if offlineOnly {
+            return try await enqueueOfflinePlayVideo(file: file, title: title, category: category, mime: mime, ext: ext, size: size)
+        }
+
+        do {
+            return try await performPlayVideoUpload(
+                file: file, fileName: file.lastPathComponent, title: title, category: category, mime: mime, accessToken: accessToken
+            )
+        } catch is URLError {
+            return try await enqueueOfflinePlayVideo(file: file, title: title, category: category, mime: mime, ext: ext, size: size)
+        }
+    }
+
+    func syncPendingPlayVideoUpload(_ operation: OfflineOperation, token: String) async throws {
+        guard !offlineOnly, let offlineStore else { throw OfflineError.unavailable }
+        let pending = try JSONDecoder().decode(PendingPlayVideoUpload.self, from: operation.body)
+        let key = "video/\(pending.id)/\(pending.sizeBytes)"
+        guard let file = try await offlineStore.assetURL(key: key, ext: pending.ext, expectedSize: pending.sizeBytes) else {
+            throw OfflineError.unavailable
+        }
+        let saved = try await performPlayVideoUpload(
+            file: file, fileName: pending.fileName, title: pending.title,
+            category: pending.category, mime: pending.mime, accessToken: token
+        )
+        let savedKey = "video/\(saved.id)/\(saved.sizeBytes)"
+        _ = try? await offlineStore.saveAsset(source: file, key: savedKey, ext: pending.ext)
+    }
+
+    private func enqueueOfflinePlayVideo(
+        file: URL, title: String, category: PlayVideoCategory, mime: String, ext: String, size: Int
+    ) async throws -> PlayVideo {
+        guard let offlineStore else { throw OfflineError.unavailable }
+        let localID = "local-\(UUID().uuidString.lowercased())"
+        let key = "video/\(localID)/\(size)"
+        _ = try await offlineStore.saveAsset(source: file, key: key, ext: ext)
+        let local = PlayVideo(
+            id: localID, title: title.isEmpty ? file.lastPathComponent : title,
+            category: category,
+            mime: mime, sizeBytes: size, createdAt: .now
+        )
+        let payload = try JSONEncoder().encode(
+            PendingPlayVideoUpload(
+                id: localID, fileName: file.lastPathComponent, title: title,
+                category: category, mime: mime, ext: ext, sizeBytes: size
+            )
+        )
+        try await offlineStore.enqueueBinaryUpload(
+            id: localID, path: "/play/videos/upload/\(localID)", body: payload, createdAt: local.createdAt
+        )
+        return local
+    }
+
+    private func performPlayVideoUpload(
+        file: URL, fileName: String, title: String, category: PlayVideoCategory, mime: String, accessToken: String
+    ) async throws -> PlayVideo {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         var request = try makeRequest(["library", "videos"], method: "POST", contentType: mime, accessToken: accessToken)
-        request.setValue(file.lastPathComponent.addingPercentEncoding(withAllowedCharacters: allowed), forHTTPHeaderField: "X-MetaSelf-Video-Name")
+        request.setValue(fileName.addingPercentEncoding(withAllowedCharacters: allowed), forHTTPHeaderField: "X-MetaSelf-Video-Name")
         request.setValue(title.addingPercentEncoding(withAllowedCharacters: allowed), forHTTPHeaderField: "X-MetaSelf-Video-Title")
         request.setValue(category.rawValue.addingPercentEncoding(withAllowedCharacters: allowed), forHTTPHeaderField: "X-MetaSelf-Video-Category")
 

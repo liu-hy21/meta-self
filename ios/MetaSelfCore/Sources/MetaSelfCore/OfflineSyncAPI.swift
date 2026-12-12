@@ -12,6 +12,34 @@ extension APIClient {
             try await uploadIdea(operation, token: token)
             return
         }
+        if WardrobeItem.isUploadPath(operation.path) {
+            try await uploadWardrobeItem(operation, token: token)
+            return
+        }
+        if WorkAsset.isUploadPath(operation.path) {
+            try await syncPendingWorkAssetUpload(operation, token: token)
+            return
+        }
+        if operation.path.hasPrefix("/work/credentials/upload/") {
+            try await syncPendingWorkCredentialUpload(operation, token: token)
+            return
+        }
+        if operation.path.hasPrefix("/body/reimbursements/upload/") {
+            try await syncPendingReimbursementUpload(operation, token: token)
+            return
+        }
+        if operation.path.hasPrefix("/body/exams/upload/") {
+            try await syncPendingBodyExamUpload(operation, token: token)
+            return
+        }
+        if operation.path.hasPrefix("/play/videos/upload/") {
+            try await syncPendingPlayVideoUpload(operation, token: token)
+            return
+        }
+        if operation.path.hasPrefix("/relation/photos/upload/") {
+            try await syncPendingRelationPhotoUpload(operation, token: token)
+            return
+        }
         struct Input: Encodable {
             let id: String
             let path: String

@@ -133,11 +133,16 @@ struct BodyWorkspaceScreen: View {
     }
 
     private func archiveSection(_ snapshot: BodyWorkspaceSnapshot) -> some View {
-        BodyDashboardCard(title: "健康档案", symbol: "folder") {
+        BodyDashboardCard(title: "健康档案", symbol: "folder", accent: MetaSelfStyle.amber) {
             NavigationLink {
-                List {
-                    identitySection(snapshot.identity)
-                    dietSection(snapshot.diet)
+                ScrollView {
+                    VStack(spacing: HomeStyle.gap) {
+                        identityCard(snapshot.identity)
+                        dietCard(snapshot.diet)
+                    }
+                    .padding(.horizontal, HomeStyle.gutter)
+                    .padding(.top, 10)
+                    .padding(.bottom, 32)
                 }
                 .metaselfSurface()
                 .navigationTitle("健康档案")
@@ -149,16 +154,67 @@ struct BodyWorkspaceScreen: View {
         }
     }
 
+    private func identityCard(_ identity: BodyIdentity?) -> some View {
+        BodyDashboardCard(title: "基本信息", symbol: "person.text.rectangle", accent: MetaSelfStyle.amber) {
+            if let identity {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    archiveMetricTile("身高", number(identity.heightCm, unit: " cm"))
+                    archiveMetricTile("年龄", age(identity.birthDate))
+                    archiveMetricTile("性别", identity.gender ?? "未填")
+                    archiveMetricTile("血型", identity.bloodType ?? "未填")
+                }
+                archiveMetricTile("生日", identity.birthDate ?? "未填")
+            } else {
+                Text("暂无基本信息").font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
+            }
+            Button { editor = .identity } label: {
+                bodyActionLabel("修改基本信息", symbol: "pencil")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func dietCard(_ diet: BodyDietDetails?) -> some View {
+        BodyDashboardCard(title: "饮食习惯", symbol: "fork.knife", accent: MetaSelfStyle.mint) {
+            VStack(spacing: 10) {
+                archiveMetricTile("蛋白质", diet?.proteinFoods ?? "未填")
+                archiveMetricTile("脂肪", diet?.fatFoods ?? "未填")
+                archiveMetricTile("碳水", diet?.carbFoods ?? "未填")
+                archiveMetricTile("维生素", diet?.vitaminFoods ?? "未填")
+            }
+            Button { editor = .diet } label: {
+                bodyActionLabel("修改饮食习惯", symbol: "pencil")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func archiveMetricTile(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(MetaSelfStyle.secondary)
+            Text(value)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(MetaSelfStyle.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .tactileRecessed(radius: 12)
+    }
+
     private func sleepSection(_ sleep: [BodySleepEntry]) -> some View {
         let recent = sleep.prefix(7)
         let average = recent.isEmpty ? nil : recent.map(\.durationHours).reduce(0, +) / Double(recent.count)
-        return BodyDashboardCard(title: "睡眠", symbol: "moon.stars") {
+        let inRange = average.map { (7...9).contains(rounded($0)) } ?? false
+        let badge = average.map { _ in inRange ? "在 7–9 h 区间" : "偏离 7–9 h" }
+        return BodyDashboardCard(title: "睡眠", symbol: "moon.stars", accent: MetaSelfStyle.violet, trailingBadge: badge) {
             if let average {
                 VStack(alignment: .leading, spacing: 5) {
                     BodyMetricValue(value: average, unit: "h", prominent: true)
                     Text("最近 \(recent.count) 次记录均值")
-                        .font(.footnote).foregroundStyle(MetaSelfStyle.secondary)
-                    Text((7...9).contains(rounded(average)) ? "在 7–9 h 区间" : "偏离 7–9 h")
                         .font(.footnote).foregroundStyle(MetaSelfStyle.secondary)
                 }
                 BodyHistoryChart(
@@ -181,13 +237,11 @@ struct BodyWorkspaceScreen: View {
     }
 
     private func examSection(_ reports: [BodyExamReport]) -> some View {
-        BodyDashboardCard(title: "体检报告", symbol: "doc.text") {
+        BodyDashboardCard(title: "体检报告", symbol: "doc.text", accent: MetaSelfStyle.info, trailingBadge: reports.isEmpty ? nil : "\(reports.count) 份") {
             Button { uploadingExam = true } label: {
                 bodyActionLabel("上传报告", symbol: "arrow.up.document")
             }
             .buttonStyle(.plain)
-            .disabled(!connectivity.isOnline)
-            .opacity(connectivity.isOnline ? 1 : 0.5)
             BodyRecentRecords(records: reports, title: "体检报告", emptyMessage: "暂无体检报告") { report in
                 NavigationLink {
                     List(report.images) { image in
@@ -222,7 +276,7 @@ struct BodyWorkspaceScreen: View {
     }
 
     private func editButton(_ title: String, _ kind: BodyEditorKind) -> some View {
-        Button(title) { editor = kind }.disabled(!connectivity.isOnline)
+        Button(title) { editor = kind }
     }
 
     private func dashboardEditButton(_ title: String, _ kind: BodyEditorKind) -> some View {
@@ -230,7 +284,6 @@ struct BodyWorkspaceScreen: View {
             bodyActionLabel(title, symbol: "plus")
         }
         .buttonStyle(.plain)
-        .disabled(!connectivity.isOnline)
         .opacity(connectivity.isOnline ? 1 : 0.5)
     }
 

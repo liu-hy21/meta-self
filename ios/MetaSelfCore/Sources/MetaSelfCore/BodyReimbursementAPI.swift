@@ -52,6 +52,10 @@ public enum ReimbursementUploadError: LocalizedError {
     }
 }
 
+private struct PendingReimbursementUpload: Codable {
+    let record: BodyReimbursement
+}
+
 extension APIClient {
     public func bodyReimbursements(accessToken: String) async throws -> [BodyReimbursement] {
         try await send(["body", "reimbursements"], accessToken: accessToken)
@@ -60,7 +64,7 @@ extension APIClient {
     public func uploadReimbursement(
         id: UUID, day: String, attachments: [ReimbursementKind: [URL]], accessToken: String
     ) async throws -> BodyReimbursement {
-        guard !offlineOnly, let offlineStore else { throw OfflineError.unavailable }
+        guard let offlineStore else { throw OfflineError.unavailable }
         guard day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else {
             throw ReimbursementUploadError.invalidDate
         }
@@ -101,6 +105,50 @@ extension APIClient {
             expected.append(ReimbursementImage(id: imageID, kind: kind, mime: mime, sizeBytes: bytes, sha256: digest))
         }
 
+        let localRecord = BodyReimbursement(id: recordID, day: day, createdAt: .now, images: expected)
+        if offlineOnly {
+            return try await enqueueOfflineReimbursement(localRecord)
+        }
+
+        do {
+            return try await performReimbursementUpload(recordID: recordID, day: day, staged: staged, expected: expected, accessToken: accessToken)
+        } catch is URLError {
+            return try await enqueueOfflineReimbursement(localRecord)
+        }
+    }
+
+    func syncPendingReimbursementUpload(_ operation: OfflineOperation, token: String) async throws {
+        guard !offlineOnly, let offlineStore else { throw OfflineError.unavailable }
+        let pending = try JSONDecoder().decode(PendingReimbursementUpload.self, from: operation.body)
+        let record = pending.record
+        var staged: [(String, URL)] = []
+        for image in record.images {
+            let key = ReimbursementImage.archiveKey(image.id, digest: image.sha256)
+            guard let ext = image.fileExtension,
+                  let url = try await offlineStore.assetURL(key: key, ext: ext, expectedSize: image.sizeBytes) else {
+                throw OfflineError.unavailable
+            }
+            staged.append((image.kind.rawValue, url))
+        }
+        _ = try await performReimbursementUpload(
+            recordID: record.id, day: record.day, staged: staged, expected: record.images, accessToken: token
+        )
+    }
+
+    private func enqueueOfflineReimbursement(_ record: BodyReimbursement) async throws -> BodyReimbursement {
+        guard let offlineStore else { throw OfflineError.unavailable }
+        try await offlineStore.rememberReimbursement(record)
+        let payload = try JSONEncoder().encode(PendingReimbursementUpload(record: record))
+        try await offlineStore.enqueueBinaryUpload(
+            id: record.id, path: "/body/reimbursements/upload/\(record.id)", body: payload, createdAt: record.createdAt
+        )
+        return record
+    }
+
+    private func performReimbursementUpload(
+        recordID: String, day: String, staged: [(String, URL)], expected: [ReimbursementImage], accessToken: String
+    ) async throws -> BodyReimbursement {
+        guard let offlineStore else { throw OfflineError.unavailable }
         let boundary = UUID().uuidString
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(boundary, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

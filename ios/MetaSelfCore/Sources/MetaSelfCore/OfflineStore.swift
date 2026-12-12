@@ -158,7 +158,8 @@ public actor OfflineStore {
 
     public func save(_ bytes: Data, key: String) throws {
         // Remote refresh cannot overwrite a locally edited workspace.
-        if key != IdeaAsset.key, state.pending.contains(where: { Self.workspace(for: $0.path) == key }) { return }
+        if key != IdeaAsset.key, key != WardrobeItem.key,
+           state.pending.contains(where: { Self.workspace(for: $0.path) == key }) { return }
         var response = bytes
         if key == IdeaAsset.key, let previous = state.responses[key] {
             let incoming = try IdeaEnvelope<[IdeaAsset]>.read(bytes)
@@ -166,6 +167,34 @@ public actor OfflineStore {
             let local = try IdeaEnvelope<[IdeaAsset]>.read(previous)
             response = try IdeaEnvelope(data: (incoming + local.filter { !ids.contains($0.id) })
                 .sorted(by: IdeaAsset.newestFirst)).encoded()
+        } else if key == WardrobeItem.key, let previous = state.responses[key] {
+            let incoming = try GalleryEnvelope<[WardrobeItem]>.read(bytes)
+            let ids = Set(incoming.map(\.id))
+            let local = try GalleryEnvelope<[WardrobeItem]>.read(previous)
+            let localSeason = Dictionary(uniqueKeysWithValues: local.map { ($0.id, $0.season) })
+            let mergedIncoming = incoming.map { item in
+                item.season == nil ? item.withSeason(localSeason[item.id] ?? nil) : item
+            }
+            response = try GalleryEnvelope(data: (mergedIncoming + local.filter { !ids.contains($0.id) })
+                .sorted(by: WardrobeItem.newestFirst)).encoded()
+        } else if key == "/work/assets", let previous = state.responses[key] {
+            if let incomingEnv = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+               var incomingList = incomingEnv["data"] as? [[String: Any]],
+               let prevEnv = try? JSONSerialization.jsonObject(with: previous) as? [String: Any],
+               let prevList = prevEnv["data"] as? [[String: Any]] {
+                let pendingIDs = Set(state.pending.filter { WorkAsset.isUploadPath($0.path) }.map { "local-" + $0.id })
+                let incomingIDs = Set(incomingList.compactMap { $0["id"] as? String })
+                let localPending = prevList.filter { item in
+                    guard let id = item["id"] as? String else { return false }
+                    return pendingIDs.contains(id) && !incomingIDs.contains(id)
+                }
+                if !localPending.isEmpty {
+                    var mergedEnv = incomingEnv
+                    incomingList.insert(contentsOf: localPending, at: 0)
+                    mergedEnv["data"] = incomingList
+                    response = try JSONSerialization.data(withJSONObject: mergedEnv, options: [.sortedKeys])
+                }
+            }
         } else if key == Self.workWorkspaceKey, let previous = state.responses[key] {
             let savedPhotos = try Self.workPayload(previous).credentials.filter {
                 ($0["mime"] as? String)?.lowercased().hasPrefix("image/") == true
@@ -444,9 +473,71 @@ public actor OfflineStore {
         return idea
     }
 
+    func enqueueWardrobe(category: WardrobeCategory, season: WardrobeSeason = .transitional, name: String?, photos: [WardrobePhoto]) throws -> [WardrobeItem] {
+        let added = photos.map { photo in
+            WardrobeItem(id: UUID().uuidString.lowercased(), category: category, season: season, name: name, mime: photo.format,
+                         sizeBytes: photo.bytes.count, sha256: Self.digest(photo.bytes), createdAt: .now)
+        }
+        let current = try state.responses[WardrobeItem.key].map(GalleryEnvelope<[WardrobeItem]>.read) ?? []
+        var next = state
+        next.responses[WardrobeItem.key] = try GalleryEnvelope(data: (added + current)
+            .sorted(by: WardrobeItem.newestFirst)).encoded()
+        for item in added {
+            let record = try GalleryEnvelope(data: item).encoded()
+            next.pending.append(OfflineOperation(id: item.id, path: item.assetKey, method: "PUT",
+                                                 body: record, base: nil, result: record, createdAt: item.createdAt))
+        }
+        do {
+            for (item, photo) in zip(added, photos) {
+                try saveAsset(data: photo.bytes, key: item.assetKey, ext: item.mime.fileExtension)
+            }
+            try commit(next)
+        } catch {
+            for item in added {
+                let file = assetPath(key: item.assetKey, ext: item.mime.fileExtension)
+                try? FileManager.default.removeItem(at: file)
+                try? FileManager.default.removeItem(at: file.appendingPathExtension("sha256"))
+            }
+            throw error
+        }
+        remoteMutationCount += 1
+        return added
+    }
+
+    func updateWardrobeSeason(id: String, season: WardrobeSeason) throws -> [WardrobeItem] {
+        let current = try state.responses[WardrobeItem.key].map(GalleryEnvelope<[WardrobeItem]>.read) ?? []
+        let updated = current.map { $0.id == id ? $0.withSeason(season) : $0 }
+        var next = state
+        next.responses[WardrobeItem.key] = try GalleryEnvelope(data: updated).encoded()
+        try commit(next)
+        return updated
+    }
+
+    func storeLocalResponse(_ bytes: Data, key: String) throws {
+        var next = state
+        next.responses[key] = bytes
+        try commit(next)
+    }
+
+    func enqueueBinaryUpload(id: String, path: String, body: Data, createdAt: Date = .now) throws {
+        var next = state
+        next.pending.removeAll { $0.id == id }
+        next.pending.append(OfflineOperation(id: id, path: path, method: "POST",
+                                             body: body, base: nil, result: body, createdAt: createdAt))
+        try commit(next)
+        remoteMutationCount += 1
+    }
+
     private static func workspace(for path: String) -> String {
         if path == FamilyGift.key { return path }
         if IdeaAsset.isUploadPath(path) { return IdeaAsset.key }
+        if WardrobeItem.isUploadPath(path) { return WardrobeItem.key }
+        if WorkAsset.isUploadPath(path) { return "/work/assets" }
+        if path.hasPrefix("/work/credentials/upload/") { return "/work/workspace" }
+        if path.hasPrefix("/body/reimbursements/upload/") { return "/body/reimbursements" }
+        if path.hasPrefix("/body/exams/upload/") { return "/body/workspace" }
+        if path.hasPrefix("/play/videos/upload/") { return "/play/videos" }
+        if path.hasPrefix("/relation/photos/upload/") { return "/relation/photos" }
         if path == APIClient.ledgerKey { return path }
         if path == "/play/quotes" || path.hasPrefix("/play/quotes/") { return "/play/quotes" }
         if let category = PlayPlaceCategory(mutationPath: path) { return "/play/" + category.rawValue }

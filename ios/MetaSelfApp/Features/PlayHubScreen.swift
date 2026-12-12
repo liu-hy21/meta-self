@@ -3,95 +3,101 @@ import SwiftUI
 struct PlayHubScreen: View {
     @Environment(AppSession.self) private var session
 
+    private var visibleTiles: [PrivacyCard] {
+        let candidates: [PrivacyCard] = [.workflow, .english, .places, .quotes, .wardrobe]
+        return candidates.filter { session.isCardVisible($0) }
+    }
+
     var body: some View {
-        MetaSelfHomeCanvas(title: "玩转") {
-            HomePortalLink(title: "财商", hint: "资产、买入计划、大额消费") {
-                FinanceScreen()
-            } label: {
-                HomeHeroCard(
-                    title: "财商",
-                    symbol: "chart.xyaxis.line",
-                    accent: MetaSelfStyle.dataPink,
-                    height: HomeStyle.featureHeight
-                ) {
-                    FinanceHeroHairlineMotif()
-                }
-            }
+        let tiles = visibleTiles
+        let pairCount = tiles.count / 2
 
-            if session.showsPrivateDetails {
-                HomeAdaptiveColumns {
-                    HomePortalLink(title: "全流程", hint: "AI 展示面、线下、线上聊天") {
-                        PlayWorkflowScreen()
-                    } label: {
-                        HomeModuleCard(
-                            title: "全流程",
-                            symbol: "point.topleft.down.to.point.bottomright.curvepath",
-                            accent: MetaSelfStyle.info,
-                            height: HomeStyle.tileHeight
-                        )
-                    }
-                } trailing: {
-                    englishEntry
-                }
-
-                HomeAdaptiveColumns {
-                    placesEntry
-                } trailing: {
-                    HomePortalLink(title: "名言", hint: "浏览名言和自己的总结") {
-                        PlayQuotesScreen()
-                    } label: {
-                        HomeModuleCard(
-                            title: "名言",
-                            symbol: "quote.opening",
-                            accent: MetaSelfStyle.mint,
-                            height: HomeStyle.tileHeight
-                        )
-                    }
-                }
-            } else {
-                HomeAdaptiveColumns {
-                    englishEntry
-                } trailing: {
-                    placesEntry
-                }
-
-                HomePortalLink(title: "名言", hint: "浏览名言和自己的总结") {
-                    PlayQuotesScreen()
+        return MetaSelfHomeCanvas(title: "玩转") {
+            if session.isCardVisible(.finance) {
+                HomePortalLink(title: "财商", hint: "资产、买入计划、大额消费") {
+                    FinanceScreen()
                 } label: {
-                    HomeModuleBar(
-                        title: "名言",
-                        symbol: "quote.opening",
-                        accent: MetaSelfStyle.mint,
-                        height: HomeStyle.rowHeight
-                    )
+                    HomeHeroCard(
+                        title: "财商",
+                        symbol: "chart.xyaxis.line",
+                        accent: MetaSelfStyle.dataPink,
+                        height: HomeStyle.featureHeight
+                    ) {
+                        FinanceHeroHairlineMotif()
+                    }
                 }
+            }
+
+            ForEach(0..<pairCount, id: \.self) { row in
+                HomeAdaptiveColumns {
+                    tileEntry(tiles[row * 2], asRow: false)
+                } trailing: {
+                    tileEntry(tiles[row * 2 + 1], asRow: false)
+                }
+            }
+
+            if tiles.count.isMultiple(of: 2) == false, let last = tiles.last {
+                tileEntry(last, asRow: true)
             }
         }
     }
 
-    private var englishEntry: some View {
-        HomePortalLink(title: "英语", hint: "旅行场景口语") {
-            EnglishTravelScreen()
-        } label: {
-            HomeModuleCard(
-                title: "英语",
-                symbol: "bubble.left.and.bubble.right",
-                accent: MetaSelfStyle.violet,
-                height: HomeStyle.tileHeight
-            )
-        }
-    }
-
-    private var placesEntry: some View {
-        HomePortalLink(title: "好吃加好玩", hint: "收藏店铺和好玩的地方") {
-            PlaySavedPlacesScreen()
-        } label: {
-            HomeModuleCard(
-                title: "好吃加好玩",
-                symbol: "mappin.and.ellipse",
-                accent: MetaSelfStyle.amber,
-                height: HomeStyle.tileHeight
-            )
+    @ViewBuilder
+    private func tileEntry(_ card: PrivacyCard, asRow: Bool) -> some View {
+        switch card {
+        case .workflow:
+            HomePortalLink(title: "全流程", hint: "AI 展示面、线下、线上聊天") {
+                PlayWorkflowScreen()
+            } label: {
+                if asRow {
+                    HomeModuleBar(title: "全流程", symbol: "point.topleft.down.to.point.bottomright.curvepath", accent: MetaSelfStyle.info)
+                } else {
+                    HomeModuleCard(title: "全流程", symbol: "point.topleft.down.to.point.bottomright.curvepath", accent: MetaSelfStyle.info, height: HomeStyle.tileHeight)
+                }
+            }
+        case .english:
+            HomePortalLink(title: "英语", hint: "旅行场景口语") {
+                EnglishTravelScreen()
+            } label: {
+                if asRow {
+                    HomeModuleBar(title: "英语", symbol: "bubble.left.and.bubble.right", accent: MetaSelfStyle.violet)
+                } else {
+                    HomeModuleCard(title: "英语", symbol: "bubble.left.and.bubble.right", accent: MetaSelfStyle.violet, height: HomeStyle.tileHeight)
+                }
+            }
+        case .places:
+            HomePortalLink(title: "好吃加好玩", hint: "收藏店铺和好玩的地方") {
+                PlaySavedPlacesScreen()
+            } label: {
+                if asRow {
+                    HomeModuleBar(title: "好吃加好玩", symbol: "mappin.and.ellipse", accent: MetaSelfStyle.amber)
+                } else {
+                    HomeModuleCard(title: "好吃加好玩", symbol: "mappin.and.ellipse", accent: MetaSelfStyle.amber, height: HomeStyle.tileHeight)
+                }
+            }
+        case .quotes:
+            HomePortalLink(title: "名言", hint: "浏览名言和自己的总结") {
+                PlayQuotesScreen()
+            } label: {
+                if asRow {
+                    HomeModuleBar(title: "名言", symbol: "quote.opening", accent: MetaSelfStyle.mint)
+                } else {
+                    HomeModuleCard(title: "名言", symbol: "quote.opening", accent: MetaSelfStyle.mint, height: HomeStyle.tileHeight)
+                }
+            }
+        case .wardrobe:
+            HomePortalLink(title: "衣橱", hint: "查看衣物与四季搭配") {
+                WardrobeScreen()
+            } label: {
+                let accent = MetaSelfStyle.adaptive(0x8B6B59, 0xCAAA94)
+                if asRow {
+                    HomeModuleBar(title: "衣橱", symbol: "hanger", accent: accent)
+                } else {
+                    HomeModuleCard(title: "衣橱", symbol: "hanger", accent: accent, height: HomeStyle.tileHeight)
+                }
+            }
+        default:
+            EmptyView()
         }
     }
 }

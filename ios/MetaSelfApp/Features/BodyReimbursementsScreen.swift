@@ -50,7 +50,6 @@ struct BodyReimbursementsScreen: View {
                 if records?.isEmpty != true {
                     Button("新增报销", systemImage: "plus") { showingEditor = true }
                         .labelStyle(.iconOnly)
-                        .disabled(!session.isNetworkAvailable)
                         .accessibilityIdentifier("body-reimbursement-add")
                 }
             }
@@ -66,46 +65,70 @@ struct BodyReimbursementsScreen: View {
         VStack(spacing: 15) {
             Image(systemName: "folder.badge.plus")
                 .font(.largeTitle.weight(.light))
-                .foregroundStyle(MetaSelfStyle.accent)
+                .foregroundStyle(MetaSelfStyle.info)
                 .accessibilityHidden(true)
             Text("还没有报销记录").font(.headline)
             Button("新增报销", systemImage: "plus") { showingEditor = true }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(!session.isNetworkAvailable)
                 .accessibilityIdentifier("body-reimbursement-add")
         }
         .padding(26)
         .frame(maxWidth: .infinity)
-        .background(MetaSelfStyle.featuredSurface, in: .rect(cornerRadius: 24))
+        .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.canvasRadius, ambientGlow: MetaSelfStyle.info)
     }
 
     private func recordCard(_ record: BodyReimbursement) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
+        let breakdown = ReimbursementKind.allCases.compactMap { kind -> (ReimbursementKind, Int)? in
+            let count = record.images.filter { $0.kind == kind }.count
+            return count > 0 ? (kind, count) : nil
+        }
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Image(systemName: "calendar")
-                    .foregroundStyle(MetaSelfStyle.accent)
-                    .frame(width: 38, height: 38)
-                    .background(MetaSelfStyle.highlight, in: .rect(cornerRadius: 12))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(MetaSelfStyle.info)
+                    .frame(width: 36, height: 36)
+                    .background(MetaSelfStyle.info.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .strokeBorder(MetaSelfStyle.info.opacity(0.28), lineWidth: 0.7)
+                    }
                     .accessibilityHidden(true)
-                Text(reimbursementDateLabel(record.day))
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(MetaSelfStyle.ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(reimbursementDateLabel(record.day))
+                        .font(.headline)
+                        .foregroundStyle(MetaSelfStyle.ink)
+                    Text("共 \(record.images.count) 张材料")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(MetaSelfStyle.secondary)
+                }
                 Spacer(minLength: 6)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(MetaSelfStyle.secondary)
                     .accessibilityHidden(true)
             }
-            Text(ReimbursementKind.allCases.compactMap { kind in
-                let count = record.images.filter { $0.kind == kind }.count
-                return count > 0 ? "\(kind.title) \(count)" : nil
-            }.joined(separator: " · "))
-            .font(.subheadline)
-            .foregroundStyle(MetaSelfStyle.secondary)
+            if !breakdown.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(breakdown, id: \.0) { kind, count in
+                            Text("\(kind.title) \(count)")
+                                .font(.caption.monospacedDigit().weight(.medium))
+                                .foregroundStyle(MetaSelfStyle.secondary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(MetaSelfStyle.background, in: Capsule())
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
         }
-        .padding(20)
-        .background(MetaSelfStyle.surface, in: .rect(cornerRadius: 22))
+        .padding(HomeStyle.inset + 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.canvasRadius, ambientGlow: MetaSelfStyle.info)
         .contentShape(.rect)
     }
 
@@ -222,7 +245,7 @@ private struct ReimbursementEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { Task { await save() } }
-                        .disabled(busy || count == 0 || !session.isNetworkAvailable)
+                        .disabled(busy || count == 0)
                 }
             }
             .draftDismissProtection(dirty: dirty, busy: busy, confirming: $discard) { dismiss() }

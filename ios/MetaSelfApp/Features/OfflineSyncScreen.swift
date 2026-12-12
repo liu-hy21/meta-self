@@ -50,7 +50,7 @@ struct OfflineSyncScreen: View {
                         Text(operation.createdAt, style: .date).font(.footnote).foregroundStyle(.secondary)
                         if let error = operation.problem {
                             Text(error).foregroundStyle(.secondary)
-                            if !IdeaAsset.isUploadPath(operation.path) {
+                            if !IdeaAsset.isUploadPath(operation.path) && !WardrobeItem.isUploadPath(operation.path) {
                                 DisclosureGroup("查看本机修改") { Text(String(decoding: operation.body, as: UTF8.self)).textSelection(.enabled) }
                                 if operation.method != "POST" {
                                     Button("处理这条记录的冲突") { Task { await prepareResolution(operation) } }
@@ -97,6 +97,7 @@ struct OfflineSyncScreen: View {
     private func title(_ path: String) -> String {
         if path == FamilyGift.key { return "礼物" }
         if IdeaAsset.isUploadPath(path) { return "想法资产" }
+        if WardrobeItem.isUploadPath(path) { return "衣橱" }
         if path.hasPrefix("/mind") { return "心态记录" }
         if path.hasPrefix("/work") { return "工作记录" }
         return path.hasPrefix("/family/chores") ? "家务记录" : "客服信息"

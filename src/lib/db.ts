@@ -21,6 +21,7 @@ const requiredDelegates = [
   "workCredential",
   "workAsset",
   "ideaAsset",
+  "wardrobeItem",
   "familyGift",
   "playQuote",
   "financeLedgerBook",

@@ -5,32 +5,47 @@ import SwiftUI
 struct BodyDashboardCard<Content: View>: View {
     var title: String? = nil
     var symbol: String? = nil
+    var accent: Color = MetaSelfStyle.mint
+    var trailingBadge: String? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             if let title, let symbol {
-                Label {
-                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-                } icon: {
+                HStack(spacing: 10) {
                     Image(systemName: symbol)
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(MetaSelfStyle.accent)
-                        .frame(width: 36, height: 36)
-                        .background(MetaSelfStyle.selection, in: RoundedRectangle(cornerRadius: 12))
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .frame(width: 34, height: 34)
+                        .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(accent.opacity(0.28), lineWidth: 0.7)
+                        }
                         .accessibilityHidden(true)
+
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .accessibilityAddTraits(.isHeader)
+
+                    Spacer(minLength: 6)
+
+                    if let trailingBadge {
+                        Text(trailingBadge)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(accent)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(accent.opacity(0.12), in: Capsule())
+                    }
                 }
             }
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(MetaSelfStyle.border, lineWidth: 0.5)
-                .allowsHitTesting(false)
-        }
+        .padding(HomeStyle.inset + 2)
+        .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.canvasRadius, ambientGlow: accent)
     }
 }
 
@@ -76,19 +91,22 @@ struct BodyWeightOverview<Records: View>: View {
         }
         let latest = weights.first
 
-        BodyDashboardCard(title: "体重", symbol: "scalemass") {
-            VStack(alignment: .leading, spacing: 6) {
-                BodyMetricValue(value: latest?.value, unit: "kg", prominent: true)
-                if let latest {
-                    Text(latest.day).font(.footnote).monospacedDigit()
-                        .foregroundStyle(MetaSelfStyle.secondary)
-                    if weights.count > 1 {
+        BodyDashboardCard(title: "体重", symbol: "scalemass", accent: MetaSelfStyle.mint, trailingBadge: latest?.day) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    BodyMetricValue(value: latest?.value, unit: "kg", prominent: true)
+                    if let latest, weights.count > 1 {
                         let change = ((latest.value - weights[1].value) * 10).rounded() / 10
+                        let deltaTint = change == 0 ? MetaSelfStyle.secondary : (change < 0 ? MetaSelfStyle.mint : MetaSelfStyle.amber)
                         Text("较前次 " + (change > 0 ? "+" : "") + bodyMetricText(change, unit: " kg"))
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(MetaSelfStyle.accent)
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(deltaTint)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(deltaTint.opacity(0.12), in: Capsule())
                     }
-                } else {
+                }
+                if latest == nil {
                     Text("暂无体重记录").font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
                 }
             }
@@ -121,19 +139,32 @@ struct BodyReadingCards: View {
             ? AnyLayout(VStackLayout(spacing: 12))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         layout {
-            reading("BMI", value: bmi, detail: bmiLabel(bmi))
-            reading("体脂率", value: fat?.bodyFatPct, unit: "%", detail: fat?.logDate ?? "暂无体脂记录")
+            reading("BMI", value: bmi, detail: bmiLabel(bmi), accent: MetaSelfStyle.info)
+            reading("体脂率", value: fat?.bodyFatPct, unit: "%", detail: fat?.logDate ?? "暂无体脂记录", accent: MetaSelfStyle.amber)
         }
     }
 
-    private func reading(_ title: String, value: Double?, unit: String = "", detail: String) -> some View {
-        BodyDashboardCard {
-            VStack(alignment: .leading, spacing: 7) {
-                Text(title).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+    private func reading(_ title: String, value: Double?, unit: String = "", detail: String, accent: Color) -> some View {
+        BodyDashboardCard(accent: accent) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(accent)
+                        .frame(width: 6, height: 6)
+                    Text(title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.secondary)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 BodyMetricValue(value: value, unit: unit)
-                Text(detail).font(.footnote).foregroundStyle(MetaSelfStyle.secondary)
+                Text(detail)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(MetaSelfStyle.background, in: Capsule())
             }
-            .frame(minHeight: dynamicTypeSize >= .xxxLarge ? nil : 88, alignment: .topLeading)
+            .frame(minHeight: dynamicTypeSize >= .xxxLarge ? nil : 92, alignment: .topLeading)
         }
     }
 

@@ -44,6 +44,27 @@ enum OfflineChecks {
         try expect(pendingIdea?.id == idea.id && pendingIdea?.method == "PUT", "Idea upload keeps its local identifier")
         try expect(try await client.usingOfflineStore(other).ideaAssets(accessToken: "expired-token").isEmpty,
                    "Idea listings are isolated by account")
+        let wardrobe = try OfflineStore(scope: "wardrobe", root: root)
+        let wardrobeClient = client.usingOfflineStore(wardrobe)
+        let sample = WardrobePhoto(bytes: image, format: .png)
+        let tops = try await wardrobeClient.addWardrobeItems(category: .top, name: "  白色 T 恤 ", photos: [sample])
+        let shoes = try await wardrobeClient.addWardrobeItems(category: .shoes, name: nil, photos: [sample, sample])
+        try await wardrobe.save(Data(#"{"data":[]}"#.utf8), key: "/play/wardrobe")
+        let wardrobeReopened = try OfflineStore(scope: "wardrobe", root: root)
+        let reopenedWardrobeClient = client.usingOfflineStore(wardrobeReopened)
+        let wardrobeItems = try await reopenedWardrobeClient.wardrobeItems(accessToken: "expired-token")
+        try expect(wardrobeItems.count == 3 && wardrobeItems.filter { $0.category == .shoes }.count == 2,
+                   "Offline wardrobe categories and batches survive refresh and a restart")
+        try expect(wardrobeItems.first(where: { $0.id == tops.first?.id })?.name == "白色 T 恤",
+                   "Wardrobe preserves the display name without surrounding whitespace")
+        guard let shoe = shoes.first else { throw Failure(message: "Expected a shoe") }
+        let shoeFile = try await reopenedWardrobeClient.wardrobeImageFile(shoe, accessToken: "expired-token")
+        try expect(try Data(contentsOf: shoeFile) == image, "Wardrobe stores accepted photos on the device")
+        let queuedWardrobe = await wardrobeReopened.status().pending
+        try expect(Set(queuedWardrobe.filter { WardrobeItem.isUploadPath($0.path) }.map(\.id)) == Set(wardrobeItems.map(\.id)),
+                   "Every wardrobe photo has one persistent upload operation")
+        try expect(try await client.usingOfflineStore(other).wardrobeItems(accessToken: "expired-token").isEmpty,
+                   "Wardrobe listings are isolated by account")
         do {
             _ = try await client.workWorkspace(accessToken: "expired-token")
             throw Failure(message: "Missing offline data must not become an empty workspace")

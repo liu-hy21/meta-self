@@ -103,68 +103,41 @@ struct LoginScreen: View {
 struct AccountScreen: View {
     @Environment(AppSession.self) private var session
 
+    private var visibleTiles: [PrivacyCard] {
+        let candidates: [PrivacyCard] = [.mind, .work, .ideas, .relation]
+        return candidates.filter { session.isCardVisible($0) }
+    }
+
     var body: some View {
-        MetaSelfHomeCanvas(title: "个人") {
-            HomePortalLink(title: "身体", hint: "测量、睡眠与健康记录") {
-                BodyWorkspaceScreen()
-            } label: {
-                HomeHeroCard(
-                    title: "身体",
-                    symbol: "waveform.path.ecg",
-                    accent: MetaSelfStyle.mint,
-                    height: HomeStyle.featureHeight
-                ) {
-                    BodyHeroHairlineMotif()
+        let tiles = visibleTiles
+        let pairCount = tiles.count / 2
+
+        return MetaSelfHomeCanvas(title: "个人") {
+            if session.isCardVisible(.body) {
+                HomePortalLink(title: "身体", hint: "测量、睡眠与健康记录") {
+                    BodyWorkspaceScreen()
+                } label: {
+                    HomeHeroCard(
+                        title: "身体",
+                        symbol: "waveform.path.ecg",
+                        accent: MetaSelfStyle.mint,
+                        height: HomeStyle.featureHeight
+                    ) {
+                        BodyHeroHairlineMotif()
+                    }
                 }
             }
 
-            if session.showsPrivateDetails {
+            ForEach(0..<pairCount, id: \.self) { row in
                 HomeAdaptiveColumns {
-                    mindEntry
+                    tileEntry(tiles[row * 2], asRow: false)
                 } trailing: {
-                    HomePortalLink(title: "工作", hint: "档案、证件与工作资产") {
-                        WorkWorkspaceScreen()
-                    } label: {
-                        HomeModuleCard(
-                            title: "工作",
-                            symbol: "briefcase",
-                            accent: MetaSelfStyle.info,
-                            height: 120
-                        )
-                    }
+                    tileEntry(tiles[row * 2 + 1], asRow: false)
                 }
+            }
 
-                HomeAdaptiveColumns {
-                    ideasEntry
-                } trailing: {
-                    HomePortalLink(title: "BC", hint: "人物与相处记录") {
-                        RelationWorkspaceScreen()
-                    } label: {
-                        HomeModuleCard(
-                            title: "BC",
-                            symbol: "person.2",
-                            accent: MetaSelfStyle.hardwareRed,
-                            height: 120
-                        )
-                    }
-                }
-            } else {
-                HomeAdaptiveColumns {
-                    mindEntry
-                } trailing: {
-                    ideasEntry
-                }
-
-                HomePortalLink(title: "BC", hint: "人物与相处记录") {
-                    RelationWorkspaceScreen()
-                } label: {
-                    HomeModuleBar(
-                        title: "BC",
-                        symbol: "person.2",
-                        accent: MetaSelfStyle.hardwareRed,
-                        height: HomeStyle.rowHeight
-                    )
-                }
+            if tiles.count.isMultiple(of: 2) == false, let last = tiles.last {
+                tileEntry(last, asRow: true)
             }
         }
         .toolbar {
@@ -178,29 +151,51 @@ struct AccountScreen: View {
         }
     }
 
-    private var mindEntry: some View {
-        HomePortalLink(title: "心态", hint: "记录情绪与心理状态") {
-            MindWorkspaceScreen()
-        } label: {
-            HomeModuleCard(
-                title: "心态",
-                symbol: "sun.horizon",
-                accent: MetaSelfStyle.amber,
-                height: 120
-            )
-        }
-    }
-
-    private var ideasEntry: some View {
-        HomePortalLink(title: "想法资产", hint: "用图片记录一个想法") {
-            IdeaAssetsScreen()
-        } label: {
-            HomeModuleCard(
-                title: "想法资产",
-                symbol: "photo.stack",
-                accent: MetaSelfStyle.violet,
-                height: 120
-            )
+    @ViewBuilder
+    private func tileEntry(_ card: PrivacyCard, asRow: Bool) -> some View {
+        switch card {
+        case .mind:
+            HomePortalLink(title: "心态", hint: "记录心结与成长感悟") {
+                MindWorkspaceScreen()
+            } label: {
+                if asRow {
+                    HomeModuleBar(title: "心态", symbol: "sun.horizon", accent: MetaSelfStyle.amber, height: HomeStyle.rowHeight)
+                } else {
+                    HomeModuleCard(title: "心态", symbol: "sun.horizon", accent: MetaSelfStyle.amber, height: HomeStyle.tileHeight)
+                }
+            }
+        case .work:
+            HomePortalLink(title: "工作", hint: "项目、档案与工作资产") {
+                WorkWorkspaceScreen()
+            } label: {
+                if asRow {
+                    HomeModuleBar(title: "工作", symbol: "briefcase", accent: MetaSelfStyle.info, height: HomeStyle.rowHeight)
+                } else {
+                    HomeModuleCard(title: "工作", symbol: "briefcase", accent: MetaSelfStyle.info, height: HomeStyle.tileHeight)
+                }
+            }
+        case .ideas:
+            HomePortalLink(title: "想法资产", hint: "用图片记录一个想法") {
+                IdeaAssetsScreen()
+            } label: {
+                if asRow {
+                    HomeModuleBar(title: "想法资产", symbol: "photo.stack", accent: MetaSelfStyle.violet, height: HomeStyle.rowHeight)
+                } else {
+                    HomeModuleCard(title: "想法资产", symbol: "photo.stack", accent: MetaSelfStyle.violet, height: HomeStyle.tileHeight)
+                }
+            }
+        case .relation:
+            HomePortalLink(title: "BC", hint: "人物与相处记录") {
+                RelationWorkspaceScreen()
+            } label: {
+                if asRow {
+                    HomeModuleBar(title: "BC", symbol: "person.2", accent: MetaSelfStyle.hardwareRed, height: HomeStyle.rowHeight)
+                } else {
+                    HomeModuleCard(title: "BC", symbol: "person.2", accent: MetaSelfStyle.hardwareRed, height: HomeStyle.tileHeight)
+                }
+            }
+        default:
+            EmptyView()
         }
     }
 }
@@ -281,7 +276,11 @@ private struct AccountSettingsScreen: View {
                     Text(active.account.email)
                     Text(active.server.absoluteString)
                         .foregroundStyle(.secondary)
-                    NavigationLink("模型设置") { FinanceModelSettingsScreen(showsPrivateViewControl: true) }
+                    NavigationLink("模型设置") { FinanceModelSettingsScreen() }
+                    if !session.isPresentationMode {
+                        NavigationLink("隐私配置") { PrivacySettingsScreen() }
+                            .accessibilityIdentifier("settings-privacy")
+                    }
                     NavigationLink("离线与同步") { OfflineSyncScreen() }
                     AccountContextExport()
                     Button("退出登录", role: .destructive) {
@@ -301,6 +300,39 @@ private struct AccountSettingsScreen: View {
             Button("确认退出", role: .destructive) { Task { await session.signOut() } }
             Button("取消", role: .cancel) { }
         }
+    }
+}
+
+private struct PrivacySettingsScreen: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        Form {
+            ForEach(PrivacyCard.Section.allCases) { section in
+                Section(section.title) {
+                    ForEach(PrivacyCard.cards(in: section)) { card in
+                        Toggle(isOn: Binding(
+                            get: { session.hiddenPrivacyCards.contains(card) },
+                            set: { session.setCardHiddenInPresentationMode(card, hidden: $0) }
+                        )) {
+                            Label(card.title, systemImage: card.symbol)
+                        }
+                        .accessibilityIdentifier("privacy-card-" + card.rawValue)
+                    }
+                }.metaselfRowSurface()
+            }
+
+            Section {
+                Button("恢复默认配置") {
+                    session.resetPrivacyCardsToDefault()
+                }
+            } footer: {
+                Text("开启的卡片将在进入展示模式后完全隐藏，且不保留占位空间。单击首页右上角图标进入展示模式；退出展示模式请长按首页标题 2 秒并验证面容 ID。")
+            }.metaselfRowSurface()
+        }
+        .metaselfSurface()
+        .navigationTitle("隐私配置")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

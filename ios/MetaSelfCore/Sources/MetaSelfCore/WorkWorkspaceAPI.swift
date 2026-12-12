@@ -72,6 +72,16 @@ public final class WorkCredentialDownload: Sendable {
     deinit { if !persistent { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
 }
 
+private struct PendingWorkCredentialUpload: Codable {
+    let id: String
+    let name: String
+    let originalName: String
+    let mime: String
+    let sizeBytes: Int
+    let fileExtension: String
+    let isPhoto: Bool
+}
+
 extension APIClient {
     public func workWorkspace(accessToken: String) async throws -> WorkWorkspace {
         try await send(["work", "workspace"], accessToken: accessToken)
@@ -92,14 +102,14 @@ extension APIClient {
     public func uploadWorkCredential(
         name: String, file: URL, photoID: UUID = UUID(), accessToken: String
     ) async throws -> WorkCredential {
-        if offlineOnly { throw OfflineError.unavailable }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...120).contains(name.utf16.count) else { throw WorkCredentialError.invalidName }
 
         let scoped = file.startAccessingSecurityScopedResource()
         defer { if scoped { file.stopAccessingSecurityScopedResource() } }
         let originalName = file.lastPathComponent
-        guard let mime = Self.credentialTypes[file.pathExtension.lowercased()] else {
+        let ext = file.pathExtension.lowercased()
+        guard let mime = Self.credentialTypes[ext] else {
             throw WorkCredentialError.unsupportedFile
         }
         let values = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
@@ -112,15 +122,74 @@ extension APIClient {
         guard (1...WorkCredential.maxAttachmentBytes).contains(bytes.count) else { throw WorkCredentialError.invalidSize }
 
         let requestedID = photoID.uuidString.lowercased()
-        if isPhoto {
-            guard let offlineStore else { throw WorkCredentialError.localArchiveFailed }
+        if let offlineStore {
             let key = WorkCredential.archiveKey(id: requestedID, size: bytes.count)
             do {
-                try await offlineStore.archiveCredentialPhoto(data: bytes, key: key, ext: file.pathExtension.lowercased())
+                try await offlineStore.archiveCredentialPhoto(data: bytes, key: key, ext: ext)
             } catch {
-                throw WorkCredentialError.localArchiveFailed
+                if isPhoto || offlineOnly { throw WorkCredentialError.localArchiveFailed }
             }
+        } else if isPhoto || offlineOnly {
+            throw WorkCredentialError.localArchiveFailed
         }
+
+        if offlineOnly {
+            return try await enqueueOfflineWorkCredential(
+                id: requestedID, name: name, originalName: originalName,
+                mime: mime, sizeBytes: bytes.count, ext: ext, isPhoto: isPhoto
+            )
+        }
+
+        do {
+            return try await performWorkCredentialUpload(
+                id: requestedID, name: name, originalName: originalName,
+                mime: mime, bytes: bytes, isPhoto: isPhoto, accessToken: accessToken
+            )
+        } catch is URLError {
+            return try await enqueueOfflineWorkCredential(
+                id: requestedID, name: name, originalName: originalName,
+                mime: mime, sizeBytes: bytes.count, ext: ext, isPhoto: isPhoto
+            )
+        }
+    }
+
+    func syncPendingWorkCredentialUpload(_ operation: OfflineOperation, token: String) async throws {
+        guard !offlineOnly, let offlineStore else { throw OfflineError.unavailable }
+        let pending = try JSONDecoder().decode(PendingWorkCredentialUpload.self, from: operation.body)
+        let key = WorkCredential.archiveKey(id: pending.id, size: pending.sizeBytes)
+        guard let url = try await offlineStore.assetURL(key: key, ext: pending.fileExtension, expectedSize: pending.sizeBytes) else {
+            throw OfflineError.unavailable
+        }
+        let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
+        _ = try await performWorkCredentialUpload(
+            id: pending.id, name: pending.name, originalName: pending.originalName,
+            mime: pending.mime, bytes: bytes, isPhoto: pending.isPhoto, accessToken: token
+        )
+    }
+
+    private func enqueueOfflineWorkCredential(
+        id: String, name: String, originalName: String, mime: String, sizeBytes: Int, ext: String, isPhoto: Bool
+    ) async throws -> WorkCredential {
+        guard let offlineStore else { throw OfflineError.unavailable }
+        let local = WorkCredential(
+            id: id, name: name, originalName: originalName, mime: mime, sizeBytes: sizeBytes, createdAt: .now
+        )
+        try? await offlineStore.rememberCredentialPhoto(local)
+        let payload = try JSONEncoder().encode(
+            PendingWorkCredentialUpload(
+                id: id, name: name, originalName: originalName,
+                mime: mime, sizeBytes: sizeBytes, fileExtension: ext, isPhoto: isPhoto
+            )
+        )
+        try await offlineStore.enqueueBinaryUpload(
+            id: id, path: "/work/credentials/upload/\(id)", body: payload, createdAt: local.createdAt
+        )
+        return local
+    }
+
+    private func performWorkCredentialUpload(
+        id requestedID: String, name: String, originalName: String, mime: String, bytes: Data, isPhoto: Bool, accessToken: String
+    ) async throws -> WorkCredential {
         let boundary = "MetaSelf-" + UUID().uuidString
         let filename = originalName.replacingOccurrences(of: "\\", with: "_")
             .replacingOccurrences(of: "\"", with: "_")

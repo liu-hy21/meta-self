@@ -45,7 +45,7 @@ struct PlayVideoScreen: View {
                 if playlist?.videos.isEmpty == true {
                     Text("还没有视频").foregroundStyle(.secondary)
                     Button("上传视频", systemImage: "square.and.arrow.up") { editor = .upload }
-                        .disabled(busy || !connectivity.isOnline)
+                        .disabled(busy)
                 }
                 ForEach(playlist?.videos ?? []) { video in
                     HStack(spacing: 12) {
@@ -80,7 +80,7 @@ struct PlayVideoScreen: View {
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("编辑\(video.title)")
-                        .disabled(busy || !connectivity.isOnline)
+                        .disabled(busy)
                     }
                 }
                 if let playlist, playlist.totalPages > 1 {
@@ -103,7 +103,7 @@ struct PlayVideoScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("上传视频", systemImage: "square.and.arrow.up") { editor = .upload }
-                .disabled(busy || !connectivity.isOnline)
+                .disabled(busy)
         }
         .task(id: session.dataRevision) { await reload() }
         .refreshable { await session.synchronize(); await reload() }
@@ -207,7 +207,7 @@ private struct PlayVideoEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(video == nil ? "上传" : "保存") { Task { await submit() } }
-                        .disabled(saving || !connectivity.isOnline || !isValid)
+                        .disabled(saving || !isValid)
                 }
             }
         }

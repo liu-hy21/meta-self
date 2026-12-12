@@ -78,6 +78,14 @@ extension APIClient {
                     _ = try await remote.ideaImageFile(idea, accessToken: token)
                 }
             }),
+            ("衣橱", {
+                guard try await remote.wardrobeAvailable(accessToken: token) else { return }
+                let items = try await remote.wardrobeItems(accessToken: token, refresh: true)
+                for item in items {
+                    try Task.checkCancellation()
+                    _ = try await remote.wardrobeImageFile(item, accessToken: token)
+                }
+            }),
             ("厨房", { _ = try await remote.kitchenWorkspace(accessToken: token) }),
             ("家务", { _ = try await remote.familyChores(accessToken: token) }),
             ("客服", { _ = try await remote.familySupport(accessToken: token) }),

@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 public struct WorkAsset: Codable, Identifiable, Sendable {
-    public static let maximumBytes = 50 * 1024 * 1024
+    public static let maximumBytes = 150 * 1024 * 1024
 
     public let id: String
     public let originalName: String
@@ -12,6 +12,12 @@ public struct WorkAsset: Codable, Identifiable, Sendable {
 
     public var fileExtension: String { (originalName as NSString).pathExtension.lowercased() }
     fileprivate var cacheKey: String { "work-asset/\(id)/\(sha256)" }
+    public static func isUploadPath(_ path: String) -> Bool { path.hasPrefix("/work/assets/upload/") }
+}
+
+private struct PendingWorkAssetUpload: Codable {
+    let operationID: UUID
+    let localItem: WorkAsset
 }
 
 public enum WorkAssetError: LocalizedError {
@@ -19,7 +25,7 @@ public enum WorkAssetError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidFile: "请选择名称有效、大小不超过 50 MB 的非空文件。"
+        case .invalidFile: "请选择名称有效、大小不超过 150 MB 的非空文件。"
         case .invalidDownload: "文件下载不完整，请重试。"
         case .notDownloaded: "此文件还未下载，联网后可保存到手机。"
         }
@@ -67,7 +73,6 @@ extension APIClient {
     }
 
     public func uploadWorkAsset(file: URL, operationID: UUID, accessToken: String) async throws -> WorkAsset {
-        if offlineOnly { throw OfflineError.unavailable }
         let scoped = file.startAccessingSecurityScopedResource()
         defer { if scoped { file.stopAccessingSecurityScopedResource() } }
 
@@ -79,6 +84,48 @@ extension APIClient {
             throw WorkAssetError.invalidFile
         }
 
+        // True offline-first: save locally & enqueue immediately (< 50ms); AppSession syncs in background when online.
+        return try await enqueueOfflineWorkAsset(file: file, name: name, size: size, operationID: operationID)
+    }
+
+    func syncPendingWorkAssetUpload(_ operation: OfflineOperation, token: String) async throws {
+        guard !offlineOnly, let offlineStore else { throw OfflineError.unavailable }
+        let pending = try JSONDecoder().decode(PendingWorkAssetUpload.self, from: operation.body)
+        let local = pending.localItem
+        guard let file = try await offlineStore.assetURL(key: local.cacheKey, ext: local.fileExtension, expectedSize: local.sizeBytes) else {
+            throw OfflineError.unavailable
+        }
+        _ = try await performWorkAssetUpload(
+            file: file, name: local.originalName, size: local.sizeBytes,
+            operationID: pending.operationID, accessToken: token, replacingLocalID: local.id
+        )
+    }
+
+    private func enqueueOfflineWorkAsset(file: URL, name: String, size: Int, operationID: UUID) async throws -> WorkAsset {
+        guard let offlineStore else { throw OfflineError.unavailable }
+        let sha256 = try workAssetDigest(file)
+        let localItem = WorkAsset(
+            id: "local-\(operationID.uuidString.lowercased())",
+            originalName: name,
+            sizeBytes: size,
+            sha256: sha256,
+            createdAt: .now
+        )
+        _ = try await offlineStore.saveAsset(source: file, key: localItem.cacheKey, ext: localItem.fileExtension)
+        try await offlineStore.rememberWorkAsset(localItem, replacingID: nil)
+        let payload = try JSONEncoder().encode(PendingWorkAssetUpload(operationID: operationID, localItem: localItem))
+        try await offlineStore.enqueueBinaryUpload(
+            id: operationID.uuidString.lowercased(),
+            path: "/work/assets/upload/\(operationID.uuidString.lowercased())",
+            body: payload,
+            createdAt: localItem.createdAt
+        )
+        return localItem
+    }
+
+    private func performWorkAssetUpload(
+        file: URL, name: String, size: Int, operationID: UUID, accessToken: String, replacingLocalID: String?
+    ) async throws -> WorkAsset {
         let headerCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         guard let encodedName = name.addingPercentEncoding(withAllowedCharacters: headerCharacters) else {
             throw WorkAssetError.invalidFile
@@ -99,7 +146,7 @@ extension APIClient {
             if item.sizeBytes == size, (try? workAssetDigest(file)) == item.sha256 {
                 _ = try? await offlineStore.saveAsset(source: file, key: item.cacheKey, ext: item.fileExtension)
             }
-            try? await offlineStore.rememberWorkAsset(item)
+            try? await offlineStore.rememberWorkAsset(item, replacingID: replacingLocalID)
             await offlineStore.noteRemoteMutation()
         }
         return item
@@ -156,19 +203,27 @@ extension APIClient {
 }
 
 extension OfflineStore {
-    fileprivate func rememberWorkAsset(_ item: WorkAsset) throws {
+    fileprivate func rememberWorkAsset(_ item: WorkAsset, replacingID: String?) throws {
         let key = Self.key(["work", "assets"])
-        guard let bytes = read(key),
-              var envelope = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
-              var assets = envelope["data"] as? [[String: Any]] else { return }
+        var envelope: [String: Any]
+        var assets: [[String: Any]]
+        if let bytes = read(key),
+           let parsed = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+           let list = parsed["data"] as? [[String: Any]] {
+            envelope = parsed
+            assets = list
+        } else {
+            envelope = [:]
+            assets = []
+        }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let record = try JSONSerialization.jsonObject(with: encoder.encode(item))
         guard let record = record as? [String: Any] else { return }
-        assets.removeAll { ($0["id"] as? String) == item.id }
+        assets.removeAll { ($0["id"] as? String) == item.id || (replacingID != nil && ($0["id"] as? String) == replacingID) }
         assets.insert(record, at: 0)
         envelope["data"] = assets
-        try save(JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys]), key: key)
+        try storeLocalResponse(JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys]), key: key)
     }
 }
 

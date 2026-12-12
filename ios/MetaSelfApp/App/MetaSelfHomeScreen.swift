@@ -50,24 +50,60 @@ enum HomeStyle {
 /// Unified OLED Tactile Glass (dark) & Alabaster Hardware (light) home canvas
 /// shared by Family, Play, and Personal home tabs.
 struct MetaSelfHomeCanvas<Content: View>: View {
+    @Environment(AppSession.self) private var session
     let title: String
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView {
             VStack(spacing: HomeStyle.gap) {
+                if session.isPresentationMode {
+                    HStack {
+                        Text(title)
+                            .font(.largeTitle.weight(.bold))
+                            .foregroundStyle(MetaSelfStyle.ink)
+                            .contentShape(Rectangle())
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("home-title-" + title)
+                            .onLongPressGesture(minimumDuration: 2.0) {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                Task { await session.authenticateAndExitPresentationMode() }
+                            }
+                        Spacer()
+                    }
+                    .padding(.top, 2)
+                    .padding(.bottom, 4)
+                }
+
                 content()
             }
             .padding(.horizontal, HomeStyle.gutter)
-            .padding(.top, 8)
+            .padding(.top, 4)
             .padding(.bottom, 36)
         }
         .scrollIndicators(.hidden)
         .background(MetaSelfStyle.background)
         .foregroundStyle(MetaSelfStyle.ink)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(MetaSelfStyle.background, for: .navigationBar)
+        .toolbar {
+            if !session.isPresentationMode {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            session.enterPresentationMode()
+                        }
+                    } label: {
+                        Image(systemName: "eye.slash")
+                            .foregroundStyle(MetaSelfStyle.ink)
+                    }
+                    .accessibilityLabel("进入展示模式")
+                    .accessibilityIdentifier("home-privacy-enter")
+                }
+            }
+        }
     }
 }
 

@@ -88,11 +88,9 @@ struct WorkAssetsScreen: View {
                     .contentShape(RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
-            .disabled(!online)
-            .opacity(online ? 1 : 0.55)
             .accessibilityIdentifier("work-assets-upload")
             if !online {
-                Label("离线可打开已下载的文件", systemImage: "wifi.slash")
+                Label("离线可上传文件，联网后自动同步", systemImage: "wifi.slash")
                     .font(.footnote).foregroundStyle(MetaSelfStyle.secondary)
             }
         }
@@ -224,7 +222,7 @@ private struct WorkAssetsUploadSheet: View {
                     Button("从「文件」选择", systemImage: "folder") { importing = true }
                         .disabled(progress != nil)
                         .accessibilityIdentifier("work-assets-picker")
-                    Text("支持 Word、PDF、HTML、ZIP 等格式，每个文件最多 50 MB。")
+                    Text("支持 Word、PDF、HTML、ZIP 等格式，每个文件最多 150 MB。")
                         .font(.footnote)
                         .foregroundStyle(MetaSelfStyle.secondary)
                 }.metaselfRowSurface()
@@ -254,8 +252,8 @@ private struct WorkAssetsUploadSheet: View {
                     Button("关闭") { dismiss() }.disabled(progress != nil)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("上传") { Task { await upload() } }
-                        .disabled(files.isEmpty || progress != nil || !online)
+                    Button(online ? "上传" : "离线保存") { Task { await upload() } }
+                        .disabled(files.isEmpty || progress != nil)
                 }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
@@ -274,7 +272,7 @@ private struct WorkAssetsUploadSheet: View {
     }
 
     private func upload() async {
-        guard progress == nil, online, let sessionID = session.sessionID else { return }
+        guard progress == nil, let sessionID = session.sessionID else { return }
         let pending = files
         defer { progress = nil }
         for (index, file) in pending.enumerated() {

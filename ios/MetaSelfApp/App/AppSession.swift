@@ -1,16 +1,104 @@
 import Foundation
+import LocalAuthentication
 import MetaSelfCore
 import Observation
 
-@MainActor @Observable
-final class AppSession {
-    private(set) var active: SavedSession?
-    private(set) var sessionID: UUID? {
-        didSet {
-            if sessionID != oldValue { showsPrivateDetails = false }
+enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
+    // 家庭
+    case kitchen, chores, support, renovation, gifts, householdAssets
+    // 玩转
+    case finance, workflow, english, places, quotes, wardrobe
+    // 个人
+    case body, mind, work, ideas, relation
+
+    var id: String { rawValue }
+
+    enum Section: String, CaseIterable, Identifiable {
+        case family, play, personal
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .family: "家庭"
+            case .play: "玩转"
+            case .personal: "个人"
+            }
         }
     }
-    private(set) var showsPrivateDetails = false
+
+    var section: Section {
+        switch self {
+        case .kitchen, .chores, .support, .renovation, .gifts, .householdAssets: .family
+        case .finance, .workflow, .english, .places, .quotes, .wardrobe: .play
+        case .body, .mind, .work, .ideas, .relation: .personal
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .kitchen: "厨房"
+        case .chores: "家务"
+        case .support: "客服"
+        case .renovation: "装修知识"
+        case .gifts: "礼物"
+        case .householdAssets: "家庭资产"
+        case .finance: "财商"
+        case .workflow: "全流程"
+        case .english: "英语"
+        case .places: "好吃加好玩"
+        case .quotes: "名言"
+        case .wardrobe: "衣橱"
+        case .body: "身体"
+        case .mind: "心态"
+        case .work: "工作"
+        case .ideas: "想法资产"
+        case .relation: "BC"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .kitchen: "fork.knife"
+        case .chores: "checklist"
+        case .support: "headphones"
+        case .renovation: "hammer"
+        case .gifts: "gift"
+        case .householdAssets: "square.grid.2x2"
+        case .finance: "chart.xyaxis.line"
+        case .workflow: "point.topleft.down.to.point.bottomright.curvepath"
+        case .english: "bubble.left.and.bubble.right"
+        case .places: "mappin.and.ellipse"
+        case .quotes: "quote.opening"
+        case .wardrobe: "hanger"
+        case .body: "waveform.path.ecg"
+        case .mind: "sun.horizon"
+        case .work: "briefcase"
+        case .ideas: "photo.stack"
+        case .relation: "person.2"
+        }
+    }
+
+    static let defaultHidden: Set<PrivacyCard> = [
+        .gifts, .householdAssets, .workflow, .work, .relation
+    ]
+
+    static func cards(in section: Section) -> [PrivacyCard] {
+        allCases.filter { $0.section == section }
+    }
+}
+
+@MainActor @Observable
+final class AppSession {
+    private static let presentationModeKey = "metaself.privacy.presentationMode.v1"
+    private static let hiddenCardsKey = "metaself.privacy.hiddenCards.v1"
+
+    private(set) var active: SavedSession?
+    private(set) var sessionID: UUID?
+    private(set) var isPresentationMode: Bool = UserDefaults.standard.bool(forKey: "metaself.privacy.presentationMode.v1")
+    private(set) var hiddenPrivacyCards: Set<PrivacyCard> = AppSession.loadHiddenCards()
+    private(set) var authenticatingPrivacy = false
+
+    /// Full mode shows all private details; Presentation mode restricts internal private data too.
+    var showsPrivateDetails: Bool { !isPresentationMode }
     private(set) var restored = false
     private(set) var restoreFailed = false
     private(set) var working = false
@@ -41,9 +129,70 @@ final class AppSession {
         return created
     }
 
-    func togglePrivateDetails() {
-        guard sessionID != nil else { return }
-        showsPrivateDetails.toggle()
+    private static func loadHiddenCards() -> Set<PrivacyCard> {
+        guard let data = UserDefaults.standard.data(forKey: hiddenCardsKey),
+              let decoded = try? JSONDecoder().decode(Set<PrivacyCard>.self, from: data) else {
+            return PrivacyCard.defaultHidden
+        }
+        return decoded
+    }
+
+    func isCardVisible(_ card: PrivacyCard) -> Bool {
+        !isPresentationMode || !hiddenPrivacyCards.contains(card)
+    }
+
+    func setCardHiddenInPresentationMode(_ card: PrivacyCard, hidden: Bool) {
+        if hidden {
+            hiddenPrivacyCards.insert(card)
+        } else {
+            hiddenPrivacyCards.remove(card)
+        }
+        if let data = try? JSONEncoder().encode(hiddenPrivacyCards) {
+            UserDefaults.standard.set(data, forKey: Self.hiddenCardsKey)
+        }
+    }
+
+    func resetPrivacyCardsToDefault() {
+        hiddenPrivacyCards = PrivacyCard.defaultHidden
+        if let data = try? JSONEncoder().encode(hiddenPrivacyCards) {
+            UserDefaults.standard.set(data, forKey: Self.hiddenCardsKey)
+        }
+    }
+
+    func enterPresentationMode() {
+        guard !isPresentationMode else { return }
+        isPresentationMode = true
+        UserDefaults.standard.set(true, forKey: Self.presentationModeKey)
+    }
+
+    func authenticateAndExitPresentationMode() async {
+        guard isPresentationMode, !authenticatingPrivacy else { return }
+        authenticatingPrivacy = true
+        defer { authenticatingPrivacy = false }
+
+        let context = LAContext()
+        context.localizedCancelTitle = "取消"
+        let reason = "验证面容 ID 以恢复完整模式"
+        var authError: NSError?
+
+        let policy: LAPolicy
+        if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError) {
+            policy = .deviceOwnerAuthenticationWithBiometrics
+        } else if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &authError) {
+            policy = .deviceOwnerAuthentication
+        } else {
+            return
+        }
+
+        do {
+            let success = try await context.evaluatePolicy(policy, localizedReason: reason)
+            if success {
+                isPresentationMode = false
+                UserDefaults.standard.set(false, forKey: Self.presentationModeKey)
+            }
+        } catch {
+            // Verification failed or cancelled: silently stay in presentation mode.
+        }
     }
 
     func restore() {
@@ -210,20 +359,33 @@ final class AppSession {
             syncStage = "上传本机修改"
             let pending = await offlineStore.status().pending
             // These new records do not depend on queued edits in other modules.
-            let independentWrites = pending.filter { IdeaAsset.isUploadPath($0.path) || $0.path == FamilyGift.key }
+            func isIndependent(_ operation: OfflineOperation) -> Bool {
+                IdeaAsset.isUploadPath(operation.path)
+                    || WardrobeItem.isUploadPath(operation.path)
+                    || WorkAsset.isUploadPath(operation.path)
+                    || operation.path.hasPrefix("/work/credentials/upload/")
+                    || operation.path.hasPrefix("/body/reimbursements/upload/")
+                    || operation.path.hasPrefix("/body/exams/upload/")
+                    || operation.path.hasPrefix("/play/videos/upload/")
+                    || operation.path.hasPrefix("/relation/photos/upload/")
+                    || operation.path == FamilyGift.key
+            }
+            let independentWrites = pending.filter(isIndependent)
             // Ledger revisions depend only on earlier ledger writes.
             let ledgerWrites = pending.filter { $0.path == "/finance/ledger" }
             let otherWrites = pending.filter {
-                $0.path != "/finance/ledger" && !IdeaAsset.isUploadPath($0.path) && $0.path != FamilyGift.key
+                $0.path != "/finance/ledger" && !isIndependent($0)
             }
             var placeSyncAvailability: [PlayPlaceCategory: PlayPlaceSyncSupport] = [:]
             var quoteSyncSupport: PlayQuoteSyncSupport?
             var ledgerAvailable: Bool?
             var ideasAvailable: Bool?
+            var wardrobeAvailable: Bool?
             var giftsAvailable: Bool?
             for operation in independentWrites + ledgerWrites + otherWrites {
                 guard identity == sessionID else { return }
                 let isIdeaUpload = IdeaAsset.isUploadPath(operation.path)
+                let isWardrobeUpload = WardrobeItem.isUploadPath(operation.path)
                 let isGift = operation.path == FamilyGift.key
                 if isGift {
                     if operation.problem != nil { continue }
@@ -238,6 +400,13 @@ final class AppSession {
                         ideasAvailable = try await remote.ideaAssetsAvailable(accessToken: account.credentials.accessToken)
                     }
                     guard ideasAvailable == true else { continue }
+                }
+                if isWardrobeUpload {
+                    if operation.problem != nil { continue }
+                    if wardrobeAvailable == nil {
+                        wardrobeAvailable = try await remote.wardrobeAvailable(accessToken: account.credentials.accessToken)
+                    }
+                    guard wardrobeAvailable == true else { continue }
                 }
                 if let category = PlayPlaceCategory(mutationPath: operation.path) {
                     // An older server can still sync the other modules while these records wait on-device.
@@ -269,7 +438,7 @@ final class AppSession {
                 } catch APIError.server(let status, _, let message, _) where (400..<500).contains(status) && status != 401 && status != 429 {
                     try await offlineStore.markProblem(operation.id, message: message)
                     if operation.path == "/finance/ledger" { ledgerAvailable = false; continue }
-                    if isIdeaUpload || isGift { continue }
+                    if isIndependent(operation) { continue }
                     break
                 }
             }

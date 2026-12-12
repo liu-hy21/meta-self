@@ -29,7 +29,7 @@ final class MetaSelfAppUITests: XCTestCase {
 
         tapWhenReady(app.tabBars.buttons["玩转"], in: app)
         XCTAssertTrue(app.navigationBars["玩转"].waitForExistence(timeout: 5))
-        for id in ["home-entry-财商", "home-entry-英语", "home-entry-好吃加好玩", "home-entry-名言"] {
+        for id in ["home-entry-财商", "home-entry-英语", "home-entry-好吃加好玩", "home-entry-名言", "home-entry-衣橱"] {
             XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5), "Missing \(id)")
             XCTAssertTrue(app.buttons[id].isHittable, "Not hittable \(id)")
         }
@@ -70,7 +70,7 @@ final class MetaSelfAppUITests: XCTestCase {
         capture("Home-Family-Open")
 
         tapWhenReady(app.tabBars.buttons["玩转"], in: app)
-        for id in ["home-entry-财商", "home-entry-全流程", "home-entry-英语", "home-entry-好吃加好玩", "home-entry-名言"] {
+        for id in ["home-entry-财商", "home-entry-全流程", "home-entry-英语", "home-entry-好吃加好玩", "home-entry-名言", "home-entry-衣橱"] {
             XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5), "Missing open-mode \(id)")
             XCTAssertTrue(app.buttons[id].isHittable, "Not hittable open-mode \(id)")
         }
@@ -2138,7 +2138,12 @@ final class MetaSelfAppUITests: XCTestCase {
                         XCTAssertEqual(tab.label, title)
                         tapWhenReady(tab, in: app)
                         XCTAssertTrue(tab.isSelected)
-                        XCTAssertTrue(app.staticTexts["play-workflow-section-" + id].exists)
+                        if id == "offline" {
+                            XCTAssertFalse(app.buttons["home-entry-穿搭"].exists)
+                            XCTAssertTrue(app.buttons["home-entry-搭讪"].exists)
+                        } else {
+                            XCTAssertTrue(app.staticTexts["play-workflow-section-" + id].exists)
+                        }
                     }
                 }
                 if ["厨房", "财商", "身体"].contains(entry) {
@@ -2155,6 +2160,69 @@ final class MetaSelfAppUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         app.navigationBars["设置"].buttons.firstMatch.tap()
         XCTAssertTrue(app.buttons["home-entry-BC"].exists)
+    }
+
+    func testWardrobeFromPlayHomeOffline() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-metaself.offlineMode", "YES"]
+        app.launch()
+        if app.secureTextFields["输入密码"].waitForExistence(timeout: 3) {
+            let file = "/tmp/metaself-ios-ui-password"
+            guard let password = try? String(contentsOfFile: file, encoding: .utf8), !password.isEmpty else {
+                throw XCTSkip("需要已登录的模拟器或本机临时测试凭据。")
+            }
+            enter(password.trimmingCharacters(in: .newlines), into: app.secureTextFields["输入密码"])
+            tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "登录")).firstMatch, in: app)
+        }
+        tapWhenReady(app.tabBars.buttons["玩转"], in: app)
+        let wardrobe = app.buttons["home-entry-衣橱"]
+        XCTAssertTrue(wardrobe.waitForExistence(timeout: 5))
+        tapWhenReady(wardrobe, in: app)
+        XCTAssertTrue(app.navigationBars["衣橱"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["wardrobe-tab-items"].isSelected)
+        let filter = app.buttons["wardrobe-filter"]
+        tapWhenReady(filter, in: app)
+        tapWhenReady(app.buttons["鞋子"], in: app)
+        XCTAssertTrue(filter.label.contains("鞋子"))
+        tapWhenReady(app.buttons["wardrobe-add"], in: app)
+        XCTAssertTrue(app.navigationBars["添加衣物"].exists)
+        XCTAssertTrue(app.buttons["wardrobe-import-category"].label.contains("鞋子"))
+        tapWhenReady(app.buttons["取消"], in: app)
+        tapWhenReady(app.buttons["wardrobe-tab-guide"], in: app)
+        XCTAssertFalse(app.buttons["outfit-season-spring"].exists)
+        XCTAssertFalse(app.buttons["outfit-season-autumn"].exists)
+        tapWhenReady(app.buttons["outfit-season-transitional"], in: app)
+        tapWhenReady(app.buttons["outfit-transitional-look"], in: app)
+        tapWhenReady(app.buttons["春日叠穿"], in: app)
+        XCTAssertTrue(app.buttons["outfit-piece-top"].label.contains("橄榄绿工装夹克"))
+        tapWhenReady(app.buttons["outfit-transitional-look"], in: app)
+        tapWhenReady(app.buttons["秋日暖调"], in: app)
+        XCTAssertTrue(app.buttons["outfit-piece-top"].label.contains("深咖麂皮夹克"))
+
+        let looks = [
+            ("summer", "象牙白亚麻混纺衬衫", "炭灰轻薄直筒裤", "深棕乐福鞋"),
+            ("winter", "炭黑中款羽绒服", "暖灰直筒厚裤", "黑色厚底皮靴")
+        ]
+        for (season, top, trousers, shoes) in looks {
+            let tab = app.buttons["outfit-season-" + season]
+            tapWhenReady(tab, in: app)
+            XCTAssertTrue(tab.isSelected)
+            for (role, piece) in zip(["top", "trousers", "shoes"], [top, trousers, shoes]) {
+                XCTAssertTrue(app.buttons["outfit-piece-" + role].label.contains(piece))
+            }
+            let capture = XCTAttachment(screenshot: app.screenshot())
+            capture.name = "Outfit-" + season
+            capture.lifetime = .keepAlways
+            add(capture)
+        }
+        let shoe = app.buttons["outfit-piece-shoes"]
+        tapWhenReady(shoe, in: app)
+        XCTAssertTrue(shoe.isSelected)
+        XCTAssertTrue(app.staticTexts["outfit-piece-advice"].label.contains("橡胶底"))
+        for _ in 0..<5 where !app.staticTexts["配饰"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["帽子"].isHittable)
+        XCTAssertTrue(app.staticTexts["配饰"].isHittable)
     }
 
     /// Run with an accessibility content size to verify the two-column layout becomes a list.

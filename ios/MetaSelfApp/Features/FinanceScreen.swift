@@ -1099,23 +1099,6 @@ struct FinanceModelSettingsScreen: View {
         }.financeSurface()
         .navigationTitle("模型设置")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if showsPrivateViewControl {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        session.togglePrivateDetails()
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    } label: {
-                        Image(systemName: session.showsPrivateDetails ? "shield.fill" : "shield")
-                            .foregroundStyle(session.showsPrivateDetails ? MetaSelfStyle.mint : MetaSelfStyle.secondary)
-                    }
-                    .accessibilityLabel("安全模式")
-                    .accessibilityValue(session.showsPrivateDetails ? "开放模式" : "隐私模式")
-                    .accessibilityAddTraits(session.showsPrivateDetails ? .isSelected : [])
-                    .accessibilityIdentifier("model-private-view")
-                }
-            }
-        }
         .task(id: session.dataRevision) { await load() }
     }
 

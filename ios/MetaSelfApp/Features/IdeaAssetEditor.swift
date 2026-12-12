@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 struct IdeaAssetEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selection: PhotosPickerItem?
-    @State private var image: PreparedImage?
+    @State private var image: PreparedGalleryImage?
     @State private var text = ""
     @State private var preparing = false
     @State private var saving = false
@@ -116,7 +116,7 @@ struct IdeaAssetEditor: View {
                 throw IdeaAssetError.invalidImage
             }
             let url = file.url
-            let prepared = try await Task.detached(priority: .userInitiated) { try PreparedImage.read(url) }.value
+            let prepared = try await Task.detached(priority: .userInitiated) { try PreparedGalleryImage.read(url) }.value
             defer { withExtendedLifetime(file) {} }
             try Task.checkCancellation()
             image = prepared
@@ -140,10 +140,10 @@ struct IdeaAssetEditor: View {
     }
 }
 
-private struct PreparedImage: Sendable {
+struct PreparedGalleryImage: Sendable {
     let preview: CGImage
     let bytes: Data
-    let format: IdeaAsset.Format
+    let format: GalleryImageFormat
 
     nonisolated static func read(_ url: URL) throws -> Self {
         let input = try Data(contentsOf: url, options: .mappedIfSafe)

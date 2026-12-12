@@ -2,302 +2,566 @@ import MetaSelfCore
 import SwiftData
 import SwiftUI
 
+// MARK: - Data Model
+
+enum MindKnotStatus: String, CaseIterable, Codable, Identifiable {
+    case unresolved
+    case easing
+    case resolved
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .unresolved: "未解开"
+        case .easing: "逐渐释怀"
+        case .resolved: "已解开"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .unresolved: MetaSelfStyle.hardwareRed
+        case .easing: MetaSelfStyle.amber
+        case .resolved: MetaSelfStyle.mint
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .unresolved: "circle.dashed"
+        case .easing: "sun.haze"
+        case .resolved: "checkmark.circle.fill"
+        }
+    }
+}
+
+struct MindKnot: Codable, Identifiable, Equatable {
+    var id: String = UUID().uuidString.lowercased()
+    var title: String
+    var occurredAt: Date
+    var status: MindKnotStatus
+    var descriptionText: String
+    var analysis: String
+    var insight: String
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(
+        id: String = UUID().uuidString.lowercased(),
+        title: String = "",
+        occurredAt: Date = .now,
+        status: MindKnotStatus = .unresolved,
+        descriptionText: String = "",
+        analysis: String = "",
+        insight: String = "",
+        createdAt: Date = .now,
+        updatedAt: Date = .now
+    ) {
+        self.id = id
+        self.title = title
+        self.occurredAt = occurredAt
+        self.status = status
+        self.descriptionText = descriptionText
+        self.analysis = analysis
+        self.insight = insight
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    var hasAnalysis: Bool { !analysis.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var hasInsight: Bool { !insight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+// MARK: - Main Screen
+
 @MainActor
 struct MindWorkspaceScreen: View {
     @Environment(AppSession.self) private var session
-    @Environment(Connectivity.self) private var connectivity
     @Environment(\.modelContext) private var modelContext
-    @State private var workspace: MindWorkspace?
-    @State private var editor: MindEditor.Kind?
-    @State private var loading = false
-    @State private var revision = 0
-    @State private var message: String?
+
+    @State private var knots: [MindKnot] = []
+    @State private var filter: MindKnotStatus = .unresolved
+    @State private var creating = false
+    @State private var loaded = false
+
+    private var cacheScope: String {
+        let scope = session.active?.scope ?? "local"
+        return "mind:knots:\(scope)"
+    }
+
+    private var filteredKnots: [MindKnot] {
+        knots
+            .filter { $0.status == filter }
+            .sorted { lhs, rhs in
+                if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
+                return lhs.createdAt > rhs.createdAt
+            }
+    }
+
+    private func count(for status: MindKnotStatus) -> Int {
+        knots.filter { $0.status == status }.count
+    }
+
+    private func tabTitle(for status: MindKnotStatus) -> String {
+        let n = count(for: status)
+        return n > 0 ? "\(status.title) \(n)" : status.title
+    }
 
     var body: some View {
-        List {
-            if let message {
-                Section {
-                    Text(message)
-                    Button("重试") { Task { await load() } }.disabled(loading)
-                }.metaselfRowSurface()
+        VStack(spacing: 0) {
+            TactileSlidingTabs(
+                options: MindKnotStatus.allCases,
+                selection: filter,
+                title: { tabTitle(for: $0) },
+                dotColor: { $0.tint },
+                identifier: { "mind-filter-" + $0.rawValue }
+            ) { next in
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    filter = next
+                }
             }
-            if !connectivity.isOnline {
-                Label("离线 · 显示上次载入的内容", systemImage: "wifi.slash").foregroundStyle(.secondary)
-            }
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.vertical, 10)
 
-            if let workspace {
-                Section("心态日志") {
-                    Button("写一条") { editor = .log }.disabled(loading)
-                    if workspace.logs.isEmpty {
-                        Text("还没有心态日志").foregroundStyle(.secondary)
-                    }
-                    ForEach(workspace.logs) { log in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(log.writtenOn, format: .dateTime.year().month().day().hour().minute())
-                                .font(.caption).foregroundStyle(.secondary)
-                            if let emotion = log.emotion { value("情绪", emotion) }
-                            if let psyche = log.psyche { value("心理", psyche) }
+            ScrollView {
+                LazyVStack(spacing: HomeStyle.gap) {
+                    ForEach(filteredKnots) { knot in
+                        NavigationLink {
+                            MindKnotDetailScreen(
+                                knot: knot,
+                                onUpdate: { updated in upsert(updated) },
+                                onDelete: { id in delete(id) }
+                            )
+                        } label: {
+                            MindKnotRowCard(knot: knot)
                         }
-                        .padding(.vertical, 4)
+                        .buttonStyle(MetaSelfHomePressStyle())
+                        .accessibilityIdentifier("mind-knot-" + knot.id)
                     }
-                    if workspace.hasMore {
-                        Button("加载更多") { Task { await load(page: workspace.page + 1) } }
-                            .disabled(loading)
-                    }
-                }.metaselfRowSurface()
+                }
+                .padding(.horizontal, HomeStyle.gutter)
+                .padding(.top, 4)
+                .padding(.bottom, 36)
             }
-            if let workspace {
-                Section("情绪") {
-                    value("常见情绪", workspace.profile?.emotionWords)
-                    value("通常强度", workspace.profile?.emotionLevel.map(String.init))
-                    Button("修改情绪") { editor = .emotion }.disabled(loading)
-                }.metaselfRowSurface()
-                Section("心理") {
-                    value("当前状态", workspace.profile?.psycheNote)
-                    value("主要压力", workspace.profile?.stressNote)
-                    Button("修改心理") { editor = .psyche }.disabled(loading)
-                }.metaselfRowSurface()
-            } else if loading {
-                ProgressView("正在载入心态")
-            }
-
-            NavigationLink("NPD · 识别与应对") { MindGuideScreen() }
-
-        }.metaselfSurface()
+        }
+        .metaselfSurface()
         .navigationTitle("心态")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await session.synchronize(); await load() }
-        .task(id: session.dataRevision) { await load() }
-        .onChange(of: connectivity.isOnline) { _, online in if online { Task { await load() } } }
-        .sheet(item: $editor) { kind in
-            MindEditor(kind: kind, profile: workspace?.profile, onSaved: apply)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("记录心结", systemImage: "plus") { creating = true }
+                    .labelStyle(.iconOnly)
+                    .accessibilityIdentifier("mind-knot-add")
+            }
+        }
+        .sheet(isPresented: $creating) {
+            MindKnotCreateSheet { newKnot in
+                upsert(newKnot)
+            }
+        }
+        .task(id: cacheScope) {
+            loadKnots()
         }
     }
 
-    private func value(_ label: String, _ text: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(text ?? "未填").fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func load(page: Int = 1) async {
-        guard let active = session.active, let sessionID = session.sessionID, !loading else { return }
-        let scope = "mind:\(active.scope)"
+    private func loadKnots() {
         let cache = AppCache(context: modelContext)
-        let initialRevision = revision
-        if workspace == nil { workspace = try? cache.load(MindWorkspace.self, scope: scope) }
-        loading = true
-        message = nil
-        defer { loading = false }
-        do {
-            var incoming = try await session.authorized { api, token in
-                try await api.mindWorkspace(page: page, accessToken: token)
-            }
-            try Task.checkCancellation()
-            guard sessionID == session.sessionID, initialRevision == revision else { return }
-            if page == 1 {
-                workspace = incoming
-                store(incoming, scope: scope)
-            } else if let previous = workspace {
-                let known = Set(previous.logs.map(\.id))
-                incoming.logs = previous.logs + incoming.logs.filter { !known.contains($0.id) }
-                workspace = incoming
-            }
-        } catch {
-            if !Task.isCancelled && sessionID == session.sessionID && initialRevision == revision {
-                message = appErrorMessage(error)
-            }
-        }
+        knots = (try? cache.load([MindKnot].self, scope: cacheScope)) ?? []
+        loaded = true
     }
 
-    private func apply(_ result: MindSave) {
-        guard var current = workspace, let active = session.active else { return }
-        revision += 1
-        message = nil
-        switch result {
-        case .profile(let profile):
-            current.profile = profile
-        case .log(let log):
-            current.logs.insert(log, at: 0)
-        }
-        workspace = current
-        current.hasMore = current.hasMore || current.logs.count > 30
-        current.logs = Array(current.logs.prefix(30))
-        current.page = 1
-        store(current, scope: "mind:\(active.scope)")
+    private func persist() {
+        let cache = AppCache(context: modelContext)
+        try? cache.save(knots, scope: cacheScope)
     }
 
-    private func store(_ value: MindWorkspace, scope: String) {
-        do {
-            try AppCache(context: modelContext).save(value, scope: scope)
-        } catch {
-            message = "无法更新本机的心态缓存。"
+    private func upsert(_ knot: MindKnot) {
+        if let idx = knots.firstIndex(where: { $0.id == knot.id }) {
+            knots[idx] = knot
+        } else {
+            knots.insert(knot, at: 0)
+        }
+        persist()
+    }
+
+    private func delete(_ id: String) {
+        knots.removeAll { $0.id == id }
+        persist()
+    }
+}
+
+// MARK: - List Row Card
+
+private struct MindKnotRowCard: View {
+    let knot: MindKnot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(knot.title)
+                .font(.headline)
+                .foregroundStyle(MetaSelfStyle.ink)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !knot.descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(knot.descriptionText)
+                    .font(.subheadline)
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
+
+            Label {
+                Text(knot.occurredAt, format: .dateTime.year().month().day())
+                    .font(.caption.monospacedDigit())
+            } icon: {
+                Image(systemName: "calendar")
+                    .font(.caption2)
+            }
+            .foregroundStyle(MetaSelfStyle.secondary)
+        }
+        .padding(HomeStyle.inset + 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.canvasRadius, ambientGlow: knot.status.tint)
+    }
+}
+
+private struct MindKnotStatusBadge: View {
+    let status: MindKnotStatus
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(status.tint)
+                .frame(width: 6, height: 6)
+            Text(status.title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(status.tint)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(status.tint.opacity(0.12), in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(status.tint.opacity(0.32), lineWidth: 0.7)
         }
     }
 }
 
-private enum MindSave {
-    case profile(MindProfile)
-    case log(MindLog)
-}
+// MARK: - Detail Screen
 
-private struct MindEditor: View {
-    enum Kind: String, Identifiable {
-        case emotion = "修改情绪", psyche = "修改心理", log = "写心态日志"
-        var id: String { rawValue }
-    }
-
-    @Environment(AppSession.self) private var session
+private struct MindKnotDetailScreen: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var first: String
-    @State private var second: String
-    @State private var level: Int?
-    @State private var dirty = false
-    @State private var confirmingDiscard = false
-    @State private var saving = false
-    @State private var message: String?
-    let kind: Kind
-    let onSaved: (MindSave) -> Void
+    @State var knot: MindKnot
+    let onUpdate: (MindKnot) -> Void
+    let onDelete: (String) -> Void
 
-    init(kind: Kind, profile: MindProfile?, onSaved: @escaping (MindSave) -> Void) {
-        self.kind = kind
-        self.onSaved = onSaved
-        _first = State(initialValue: kind == .emotion ? profile?.emotionWords ?? "" : kind == .psyche ? profile?.psycheNote ?? "" : "")
-        _second = State(initialValue: kind == .psyche ? profile?.stressNote ?? "" : "")
-        _level = State(initialValue: profile?.emotionLevel)
+    @State private var editing = false
+    @State private var confirmingDelete = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: HomeStyle.gap) {
+                // Header card: Title, Occurred Date, Quick Status Switcher
+                TactileCard(radius: HomeStyle.canvasRadius, padding: HomeStyle.inset, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .top, spacing: 10) {
+                            Text(knot.title)
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(MetaSelfStyle.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            MindKnotStatusBadge(status: knot.status)
+                        }
+                        HStack(spacing: 6) {
+                            Image(systemName: "calendar")
+                                .font(.caption)
+                            Text("产生时间：\(knot.occurredAt.formatted(date: .numeric, time: .omitted))")
+                                .font(.caption.monospacedDigit())
+                        }
+                        .foregroundStyle(MetaSelfStyle.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("心结状态")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(MetaSelfStyle.secondary)
+                        TactileSlidingTabs(
+                            options: MindKnotStatus.allCases,
+                            selection: knot.status,
+                            title: { $0.title },
+                            dotColor: { $0.tint },
+                            identifier: { "mind-detail-status-" + $0.rawValue }
+                        ) { next in
+                            guard next != knot.status else { return }
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                knot.status = next
+                                knot.updatedAt = .now
+                            }
+                            onUpdate(knot)
+                        }
+                    }
+                }
+
+                // 1. 心结描述
+                sectionCard(
+                    title: "心结描述",
+                    subtitle: "事件背景与内心感受",
+                    content: knot.descriptionText,
+                    emptyHint: "暂未填写事件背景与内心感受",
+                    actionTitle: "编辑描述"
+                )
+
+                // 2. 心结分析
+                sectionCard(
+                    title: "心结分析",
+                    subtitle: "真正困扰自己的原因",
+                    content: knot.analysis,
+                    emptyHint: "随着思考逐步补充真正困扰自己的核心与深层原因",
+                    actionTitle: "补充分析"
+                )
+
+                // 3. 解结感悟
+                sectionCard(
+                    title: "解结感悟",
+                    subtitle: "解决方式、认知改变与最终感悟",
+                    content: knot.insight,
+                    emptyHint: "记录应对方式、认知转变与释怀后的最终感悟",
+                    actionTitle: "写下感悟"
+                )
+
+                Button(role: .destructive) {
+                    confirmingDelete = true
+                } label: {
+                    HStack {
+                        Spacer()
+                        Label("删除这条心结", systemImage: "trash")
+                            .font(.subheadline.weight(.medium))
+                        Spacer()
+                    }
+                    .foregroundStyle(MetaSelfStyle.hardwareRed)
+                    .frame(minHeight: 46)
+                    .tactileSurface(MetaSelfStyle.surface, radius: 14)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 36)
+        }
+        .metaselfSurface()
+        .navigationTitle("心结详情")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("编辑") { editing = true }
+                    .accessibilityIdentifier("mind-knot-edit")
+            }
+        }
+        .sheet(isPresented: $editing) {
+            MindKnotEditorSheet(knot: knot) { updated in
+                knot = updated
+                onUpdate(updated)
+            }
+        }
+        .confirmationDialog("确定删除这条心结吗？", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                onDelete(knot.id)
+                dismiss()
+            }
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    private func sectionCard(
+        title: String,
+        subtitle: String,
+        content: String,
+        emptyHint: String,
+        actionTitle: String
+    ) -> some View {
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        return TactileCard(radius: HomeStyle.canvasRadius, padding: HomeStyle.inset, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(MetaSelfStyle.ink)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                Spacer()
+            }
+
+            if trimmed.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(emptyHint)
+                        .font(.subheadline)
+                        .foregroundStyle(MetaSelfStyle.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(actionTitle) { editing = true }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .tactileRecessed(radius: 10)
+                }
+            } else {
+                Text(trimmed)
+                    .font(.subheadline)
+                    .foregroundStyle(MetaSelfStyle.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
+// MARK: - Create Sheet (Minimal: Title + Description only)
+
+private struct MindKnotCreateSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var descriptionText = ""
+    @State private var occurredAt: Date = .now
+
+    let onCreate: (MindKnot) -> Void
+
+    private var canSave: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                switch kind {
-                case .emotion:
-                    TextField("常见情绪", text: $first, axis: .vertical)
-                        .lineLimit(3...6).accessibilityIdentifier("常见情绪")
-                    Picker("通常强度", selection: $level) {
-                        Text("未填").tag(Int?.none)
-                        ForEach(1...5, id: \.self) { Text(String($0)).tag(Int?.some($0)) }
-                    }
-                case .psyche:
-                    TextField("当前状态", text: $first, axis: .vertical).lineLimit(3...6)
-                    TextField("主要压力", text: $second, axis: .vertical).lineLimit(3...6)
-                case .log:
-                    TextField("情绪", text: $first, axis: .vertical).lineLimit(3...6)
-                    TextField("心理", text: $second, axis: .vertical).lineLimit(3...6)
+                Section {
+                    TextField("一句话概括困扰", text: $title)
+                        .accessibilityIdentifier("mind-create-title")
+                } header: {
+                    Text("心结名称")
                 }
-                if let message { Text(message).foregroundStyle(.secondary) }
-            }.metaselfSurface()
-            .disabled(saving)
-            .navigationTitle(kind.rawValue)
+
+                Section {
+                    TextEditor(text: $descriptionText)
+                        .frame(minHeight: 130)
+                        .accessibilityIdentifier("mind-create-description")
+                } header: {
+                    Text("心结描述")
+                } footer: {
+                    Text("记录事件背景与内心感受即可，心结分析与解结感悟可随着思考逐步完善。")
+                }
+
+                Section("产生时间") {
+                    DatePicker("产生时间", selection: $occurredAt, displayedComponents: .date)
+                        .labelsHidden()
+                }
+            }
+            .navigationTitle("记录心结")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") {
-                        if dirty { confirmingDiscard = true } else { dismiss() }
-                    }.disabled(saving)
+                    Button("取消") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "保存中…" : "保存") { Task { await save() } }
-                        .disabled(saving || emptyLog)
+                    Button("保存") {
+                        let now = Date.now
+                        let knot = MindKnot(
+                            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                            occurredAt: occurredAt,
+                            status: .unresolved,
+                            descriptionText: descriptionText.trimmingCharacters(in: .whitespacesAndNewlines),
+                            analysis: "",
+                            insight: "",
+                            createdAt: now,
+                            updatedAt: now
+                        )
+                        onCreate(knot)
+                        dismiss()
+                    }
+                    .disabled(!canSave)
+                    .accessibilityIdentifier("mind-create-save")
                 }
             }
-            .draftDismissProtection(dirty: dirty, busy: saving, confirming: $confirmingDiscard) { dismiss() }
-            .onChange(of: first) { _, _ in dirty = true }
-            .onChange(of: second) { _, _ in dirty = true }
-            .onChange(of: level) { _, _ in dirty = true }
-        }
-    }
-
-    private var emptyLog: Bool {
-        kind == .log && first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && second.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    @MainActor
-    private func save() async {
-        guard !saving, let sessionID = session.sessionID else { return }
-        saving = true
-        message = nil
-        defer { saving = false }
-        do {
-            let result: MindSave
-            switch kind {
-            case .emotion:
-                let profile = try await session.authorized { try await $0.saveMindProfile(.emotion(words: first, level: level), accessToken: $1) }
-                result = .profile(profile)
-            case .psyche:
-                let profile = try await session.authorized { try await $0.saveMindProfile(.psyche(note: first, stress: second), accessToken: $1) }
-                result = .profile(profile)
-            case .log:
-                let log = try await session.authorized { try await $0.addMindLog(emotion: first, psyche: second, accessToken: $1) }
-                result = .log(log)
-            }
-            guard sessionID == session.sessionID else { return }
-            onSaved(result)
-            dismiss()
-        } catch {
-            message = appErrorMessage(error)
         }
     }
 }
 
-private struct MindGuideScreen: View {
-    private let guide = try? MindGuide.load()
+// MARK: - Full Editor Sheet (Progressive Refinement)
 
-    var body: some View {
-        Group {
-            if let guide {
-                ScrollViewReader { proxy in
-                    List {
-                        Section {
-                            Text(guide.introduction)
-                            Button("查看应对") { proxy.scrollTo("response", anchor: .top) }
-                        }.metaselfRowSurface()
-                        Section("对他人的伤害") { reading(guide.harm) }.metaselfRowSurface()
-                        Section("症状与特征") {
-                            reading(guide.traits)
-                            Text(guide.traitsNote).font(.footnote).foregroundStyle(.secondary)
-                        }.metaselfRowSurface()
-                        Section("如何识别") { reading(guide.recognition) }.metaselfRowSurface()
-                        Section {
-                            ForEach(guide.responses, id: \.self) { row in
-                                if row.count == 3 {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        Text(row[0]).font(.headline)
-                                        Text("“\(row[1])”").textSelection(.enabled)
-                                        Text(row[2]).foregroundStyle(.secondary)
-                                    }
-                                    .padding(.vertical, 4)
-                                }
-                            }
-                            DisclosureGroup("出现威胁、跟踪或暴力时") { Text(guide.safety) }
-                        } header: {
-                            Text("应对与反击").id("response")
-                        }
-                        Section {
-                            DisclosureGroup("参考资料") {
-                                ForEach(guide.references, id: \.url) { reference in
-                                    Link(reference.title, destination: reference.url)
-                                }
-                            }
-                        }.metaselfRowSurface()
-                    }.metaselfSurface()
-                }
-            } else {
-                ContentUnavailableView("无法载入专题", systemImage: "book.closed")
-            }
-        }
-        .metaselfSurface()
-        .navigationTitle("NPD · 识别与应对")
-        .navigationBarTitleDisplayMode(.inline)
+private struct MindKnotEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: MindKnot
+
+    let onSave: (MindKnot) -> Void
+
+    init(knot: MindKnot, onSave: @escaping (MindKnot) -> Void) {
+        _draft = State(initialValue: knot)
+        self.onSave = onSave
     }
 
-    private func reading(_ rows: [[String]]) -> some View {
-        ForEach(rows, id: \.self) { row in
-            if row.count == 2 {
-                DisclosureGroup(row[0]) {
-                    Text(row[1]).foregroundStyle(.secondary)
+    private var canSave: Bool {
+        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !draft.descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("基础信息") {
+                    TextField("一句话概括困扰", text: $draft.title)
+                    DatePicker("产生时间", selection: $draft.occurredAt, displayedComponents: .date)
+                    Picker("心结状态", selection: $draft.status) {
+                        ForEach(MindKnotStatus.allCases) { status in
+                            Text(status.title).tag(status)
+                        }
+                    }
+                }
+
+                Section {
+                    TextEditor(text: $draft.descriptionText)
+                        .frame(minHeight: 110)
+                } header: {
+                    Text("心结描述")
+                } footer: {
+                    Text("事件背景与内心感受")
+                }
+
+                Section {
+                    TextEditor(text: $draft.analysis)
+                        .frame(minHeight: 110)
+                } header: {
+                    Text("心结分析")
+                } footer: {
+                    Text("真正困扰自己的原因")
+                }
+
+                Section {
+                    TextEditor(text: $draft.insight)
+                        .frame(minHeight: 110)
+                } header: {
+                    Text("解结感悟")
+                } footer: {
+                    Text("解决方式、认知改变与最终感悟")
+                }
+            }
+            .navigationTitle("完善心结")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        var updated = draft
+                        updated.title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        updated.descriptionText = draft.descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        updated.analysis = draft.analysis.trimmingCharacters(in: .whitespacesAndNewlines)
+                        updated.insight = draft.insight.trimmingCharacters(in: .whitespacesAndNewlines)
+                        updated.updatedAt = .now
+                        onSave(updated)
+                        dismiss()
+                    }
+                    .disabled(!canSave)
                 }
             }
         }

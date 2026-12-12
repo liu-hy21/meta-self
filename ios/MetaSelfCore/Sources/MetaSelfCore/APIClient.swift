@@ -123,7 +123,64 @@ public struct APIClient: Sendable {
         try await send(["relation", "recent"], accessToken: accessToken)
     }
 
+    private struct PendingRelationPhotoUpload: Codable {
+        let localID: String
+        let personId: String
+        let caption: String
+        let clientOperationId: UUID
+        let livePhoto: RelationLivePhotoFormat?
+    }
+
     public func uploadRelationPhoto(_ draft: RelationPhotoDraft, accessToken: String) async throws -> RelationPhotoSummary {
+        if offlineOnly {
+            return try await enqueueOfflineRelationPhoto(draft)
+        }
+        do {
+            return try await performRelationPhotoUpload(draft, accessToken: accessToken)
+        } catch is URLError {
+            return try await enqueueOfflineRelationPhoto(draft)
+        }
+    }
+
+    func syncPendingRelationPhotoUpload(_ operation: OfflineOperation, token: String) async throws {
+        guard !offlineOnly, let offlineStore else { throw OfflineError.unavailable }
+        let pending = try JSONDecoder().decode(PendingRelationPhotoUpload.self, from: operation.body)
+        guard let url = try await offlineStore.assetURL(key: "relation-photo/" + pending.localID, ext: "image") else {
+            throw OfflineError.unavailable
+        }
+        let jpeg = try Data(contentsOf: url, options: .mappedIfSafe)
+        let draft = RelationPhotoDraft(
+            personId: pending.personId, jpeg: jpeg, caption: pending.caption, livePhoto: pending.livePhoto
+        )
+        _ = try await performRelationPhotoUpload(draft, accessToken: token)
+    }
+
+    private func enqueueOfflineRelationPhoto(_ draft: RelationPhotoDraft) async throws -> RelationPhotoSummary {
+        guard let offlineStore else { throw OfflineError.unavailable }
+        let localID = "local-\(draft.clientOperationId.uuidString.lowercased())"
+        try await offlineStore.saveAsset(data: draft.jpeg, key: "relation-photo/" + localID, ext: "image")
+        let payload = try JSONEncoder().encode(
+            PendingRelationPhotoUpload(
+                localID: localID, personId: draft.personId, caption: draft.caption,
+                clientOperationId: draft.clientOperationId, livePhoto: draft.livePhoto
+            )
+        )
+        try await offlineStore.enqueueBinaryUpload(
+            id: draft.clientOperationId.uuidString.lowercased(),
+            path: "/relation/photos/upload/\(draft.clientOperationId.uuidString.lowercased())",
+            body: payload,
+            createdAt: .now
+        )
+        return RelationPhotoSummary(
+            id: localID,
+            caption: draft.caption,
+            createdAt: .now,
+            person: RelationPersonSummary(id: draft.personId, name: ""),
+            livePhoto: draft.livePhoto
+        )
+    }
+
+    private func performRelationPhotoUpload(_ draft: RelationPhotoDraft, accessToken: String) async throws -> RelationPhotoSummary {
         let boundary = UUID().uuidString
         var liveFiles: RelationLivePhotoFiles?
         if let format = draft.livePhoto {

@@ -135,6 +135,7 @@ model User {
   workInfoLogs          WorkInfoLog[]
   workCredentials       WorkCredential[]
   ideaAssets            IdeaAsset[]
+  wardrobeItems         WardrobeItem[]
   gifts                 FamilyGift[]
   workAssets            WorkAsset[]
   relationProfile       RelationProfile?
@@ -603,6 +604,22 @@ model IdeaAsset {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   id        String   @db.Char(36)
   text      String   @db.Text
+  mime      String   @db.VarChar(16)
+  sizeBytes Int
+  sha256    String   @db.Char(64)
+  image     Bytes    @db.MediumBlob
+  createdAt DateTime
+
+  @@id([userId, id])
+  @@index([userId, createdAt])
+}
+
+model WardrobeItem {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String   @db.Char(36)
+  category  String   @db.VarChar(16)
+  name      String?  @db.VarChar(60)
   mime      String   @db.VarChar(16)
   sizeBytes Int
   sha256    String   @db.Char(64)
