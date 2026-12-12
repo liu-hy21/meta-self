@@ -204,9 +204,15 @@ final class AppSession {
         defer { restored = true }
         restoreFailed = false
         do {
-            guard let saved = try vault.read() else {
+            guard var saved = try vault.read() else {
                 message = nil
                 return
+            }
+            if let configured = Bundle.main.object(forInfoDictionaryKey: "MetaSelfServerURL") as? String,
+               let configuredURL = try? normalizedAddress(configured),
+               configuredURL != saved.server {
+                saved = SavedSession(server: configuredURL, account: saved.account, credentials: saved.credentials)
+                try? vault.save(saved)
             }
             rememberedServer = saved.server.absoluteString
             let store = try Self.store(for: saved.scope)

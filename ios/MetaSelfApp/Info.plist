@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>MetaSelfServerURL</key>
-    <string>http://192.168.1.93:3000</string>
+    <string>http://192.168.1.192:3000</string>
     <key>CFBundleDisplayName</key>
     <string>MetaSelf</string>
     <key>UIBackgroundModes</key>
