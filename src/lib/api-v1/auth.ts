@@ -32,13 +32,83 @@ async function readRefreshTokenHash(request: Request) {
   return hashSessionToken(input.data.refreshToken);
 }
 
+const MAX_LOGIN_FAILURES = 5;
+const LOCKOUT_MS = 60 * 60 * 1000;
+
+interface LoginThrottleState {
+  failures: number;
+  lockedUntil: number;
+}
+
+const globalForLoginThrottle = globalThis as unknown as {
+  metaSelfLoginThrottle?: Map<string, LoginThrottleState>;
+};
+const loginThrottle = globalForLoginThrottle.metaSelfLoginThrottle ?? new Map<string, LoginThrottleState>();
+globalForLoginThrottle.metaSelfLoginThrottle = loginThrottle;
+
+function clientIpFromRequest(request: Request): string {
+  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+  const xff = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  if (xff) return xff;
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  return "unknown";
+}
+
+function throttleKeys(request: Request, email: string): string[] {
+  const ip = clientIpFromRequest(request);
+  const acct = email.trim().toLowerCase();
+  const keys = [`acct:${acct}`];
+  if (ip !== "unknown") keys.push(`ip:${ip}`);
+  return keys;
+}
+
+function assertNotLocked(keys: string[], nowMs: number) {
+  for (const key of keys) {
+    const entry = loginThrottle.get(key);
+    if (!entry) continue;
+    if (entry.lockedUntil > nowMs) {
+      throw new ApiError("RATE_LIMITED");
+    }
+    if (entry.lockedUntil > 0 && entry.lockedUntil <= nowMs) {
+      loginThrottle.delete(key);
+    }
+  }
+}
+
+function recordLoginFailure(keys: string[], nowMs: number) {
+  if (loginThrottle.size > 5000) loginThrottle.clear();
+  for (const key of keys) {
+    const prev = loginThrottle.get(key);
+    const failures = (prev?.failures ?? 0) + 1;
+    const lockedUntil = failures >= MAX_LOGIN_FAILURES ? nowMs + LOCKOUT_MS : 0;
+    loginThrottle.set(key, { failures, lockedUntil });
+  }
+}
+
+function clearLoginFailures(keys: string[]) {
+  for (const key of keys) {
+    loginThrottle.delete(key);
+  }
+}
+
 export async function loginMobile(request: Request) {
   const input = loginInput.safeParse(await readJson(request));
   if (!input.success) throw new ApiError("INVALID_REQUEST");
 
-  const userId = await verifyAccountPassword(input.data);
-  if (!userId) throw new ApiError("UNAUTHORIZED");
+  const nowMs = Date.now();
+  const keys = throttleKeys(request, input.data.email);
+  assertNotLocked(keys, nowMs);
 
+  const userId = await verifyAccountPassword(input.data);
+  if (!userId) {
+    recordLoginFailure(keys, nowMs);
+    assertNotLocked(keys, nowMs);
+    throw new ApiError("UNAUTHORIZED");
+  }
+
+  clearLoginFailures(keys);
   const { credentials, session } = issueTokens(new Date());
   await prisma.mobileSession.create({ data: { ...session, userId } });
   return credentials;

@@ -3,13 +3,14 @@ import { randomUUID } from "node:crypto";
 const errors = {
   INVALID_REQUEST: { status: 400, message: "请求格式无效。" },
   UNAUTHORIZED: { status: 401, message: "登录信息无效或已失效。" },
-  INVALID_WORK_ASSET: { status: 400, message: "请选择名称有效、大小不超过 50 MB 的非空文件。" },
+  INVALID_WORK_ASSET: { status: 400, message: "请选择名称有效、大小不超过 150 MB 的非空文件。" },
   INVALID_PHOTO: { status: 400, message: "请选择不超过 20MB 的 JPG、PNG、WebP 或 GIF 照片。" },
   INVALID_LIVE_PHOTO: { status: 400, message: "请选择完整的实况照片。静态照片最大 20 MB，MOV 视频最大 40 MB。" },
   NOT_FOUND: { status: 404, message: "找不到对应记录。" },
   OPERATION_CONFLICT: { status: 409, message: "该操作编号已用于另一条记录。" },
   SYNC_CONFLICT: { status: 409, message: "服务器已有其他修改。本机内容已保留，请处理同步冲突。" },
   VERSION_CONFLICT: { status: 409, message: "规划已更新，请获取最新版本后处理草稿。" },
+  RATE_LIMITED: { status: 429, message: "登录失败次数过多，已锁定 60 分钟，请稍后再试。" },
   INTERNAL_ERROR: { status: 500, message: "服务器暂时无法处理请求。" },
 } as const;
 
