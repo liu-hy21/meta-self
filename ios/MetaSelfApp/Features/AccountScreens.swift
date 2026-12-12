@@ -102,6 +102,15 @@ struct LoginScreen: View {
 
 struct AccountScreen: View {
     @Environment(AppSession.self) private var session
+    @Environment(Connectivity.self) private var connectivity
+    @State private var testingConnection = false
+    @State private var connectionAlertTitle = ""
+    @State private var connectionAlertMessage = ""
+    @State private var showingConnectionAlert = false
+
+    private var isOnline: Bool {
+        connectivity.isOnline && session.isNetworkAvailable
+    }
 
     private var visibleTiles: [PrivacyCard] {
         let candidates: [PrivacyCard] = [.mind, .work, .ideas, .relation]
@@ -142,6 +151,22 @@ struct AccountScreen: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await testConnection() }
+                } label: {
+                    if testingConnection {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: isOnline ? "wifi" : "wifi.slash")
+                            .foregroundStyle(isOnline ? MetaSelfStyle.mint : MetaSelfStyle.amber)
+                    }
+                }
+                .disabled(testingConnection)
+                .accessibilityLabel(isOnline ? "在线模式，点击测试连接" : "离线模式，点击测试连接")
+                .accessibilityIdentifier("home-connection-status")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { AccountSettingsScreen() } label: {
                     Label("设置", systemImage: "gearshape")
                         .labelStyle(.iconOnly)
@@ -149,6 +174,64 @@ struct AccountScreen: View {
                 .accessibilityIdentifier("home-settings")
             }
         }
+        .alert(connectionAlertTitle, isPresented: $showingConnectionAlert) {
+            if !session.isNetworkAvailable && connectivity.isOnline {
+                Button("切回在线并测试") {
+                    UserDefaults.standard.set(false, forKey: "metaself.offlineMode")
+                    session.isNetworkAvailable = true
+                    Task { await testConnection() }
+                }
+            } else if session.isNetworkAvailable {
+                Button("切换为离线模式") {
+                    UserDefaults.standard.set(true, forKey: "metaself.offlineMode")
+                    session.isNetworkAvailable = false
+                }
+            }
+            if isOnline {
+                Button("立即同步") {
+                    Task { await session.synchronize() }
+                }
+            }
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(connectionAlertMessage)
+        }
+    }
+
+    private func testConnection() async {
+        guard !testingConnection else { return }
+        testingConnection = true
+        defer { testingConnection = false }
+
+        let serverText = session.active?.server.absoluteString ?? session.rememberedServer
+
+        if !connectivity.isOnline {
+            connectionAlertTitle = "离线模式"
+            connectionAlertMessage = "当前设备无网络连接，所有离线数据与本地上传均可正常使用。"
+            showingConnectionAlert = true
+            return
+        }
+
+        if !session.isNetworkAvailable {
+            connectionAlertTitle = "离线模式（已手动开启）"
+            connectionAlertMessage = "当前处于手动离线模式，已暂停访问服务器（\(serverText)）。"
+            showingConnectionAlert = true
+            return
+        }
+
+        let start = Date()
+        do {
+            _ = try await session.authorized { api, token in
+                try await api.disallowingNetwork(false).currentUser(accessToken: token)
+            }
+            let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
+            connectionAlertTitle = "在线模式 · 连接正常"
+            connectionAlertMessage = "服务器：\(serverText)\n响应延迟：\(ms) ms"
+        } catch {
+            connectionAlertTitle = "在线模式 · 连接失败"
+            connectionAlertMessage = "服务器：\(serverText)\n原因：\(appErrorMessage(error))\n本机离线功能仍可正常使用。"
+        }
+        showingConnectionAlert = true
     }
 
     @ViewBuilder
