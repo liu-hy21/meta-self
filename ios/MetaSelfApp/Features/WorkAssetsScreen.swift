@@ -475,10 +475,15 @@ private struct WorkAssetDetail: View {
                 if !Task.isCancelled, session.sessionID == sessionID, download == nil { download = cached }
             }
             if currentItem.isParsed && markdown == nil {
-                let loaded = try? await session.authorized { api, token in
-                    try await api.loadWorkAssetMarkdown(currentItem, accessToken: token)
+                if currentItem.isNativeMarkdown, let url = download?.url,
+                   let text = try? String(contentsOf: url, encoding: .utf8) {
+                    markdown = text
+                } else {
+                    let loaded = try? await session.authorized { api, token in
+                        try await api.loadWorkAssetMarkdown(currentItem, accessToken: token)
+                    }
+                    if !Task.isCancelled, session.sessionID == sessionID { markdown = loaded }
                 }
-                if !Task.isCancelled, session.sessionID == sessionID { markdown = loaded }
             }
         }
         .onChange(of: session.sessionID) { _, _ in preview = nil; download = nil }

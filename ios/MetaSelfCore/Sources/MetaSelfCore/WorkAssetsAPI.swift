@@ -12,7 +12,8 @@ public struct WorkAsset: Codable, Identifiable, Sendable {
     public let parsedAt: Date?
     public let parserEngine: String?
 
-    public var isParsed: Bool { parsedAt != nil }
+    public var isNativeMarkdown: Bool { ["md", "markdown", "mdx"].contains(fileExtension) }
+    public var isParsed: Bool { parsedAt != nil || isNativeMarkdown }
     public var fileExtension: String { (originalName as NSString).pathExtension.lowercased() }
     fileprivate var cacheKey: String { "work-asset/\(id)/\(sha256)" }
     fileprivate var markdownCacheKey: String { "work-asset-md/\(id)/\(sha256)" }

@@ -83,6 +83,14 @@ export async function listWorkAssets(userId: string) {
   });
   return Promise.all(
     rows.map(async ({ storedName, ...rest }) => {
+      const ext = path.extname(rest.originalName).replace(/^\./, "").toLowerCase();
+      if (ext === "md" || ext === "markdown" || ext === "mdx") {
+        return {
+          ...rest,
+          parsedAt: rest.createdAt.toISOString(),
+          parserEngine: "native-markdown",
+        };
+      }
       const meta = await readWorkAssetMarkdownMeta(storedName);
       return {
         ...rest,
