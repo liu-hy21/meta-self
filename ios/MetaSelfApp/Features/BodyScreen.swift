@@ -23,7 +23,6 @@ struct BodyScreen: View {
     private enum RecordsSection: String, CaseIterable {
         case weight = "体重"
         case measurement = "身体测量"
-        case medical = "看病"
     }
 
     var body: some View {
@@ -36,7 +35,6 @@ struct BodyScreen: View {
                     switch $0 {
                     case .weight: MetaSelfStyle.mint
                     case .measurement: MetaSelfStyle.info
-                    case .medical: MetaSelfStyle.hardwareRed
                     }
                 },
                 containerIdentifier: "body-record-sections"
@@ -50,16 +48,11 @@ struct BodyScreen: View {
             switch section {
             case .weight:
                 weightList
-            case .measurement, .medical:
+            case .measurement:
                 ScrollView {
                     VStack(spacing: 16) {
-                        if section == .medical { reimbursementEntry }
                         if let snapshot {
-                            switch section {
-                            case .measurement: measurementSection(snapshot.measures)
-                            case .medical: visitSection(snapshot.medical)
-                            case .weight: EmptyView()
-                            }
+                            measurementSection(snapshot.measures)
                         } else {
                             ContentUnavailableView(
                                 "暂无身体档案",

@@ -39,6 +39,7 @@ struct BodyWorkspaceScreen: View {
                 if let snapshot {
                     weightOverview(measures: snapshot.measures)
                     BodyReadingCards(snapshot: snapshot)
+                    hospitalSection(snapshot.medical)
                     sleepSection(snapshot.sleep)
                     examSection(snapshot.exams)
                     archiveSection(snapshot)
@@ -203,6 +204,78 @@ struct BodyWorkspaceScreen: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .tactileRecessed(radius: 12)
+    }
+
+    private func hospitalSection(_ visits: [BodyMedicalVisit]) -> some View {
+        BodyDashboardCard(
+            title: "医院",
+            symbol: "cross.case",
+            accent: MetaSelfStyle.hardwareRed,
+            trailingBadge: visits.isEmpty ? nil : "\(visits.count) 次看病"
+        ) {
+            NavigationLink {
+                BodyReimbursementsScreen()
+            } label: {
+                bodyActionLabel("报销 · 电子发票、病历、费用清单", symbol: "folder.badge.plus", trailing: "chevron.right")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("body-hospital-reimbursements")
+
+            dashboardEditButton("记一条看病", .medical)
+
+            BodyRecentRecords(records: visits, title: "看病记录", emptyMessage: "暂无看病记录") { item in
+                let location = [item.hospital, item.department].compactMap { $0 }.joined(separator: " · ")
+                let title = location.isEmpty ? "未填医院" : location
+                NavigationLink {
+                    ScrollView {
+                        BodyDashboardCard(title: title, symbol: "cross.case", accent: MetaSelfStyle.hardwareRed, trailingBadge: item.visitedOn) {
+                            if let note = item.note, !note.isEmpty {
+                                Text(note)
+                                    .font(.subheadline)
+                                    .foregroundStyle(MetaSelfStyle.ink)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Text("无备注")
+                                    .font(.subheadline)
+                                    .foregroundStyle(MetaSelfStyle.secondary)
+                            }
+                        }
+                        .padding(HomeStyle.gutter)
+                    }
+                    .metaselfSurface()
+                    .navigationTitle("看病记录")
+                    .navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.visitedOn)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(MetaSelfStyle.secondary)
+                            Text(title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(MetaSelfStyle.ink)
+                                .lineLimit(2)
+                            if let note = item.note, !note.isEmpty {
+                                Text(note)
+                                    .font(.footnote)
+                                    .foregroundStyle(MetaSelfStyle.secondary)
+                                    .lineLimit(2)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(MetaSelfStyle.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44, alignment: .topLeading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("body-visit-" + item.id)
+            }
+        }
     }
 
     private func sleepSection(_ sleep: [BodySleepEntry]) -> some View {
