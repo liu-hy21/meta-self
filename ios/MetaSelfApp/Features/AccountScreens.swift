@@ -1,3 +1,4 @@
+import MetaSelfCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -361,6 +362,8 @@ private struct AccountSettingsScreen: View {
                         .foregroundStyle(.secondary)
                     NavigationLink("模型设置") { FinanceModelSettingsScreen() }
                     if !session.isPresentationMode {
+                        NavigationLink("MCP 服务") { McpSettingsScreen() }
+                            .accessibilityIdentifier("settings-mcp")
                         NavigationLink("隐私配置") { PrivacySettingsScreen() }
                             .accessibilityIdentifier("settings-privacy")
                     }
@@ -416,6 +419,255 @@ private struct PrivacySettingsScreen: View {
         .metaselfSurface()
         .navigationTitle("隐私配置")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct McpSettingsScreen: View {
+    @Environment(AppSession.self) private var session
+    @State private var status: McpTokenStatus?
+    @State private var ttlDays = 3
+    @State private var loading = false
+    @State private var working = false
+    @State private var copied = false
+    @State private var error: String?
+
+    private let ttlOptions = [1, 3, 7]
+
+    private var endpointURL: String {
+        let base = (session.active?.server.absoluteString ?? session.rememberedServer)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return "\(base)/api/mcp"
+    }
+
+    private var configJSON: String? {
+        guard let status, status.isActive, let token = status.token else { return nil }
+        return """
+        {
+          "mcpServers": {
+            "metaself": {
+              "url": "\(endpointURL)",
+              "headers": {
+                "Authorization": "Bearer \(token)"
+              }
+            }
+          }
+        }
+        """
+    }
+
+    private var remainingText: String {
+        guard let status else { return "" }
+        if status.isActive {
+            let secs = status.remainingSeconds
+            let days = secs / 86400
+            let hours = (secs % 86400) / 3600
+            if days > 0 {
+                return "剩余 \(days) 天 \(hours) 小时"
+            }
+            let mins = max(1, (secs % 3600) / 60)
+            return hours > 0 ? "剩余 \(hours) 小时 \(mins) 分钟" : "剩余 \(mins) 分钟"
+        }
+        if status.isExpired { return "密钥已过期，外部调用已自动拦截" }
+        return "尚未生成限时 MCP 密钥"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: HomeStyle.gap) {
+                // Status Card
+                TactileCard(
+                    radius: HomeStyle.canvasRadius,
+                    padding: HomeStyle.inset + 2,
+                    spacing: 12
+                ) {
+                    HStack {
+                        Label("MCP 接入状态", systemImage: "point.3.connected.trianglepath.dotted")
+                            .font(.headline)
+                            .foregroundStyle(MetaSelfStyle.ink)
+                        Spacer()
+                        statusBadge
+                    }
+
+                    if loading && status == nil {
+                        ProgressView("正在读取状态")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    } else {
+                        Text(remainingText)
+                            .font(.subheadline)
+                            .foregroundStyle(MetaSelfStyle.secondary)
+                        if let expiresAt = status?.expiresAt {
+                            LabeledContent("到期时间") {
+                                Text(expiresAt, format: .dateTime.year().month().day().hour().minute())
+                                    .font(.footnote.monospacedDigit())
+                                    .foregroundStyle(MetaSelfStyle.secondary)
+                            }
+                            .font(.footnote)
+                        }
+                        LabeledContent("服务地址") {
+                            Text(endpointURL)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(MetaSelfStyle.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .font(.footnote)
+                    }
+                }
+
+                // Generator Card
+                TactileCard(radius: HomeStyle.canvasRadius, padding: HomeStyle.inset + 2, spacing: 14) {
+                    Text("有效期")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+
+                    TactileSlidingTabs(
+                        options: ttlOptions,
+                        selection: ttlDays,
+                        title: { "\($0) 天" }
+                    ) { ttlDays = $0 }
+
+                    Button {
+                        Task { await generate() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if working {
+                                ProgressView().tint(MetaSelfStyle.onAccent)
+                            } else {
+                                Image(systemName: "key.fill")
+                            }
+                            Text(status?.isActive == true ? "重新生成（\(ttlDays) 天有效）" : "生成 MCP 配置（\(ttlDays) 天有效）")
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(MetaSelfStyle.onAccent)
+                        .background(MetaSelfStyle.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(working)
+                    .accessibilityIdentifier("mcp-generate-button")
+
+                    if status?.isActive == true {
+                        Button(role: .destructive) {
+                            Task { await revoke() }
+                        } label: {
+                            Text("立即停用当前密钥")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(MetaSelfStyle.hardwareRed)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(working)
+                    }
+
+                    if let error {
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(MetaSelfStyle.hardwareRed)
+                    }
+                }
+
+                // JSON Output Card
+                if let json = configJSON {
+                    TactileCard(radius: HomeStyle.canvasRadius, padding: HomeStyle.inset + 2, spacing: 12) {
+                        HStack {
+                            Text("MCP 配置 JSON")
+                                .font(.headline)
+                                .foregroundStyle(MetaSelfStyle.ink)
+                            Spacer()
+                            Button {
+                                UIPasteboard.general.string = json
+                                copied = true
+                                Task {
+                                    try? await Task.sleep(for: .seconds(1.6))
+                                    copied = false
+                                }
+                            } label: {
+                                Label(copied ? "已复制" : "复制 JSON", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(MetaSelfStyle.mint)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(MetaSelfStyle.mint.opacity(0.14), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Text(json)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(MetaSelfStyle.ink)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .tactileRecessed(radius: 12)
+                    }
+                }
+            }
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 36)
+        }
+        .metaselfSurface()
+        .navigationTitle("MCP 服务")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    @ViewBuilder
+    private var statusBadge: some View {
+        let isActive = status?.isActive == true
+        let isExpired = status?.isExpired == true
+        let title = isActive ? "生效中" : (isExpired ? "已过期" : "未生成")
+        let tint = isActive ? MetaSelfStyle.mint : (isExpired ? MetaSelfStyle.hardwareRed : MetaSelfStyle.secondary)
+        HStack(spacing: 5) {
+            Circle().fill(tint).frame(width: 6, height: 6)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(tint)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(tint.opacity(0.14), in: Capsule())
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        error = nil
+        defer { loading = false }
+        do {
+            status = try await session.authorized { api, token in
+                try await api.mcpTokenStatus(accessToken: token)
+            }
+        } catch {
+            self.error = appErrorMessage(error)
+        }
+    }
+
+    private func generate() async {
+        guard !working else { return }
+        working = true
+        error = nil
+        defer { working = false }
+        do {
+            status = try await session.authorized { api, token in
+                try await api.generateMcpToken(ttlDays: ttlDays, accessToken: token)
+            }
+        } catch {
+            self.error = appErrorMessage(error)
+        }
+    }
+
+    private func revoke() async {
+        guard !working else { return }
+        working = true
+        error = nil
+        defer { working = false }
+        do {
+            status = try await session.authorized { api, token in
+                try await api.revokeMcpToken(accessToken: token)
+            }
+        } catch {
+            self.error = appErrorMessage(error)
+        }
     }
 }
 

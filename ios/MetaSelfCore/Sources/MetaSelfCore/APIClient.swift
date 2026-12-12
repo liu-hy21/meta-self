@@ -361,6 +361,43 @@ private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
 private struct LoginInput: Encodable { let email: String; let password: String }
 private struct RefreshInput: Encodable { let refreshToken: String }
 private struct LogoutResult: Decodable { let loggedOut: Bool }
+public struct McpTokenStatus: Codable, Sendable {
+    public let status: String // "active" | "expired" | "none"
+    public let ttlDays: Int?
+    public let createdAt: Date?
+    public let expiresAt: Date?
+    public let remainingSeconds: Int
+    public let token: String?
+
+    public var isActive: Bool { status == "active" && remainingSeconds > 0 }
+    public var isExpired: Bool { status == "expired" }
+}
+
+private struct McpTokenCreateInput: Encodable {
+    let ttlDays: Int
+}
+
+extension APIClient {
+    public func mcpTokenStatus(accessToken: String) async throws -> McpTokenStatus {
+        var remote = self
+        remote.networkOnly = true
+        return try await remote.send(["mcp", "token"], accessToken: accessToken)
+    }
+
+    public func generateMcpToken(ttlDays: Int = 3, accessToken: String) async throws -> McpTokenStatus {
+        var remote = self
+        remote.networkOnly = true
+        let body = try JSONEncoder().encode(McpTokenCreateInput(ttlDays: ttlDays))
+        return try await remote.send(["mcp", "token"], method: "POST", body: body, accessToken: accessToken)
+    }
+
+    public func revokeMcpToken(accessToken: String) async throws -> McpTokenStatus {
+        var remote = self
+        remote.networkOnly = true
+        return try await remote.send(["mcp", "token"], method: "DELETE", accessToken: accessToken)
+    }
+}
+
 private struct ShoppingInput: Encodable { let name: String }
 private struct ShoppingCompletion: Encodable { let completed: Bool }
 private struct PlanUpdate: Encodable { let content: [AnnualPlan.Section]; let version: Int }

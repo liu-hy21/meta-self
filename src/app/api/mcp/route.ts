@@ -2,18 +2,35 @@ import { NextResponse } from "next/server";
 import { requireMobileUser } from "@/lib/api-v1/auth";
 import { prisma } from "@/lib/db";
 import { handleMcpRequest, type JsonRpcRequest } from "@/lib/mcp/protocol";
+import { verifyStoredMcpToken } from "@/lib/mcp/token-store";
 
 async function resolveMcpUserId(request: Request): Promise<string | null> {
   const authHeader = request.headers.get("authorization") ?? "";
   const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!bearer) return null;
+
+  const email = process.env.METASELF_MCP_USER_EMAIL?.trim();
+  const defaultUser = email
+    ? await prisma.user.findUnique({ where: { email }, select: { id: true } })
+    : await prisma.user.findFirst({ select: { id: true }, orderBy: { createdAt: "asc" } });
+
+  if (defaultUser) {
+    const check = await verifyStoredMcpToken(defaultUser.id, bearer);
+    if (check === "valid") return defaultUser.id;
+    if (check === "expired" || check === "mismatch") {
+      // Once a timed MCP token is configured, fall through only to mobile session auth (not static env token).
+      try {
+        const auth = await requireMobileUser(request);
+        return auth.id;
+      } catch {
+        return null;
+      }
+    }
+  }
 
   const configuredToken = process.env.METASELF_MCP_TOKEN?.trim();
-  if (configuredToken && bearer && bearer === configuredToken) {
-    const email = process.env.METASELF_MCP_USER_EMAIL?.trim();
-    const user = email
-      ? await prisma.user.findUnique({ where: { email }, select: { id: true } })
-      : await prisma.user.findFirst({ select: { id: true }, orderBy: { createdAt: "asc" } });
-    return user?.id ?? null;
+  if (configuredToken && bearer === configuredToken && defaultUser) {
+    return defaultUser.id;
   }
 
   try {
