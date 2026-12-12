@@ -760,7 +760,7 @@ model PlayQuote {
   userId    String
   user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   category  PlayQuoteCategory
-  text      String            @db.Text
+  text      String            @db.MediumText
   author    String?           @db.VarChar(120)
   summaryDay String?          @db.Char(10)
   createdAt DateTime          @default(now())

@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `PlayQuote` MODIFY `text` MEDIUMTEXT NOT NULL;

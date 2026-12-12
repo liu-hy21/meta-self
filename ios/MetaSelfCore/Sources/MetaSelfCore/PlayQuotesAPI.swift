@@ -10,7 +10,7 @@ public enum PlayQuoteCategory: String, Codable, CaseIterable, Identifiable, Send
 }
 
 public struct PlayQuote: Codable, Identifiable, Sendable {
-    public static let textLimit = 2_000
+    public static let textLimit = 50_000
     public static let authorLimit = 120
 
     public let id: String
