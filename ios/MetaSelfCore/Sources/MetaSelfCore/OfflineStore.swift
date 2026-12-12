@@ -189,30 +189,45 @@ public actor OfflineStore {
                 .sorted(by: WardrobeItem.newestFirst)).encoded()
         } else if key == "/work/assets", let previous = state.responses[key] {
             if let incomingEnv = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
-               var incomingList = incomingEnv["data"] as? [[String: Any]],
+               let incomingList = incomingEnv["data"] as? [[String: Any]],
                let prevEnv = try? JSONSerialization.jsonObject(with: previous) as? [String: Any],
                let prevList = prevEnv["data"] as? [[String: Any]] {
-                let pendingIDs = Set(state.pending.filter { WorkAsset.isUploadPath($0.path) }.map { "local-" + $0.id })
+                let prevByID = Dictionary(
+                    prevList.compactMap { item -> (String, [String: Any])? in
+                        guard let id = item["id"] as? String else { return nil }
+                        return (id, item)
+                    },
+                    uniquingKeysWith: { first, _ in first }
+                )
+                var mergedList = incomingList.map { remoteItem -> [String: Any] in
+                    guard let id = remoteItem["id"] as? String, let localItem = prevByID[id] else { return remoteItem }
+                    var combined = remoteItem
+                    if combined["parsedAt"] == nil || combined["parsedAt"] is NSNull, let parsedAt = localItem["parsedAt"] {
+                        combined["parsedAt"] = parsedAt
+                    }
+                    if combined["parserEngine"] == nil || combined["parserEngine"] is NSNull, let engine = localItem["parserEngine"] {
+                        combined["parserEngine"] = engine
+                    }
+                    return combined
+                }
                 let incomingIDs = Set(incomingList.compactMap { $0["id"] as? String })
-                let localPending = prevList.filter { item in
+                let localOnly = prevList.filter { item in
                     guard let id = item["id"] as? String else { return false }
-                    return pendingIDs.contains(id) && !incomingIDs.contains(id)
+                    return !incomingIDs.contains(id)
                 }
-                if !localPending.isEmpty {
-                    var mergedEnv = incomingEnv
-                    incomingList.insert(contentsOf: localPending, at: 0)
-                    mergedEnv["data"] = incomingList
-                    response = try JSONSerialization.data(withJSONObject: mergedEnv, options: [.sortedKeys])
+                if !localOnly.isEmpty {
+                    mergedList.insert(contentsOf: localOnly, at: 0)
                 }
+                var mergedEnv = incomingEnv
+                mergedEnv["data"] = mergedList
+                response = try JSONSerialization.data(withJSONObject: mergedEnv, options: [.sortedKeys])
             }
         } else if key == Self.workWorkspaceKey, let previous = state.responses[key] {
-            let savedPhotos = try Self.workPayload(previous).credentials.filter {
-                ($0["mime"] as? String)?.lowercased().hasPrefix("image/") == true
-            }
-            if !savedPhotos.isEmpty {
+            let savedCredentials = try Self.workPayload(previous).credentials
+            if !savedCredentials.isEmpty {
                 var incoming = try Self.workPayload(bytes)
                 let ids = Set(incoming.credentials.compactMap { $0["id"] as? String })
-                incoming.credentials.insert(contentsOf: savedPhotos.filter {
+                incoming.credentials.insert(contentsOf: savedCredentials.filter {
                     guard let id = $0["id"] as? String else { return false }
                     return !ids.contains(id)
                 }, at: 0)
@@ -227,6 +242,9 @@ public actor OfflineStore {
                 return !ids.contains(id)
             }
             response = try JSONSerialization.data(withJSONObject: ["data": fresh + preserved], options: [.sortedKeys])
+        } else if let previous = state.responses[key],
+                  let merged = Self.mergePreservingLocalRecords(incoming: bytes, previous: previous) {
+            response = merged
         }
         guard state.responses[key] != response else { return }
         var next = state
@@ -242,7 +260,57 @@ public actor OfflineStore {
         }
         let rows = try state.responses[Self.reimbursementKey].map(Self.reimbursementRows) ?? []
         let updated = [row] + rows.filter { $0["id"] as? String != record.id }
-        try save(JSONSerialization.data(withJSONObject: ["data": updated], options: [.sortedKeys]), key: Self.reimbursementKey)
+        try storeLocalResponse(JSONSerialization.data(withJSONObject: ["data": updated], options: [.sortedKeys]), key: Self.reimbursementKey)
+    }
+
+    /// Universal non-destructive merge: remote refresh can add new items, but never delete
+    /// or wipe existing local offline records (arrays of objects with `id` either at `data`
+    /// or inside top-level array fields of `data`).
+    private static func mergePreservingLocalRecords(incoming: Data, previous: Data) -> Data? {
+        guard let incomingObj = try? JSONSerialization.jsonObject(with: incoming) as? [String: Any],
+              let prevObj = try? JSONSerialization.jsonObject(with: previous) as? [String: Any] else {
+            return nil
+        }
+
+        // Case 1: { "data": [ { "id": ... }, ... ] }
+        if let incomingArr = incomingObj["data"] as? [[String: Any]],
+           let prevArr = prevObj["data"] as? [[String: Any]] {
+            guard !prevArr.isEmpty else { return nil }
+            let incomingIDs = Set(incomingArr.compactMap { $0["id"] as? String })
+            let localOnly = prevArr.filter { item in
+                guard let id = item["id"] as? String else { return false }
+                return !incomingIDs.contains(id)
+            }
+            guard !localOnly.isEmpty else { return nil }
+            var merged = incomingObj
+            merged["data"] = incomingArr + localOnly
+            return try? JSONSerialization.data(withJSONObject: merged, options: [.sortedKeys])
+        }
+
+        // Case 2: { "data": { "logs": [...], "items": [...], ... } }
+        if var incomingDict = incomingObj["data"] as? [String: Any],
+           let prevDict = prevObj["data"] as? [String: Any] {
+            var changed = false
+            for (field, prevVal) in prevDict {
+                guard let prevArr = prevVal as? [[String: Any]], !prevArr.isEmpty else { continue }
+                let incomingArr = (incomingDict[field] as? [[String: Any]]) ?? []
+                let incomingIDs = Set(incomingArr.compactMap { $0["id"] as? String })
+                let localOnly = prevArr.filter { item in
+                    guard let id = item["id"] as? String else { return false }
+                    return !incomingIDs.contains(id)
+                }
+                if !localOnly.isEmpty {
+                    incomingDict[field] = incomingArr + localOnly
+                    changed = true
+                }
+            }
+            guard changed else { return nil }
+            var merged = incomingObj
+            merged["data"] = incomingDict
+            return try? JSONSerialization.data(withJSONObject: merged, options: [.sortedKeys])
+        }
+
+        return nil
     }
 
     private static let reimbursementKey = key(["body", "reimbursements"])
