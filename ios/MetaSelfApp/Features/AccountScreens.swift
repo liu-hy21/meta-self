@@ -350,42 +350,287 @@ private struct BodyHeroHairlineMotif: View {
 
 private struct AccountSettingsScreen: View {
     @Environment(AppSession.self) private var session
+    @Environment(Connectivity.self) private var connectivity
     @State private var confirmingSignOut = false
 
+    private var isOnline: Bool {
+        connectivity.isOnline && session.isNetworkAvailable
+    }
+
+    private var pendingCount: Int {
+        session.offlineStatus?.pending.count ?? 0
+    }
+
     var body: some View {
-        Form {
-            if let active = session.active {
-                Section("账号") {
-                    if let name = active.account.displayName, !name.isEmpty { Text(name) }
-                    Text(active.account.email)
-                    Text(active.server.absoluteString)
-                        .foregroundStyle(.secondary)
-                    NavigationLink("模型设置") { FinanceModelSettingsScreen() }
-                    if !session.isPresentationMode {
-                        NavigationLink("MCP 服务") { McpSettingsScreen() }
-                            .accessibilityIdentifier("settings-mcp")
-                        NavigationLink("隐私配置") { PrivacySettingsScreen() }
-                            .accessibilityIdentifier("settings-privacy")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let active = session.active {
+                    accountHeaderCard(active: active)
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("系统与服务")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+
+                        if !session.isPresentationMode {
+                            HomeAdaptiveColumns {
+                                settingsCardLink(
+                                    title: "模型设置",
+                                    subtitle: "财商与分析参数",
+                                    symbol: "cpu",
+                                    accent: MetaSelfStyle.amber
+                                ) {
+                                    FinanceModelSettingsScreen()
+                                }
+                            } trailing: {
+                                settingsCardLink(
+                                    title: "MCP 服务",
+                                    subtitle: "外部 AI 接入凭证",
+                                    symbol: "point.3.connected.trianglepath.dotted",
+                                    accent: MetaSelfStyle.mint
+                                ) {
+                                    McpSettingsScreen()
+                                }
+                                .accessibilityIdentifier("settings-mcp")
+                            }
+
+                            HomeAdaptiveColumns {
+                                settingsCardLink(
+                                    title: "隐私配置",
+                                    subtitle: "已选 \(session.hiddenPrivacyCards.count) 项隐藏",
+                                    symbol: "eye.slash",
+                                    accent: MetaSelfStyle.violet
+                                ) {
+                                    PrivacySettingsScreen()
+                                }
+                                .accessibilityIdentifier("settings-privacy")
+                            } trailing: {
+                                settingsCardLink(
+                                    title: "离线与同步",
+                                    subtitle: pendingCount > 0 ? "\(pendingCount) 项待同步" : "本机数据已同步",
+                                    subtitleAccent: pendingCount > 0 ? MetaSelfStyle.amber : nil,
+                                    symbol: "arrow.triangle.2.circlepath",
+                                    accent: MetaSelfStyle.info
+                                ) {
+                                    OfflineSyncScreen()
+                                }
+                            }
+                        } else {
+                            HomeAdaptiveColumns {
+                                settingsCardLink(
+                                    title: "模型设置",
+                                    subtitle: "财商与分析参数",
+                                    symbol: "cpu",
+                                    accent: MetaSelfStyle.amber
+                                ) {
+                                    FinanceModelSettingsScreen()
+                                }
+                            } trailing: {
+                                settingsCardLink(
+                                    title: "离线与同步",
+                                    subtitle: pendingCount > 0 ? "\(pendingCount) 项待同步" : "本机数据已同步",
+                                    subtitleAccent: pendingCount > 0 ? MetaSelfStyle.amber : nil,
+                                    symbol: "arrow.triangle.2.circlepath",
+                                    accent: MetaSelfStyle.info
+                                ) {
+                                    OfflineSyncScreen()
+                                }
+                            }
+                        }
                     }
-                    NavigationLink("离线与同步") { OfflineSyncScreen() }
-                    AccountContextExport()
-                    Button("退出登录", role: .destructive) {
-                        confirmingSignOut = true
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("数据与账号")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+
+                        VStack(spacing: 0) {
+                            HStack {
+                                AccountContextExport()
+                                Spacer()
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+
+                            Divider()
+                                .overlay(MetaSelfStyle.border)
+                                .padding(.horizontal, 16)
+
+                            Button(role: .destructive) {
+                                confirmingSignOut = true
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("退出登录")
+                                        .font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                }
+                                .foregroundStyle(MetaSelfStyle.hardwareRed)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 15)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(session.working)
+                        }
+                        .background(
+                            MetaSelfStyle.surface,
+                            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(MetaSelfStyle.border, lineWidth: 1)
+                        }
                     }
-                    .frame(minHeight: 44)
-                    .disabled(session.working)
+
                     if let message = session.message {
-                        Text(message).foregroundStyle(.secondary)
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
                     }
-                }.metaselfRowSurface()
+                }
             }
-        }.metaselfSurface()
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
+        }
+        .background(MetaSelfStyle.background)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await session.refreshOfflineStatus() }
         .confirmationDialog("退出当前账号？", isPresented: $confirmingSignOut, titleVisibility: .visible) {
             Button("确认退出", role: .destructive) { Task { await session.signOut() } }
             Button("取消", role: .cancel) { }
         }
+    }
+
+    private func accountHeaderCard(active: SavedSession) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(MetaSelfStyle.accent.opacity(0.14))
+                        .frame(width: 48, height: 48)
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(MetaSelfStyle.accent)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text((active.account.displayName?.isEmpty == false ? active.account.displayName : nil) ?? active.account.email)
+                        .font(.headline.weight(.semibold))
+                    Text(active.account.email)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(isOnline ? MetaSelfStyle.mint : MetaSelfStyle.amber)
+                        .frame(width: 7, height: 7)
+                    Text(isOnline ? "在线" : "离线")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(isOnline ? MetaSelfStyle.mint : MetaSelfStyle.amber)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    (isOnline ? MetaSelfStyle.mint : MetaSelfStyle.amber).opacity(0.12),
+                    in: Capsule()
+                )
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "server.rack")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text(active.server.absoluteString)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(MetaSelfStyle.background.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .padding(16)
+        .background(
+            MetaSelfStyle.surface,
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(MetaSelfStyle.border, lineWidth: 1)
+        }
+    }
+
+    private func settingsCardLink<Destination: View>(
+        title: String,
+        subtitle: String,
+        subtitleAccent: Color? = nil,
+        symbol: String,
+        accent: Color,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink(destination: destination) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(accent.opacity(0.14))
+                            .frame(width: 38, height: 38)
+                        Image(systemName: symbol)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(accent)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 4)
+                }
+
+                Spacer(minLength: 14)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(subtitleAccent ?? .secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
+            .background(
+                ZStack(alignment: .topLeading) {
+                    MetaSelfStyle.surface
+                    RadialGradient(
+                        colors: [accent.opacity(0.10), .clear],
+                        center: .topLeading,
+                        startRadius: 2,
+                        endRadius: 96
+                    )
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(MetaSelfStyle.border, lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
