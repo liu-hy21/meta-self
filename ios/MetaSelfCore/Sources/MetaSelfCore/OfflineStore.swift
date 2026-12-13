@@ -70,7 +70,17 @@ public actor OfflineStore {
             #if os(iOS)
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: file.path)
             #endif
-            do { state = try JSONDecoder().decode(State.self, from: Data(contentsOf: file)) }
+            do {
+                var loaded = try JSONDecoder().decode(State.self, from: Data(contentsOf: file))
+                let compacted = Self.coalesceChoreCompletions(loaded.pending)
+                if compacted.count != loaded.pending.count {
+                    loaded.pending = compacted
+                    state = loaded
+                    try? commit(loaded)
+                } else {
+                    state = loaded
+                }
+            }
             catch { throw OfflineError.invalidData }
         } else { state = State() }
     }
@@ -434,6 +444,24 @@ public actor OfflineStore {
         return path.count == 3 && path[0] == "family" && ["chores", "support", "assets"].contains(path[1]) && method == "PATCH"
     }
 
+    private static func isChoreCompletion(_ path: String, method: String) -> Bool {
+        method == "PUT" && path.hasPrefix("/family/chores/") && path.hasSuffix("/completion")
+    }
+
+    private static func coalesceChoreCompletions(_ operations: [OfflineOperation]) -> [OfflineOperation] {
+        var latestIndexByPath: [String: Int] = [:]
+        for (index, op) in operations.enumerated() where isChoreCompletion(op.path, method: op.method) {
+            latestIndexByPath[op.path] = index
+        }
+        guard !latestIndexByPath.isEmpty else { return operations }
+        return operations.enumerated().compactMap { index, op in
+            if isChoreCompletion(op.path, method: op.method) {
+                return latestIndexByPath[op.path] == index ? op : nil
+            }
+            return op
+        }
+    }
+
     /// Build a response with the same shape as the existing API so feature views
     /// consume the local record immediately. All queueable writes go through this,
     /// even online, to survive a crash between server commit and acknowledgement.
@@ -510,6 +538,9 @@ public actor OfflineStore {
                                         result: result, createdAt: createdAt)
         var next = state
         next.responses[workspaceKey] = try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
+        if Self.isChoreCompletion(pathKey, method: method) {
+            next.pending.removeAll { $0.method == "PUT" && $0.path == pathKey }
+        }
         next.pending.append(operation)
         try commit(next)
         remoteMutationCount += 1
