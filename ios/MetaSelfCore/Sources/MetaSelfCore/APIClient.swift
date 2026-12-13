@@ -209,8 +209,9 @@ public struct APIClient: Sendable {
             method: "POST", body: body, contentType: "multipart/form-data; boundary=\(boundary)", accessToken: accessToken
         )
         if let liveFiles {
-            guard uploaded.livePhoto == liveFiles.format else { throw APIError.invalidResponse }
-            _ = try await offlineStore?.saveRelationLivePhotoFiles(liveFiles, id: uploaded.id)
+            guard let serverFormat = uploaded.livePhoto else { throw APIError.invalidResponse }
+            let normalizedFiles = RelationLivePhotoFiles(format: serverFormat, still: liveFiles.still, video: liveFiles.video)
+            _ = try await offlineStore?.saveRelationLivePhotoFiles(normalizedFiles, id: uploaded.id)
         }
         try await offlineStore?.saveAsset(data: draft.jpeg, key: "relation-photo/" + uploaded.id, ext: "image")
         return uploaded
@@ -288,10 +289,17 @@ public struct APIClient: Sendable {
             if let date = try? fractional.parse(value) { return date }
             return try Date.ISO8601FormatStyle().parse(value)
         }
-        guard let envelope = try? decoder.decode(SuccessEnvelope<Value>.self, from: bytes) else {
-            throw APIError.invalidResponse
+        do {
+            return try decoder.decode(SuccessEnvelope<Value>.self, from: bytes).data
+        } catch {
+            let preview = String(decoding: bytes.prefix(160), as: UTF8.self)
+            throw APIError.server(
+                status: 200,
+                code: "DECODE_ERROR",
+                message: "响应解析失败（\(error.localizedDescription)）\(preview)",
+                requestID: nil
+            )
         }
-        return envelope.data
     }
 
     func perform(
