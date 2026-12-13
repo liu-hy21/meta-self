@@ -441,41 +441,29 @@ private struct AccountSettingsScreen: View {
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("数据与账号")
+                        Text("账号")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
 
-                        VStack(spacing: 0) {
-                            HStack {
-                                AccountContextExport()
+                        Button(role: .destructive) {
+                            confirmingSignOut = true
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "rectangle.portrait.and.arrow.right")
+                                    .font(.subheadline.weight(.semibold))
+                                Text("退出登录")
+                                    .font(.subheadline.weight(.semibold))
                                 Spacer()
                             }
+                            .foregroundStyle(MetaSelfStyle.hardwareRed)
                             .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-
-                            Divider()
-                                .overlay(MetaSelfStyle.border)
-                                .padding(.horizontal, 16)
-
-                            Button(role: .destructive) {
-                                confirmingSignOut = true
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                                        .font(.subheadline.weight(.semibold))
-                                    Text("退出登录")
-                                        .font(.subheadline.weight(.semibold))
-                                    Spacer()
-                                }
-                                .foregroundStyle(MetaSelfStyle.hardwareRed)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 15)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(session.working)
+                            .padding(.vertical, 15)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .disabled(session.working)
                         .background(
                             MetaSelfStyle.surface,
                             in: RoundedRectangle(cornerRadius: 20, style: .continuous)

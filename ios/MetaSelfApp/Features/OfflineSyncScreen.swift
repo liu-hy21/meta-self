@@ -1,5 +1,6 @@
 import MetaSelfCore
 import SwiftUI
+import UIKit
 
 struct OfflineSyncScreen: View {
     @Environment(AppSession.self) private var session
@@ -8,6 +9,8 @@ struct OfflineSyncScreen: View {
     @State private var progress = ""
     @State private var problem: String?
     @State private var export: URL?
+    @State private var exporting = false
+    @State private var showingExportShare = false
     @State private var resolving: OfflineOperation?
     @State private var serverBase: String?
     @State private var confirmingResolution = false
@@ -83,8 +86,18 @@ struct OfflineSyncScreen: View {
                 }
             }.metaselfRowSurface()
             Section("本机副本") {
-                Button("导出本机数据", systemImage: "square.and.arrow.up") { Task { await prepareExport() } }
-                if let export { ShareLink("共享数据文件", item: export) }
+                Button {
+                    Task { await prepareExport() }
+                } label: {
+                    HStack {
+                        Label(exporting ? "正在导出本机数据…" : "导出本机数据", systemImage: "square.and.arrow.up")
+                        if exporting {
+                            Spacer()
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                }
+                .disabled(exporting)
                 Text("包含本机文字数据与待同步操作。附件单独保存在本机；此文件不包含附件，也不包含登录凭据。")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let problem { Text(problem).foregroundStyle(.secondary) }
@@ -94,6 +107,12 @@ struct OfflineSyncScreen: View {
         .navigationTitle("离线与同步")
         .navigationBarTitleDisplayMode(.inline)
         .task { await session.refreshOfflineStatus() }
+        .sheet(isPresented: $showingExportShare) {
+            if let export {
+                ActivityShareSheet(items: [export])
+                    .presentationDetents([.medium, .large])
+            }
+        }
         .sheet(isPresented: $confirmingResolution) {
             NavigationStack {
                 List {
@@ -160,8 +179,17 @@ struct OfflineSyncScreen: View {
     }
 
     private func prepareExport() async {
-        do { export = try await session.offlineStore?.exportReplica() }
-        catch { problem = appErrorMessage(error) }
+        exporting = true
+        problem = nil
+        defer { exporting = false }
+        do {
+            export = try await session.offlineStore?.exportReplica()
+            if export != nil {
+                showingExportShare = true
+            }
+        } catch {
+            problem = appErrorMessage(error)
+        }
     }
 
     private func prepareResolution(_ operation: OfflineOperation) async {
@@ -181,4 +209,14 @@ struct OfflineSyncScreen: View {
             await session.synchronize()
         } catch { problem = appErrorMessage(error) }
     }
+}
+
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
