@@ -390,6 +390,11 @@ final class AppSession {
                     || operation.path.hasPrefix("/play/videos/upload/")
                     || operation.path.hasPrefix("/relation/photos/upload/")
                     || operation.path == FamilyGift.key
+                    || (operation.method == "POST" && operation.path == "/play/quotes")
+            }
+            func moduleKey(for path: String) -> String {
+                let parts = path.split(separator: "/").prefix(2)
+                return "/" + parts.joined(separator: "/")
             }
             let independentWrites = pending.filter(isIndependent)
             // Ledger revisions depend only on earlier ledger writes.
@@ -403,8 +408,10 @@ final class AppSession {
             var ideasAvailable: Bool?
             var wardrobeAvailable: Bool?
             var giftsAvailable: Bool?
+            var blockedModules: Set<String> = []
             for operation in independentWrites + ledgerWrites + otherWrites {
                 guard identity == sessionID else { return }
+                let independent = isIndependent(operation)
                 let isIdeaUpload = IdeaAsset.isUploadPath(operation.path)
                 let isWardrobeUpload = WardrobeItem.isUploadPath(operation.path)
                 let isGift = operation.path == FamilyGift.key
@@ -451,16 +458,22 @@ final class AppSession {
                     }
                     guard quoteSyncSupport?.isSuperset(of: requiredQuoteSupport) == true else { continue }
                 }
-                // A failed dependency stays queued; never replay later edits over it.
-                if operation.problem != nil { break }
+                // A failed item only blocks subsequent dependent edits in the same module, never unrelated modules.
+                if operation.problem != nil {
+                    if !independent { blockedModules.insert(moduleKey(for: operation.path)) }
+                    continue
+                }
+                if !independent && operation.method != "POST" && blockedModules.contains(moduleKey(for: operation.path)) {
+                    continue
+                }
                 do {
                     try await remote.sendOfflineOperation(operation, token: account.credentials.accessToken)
                     try await offlineStore.acknowledge(operation.id)
                 } catch APIError.server(let status, _, let message, _) where (400..<500).contains(status) && status != 401 && status != 429 {
                     try await offlineStore.markProblem(operation.id, message: message)
                     if operation.path == "/finance/ledger" { ledgerAvailable = false; continue }
-                    if isIndependent(operation) { continue }
-                    break
+                    if !independent { blockedModules.insert(moduleKey(for: operation.path)) }
+                    continue
                 }
             }
             let failures = try await remote.synchronizeOfflineData(token: account.credentials.accessToken) { [weak self] stage in

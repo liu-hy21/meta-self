@@ -44,12 +44,24 @@ struct OfflineSyncScreen: View {
             }.metaselfRowSurface()
             Section("待同步修改 · \(session.offlineStatus?.pending.count ?? 0)") {
                 if session.offlineStatus?.pending.isEmpty != false { Text("没有待同步修改").foregroundStyle(.secondary) }
+                if session.offlineStatus?.pending.contains(where: { $0.problem != nil }) == true {
+                    Button("重试全部异常项", systemImage: "arrow.clockwise") { Task { await retryAllFailed() } }
+                        .disabled(session.syncing || !connectivity.isOnline || offlineMode)
+                }
                 ForEach(session.offlineStatus?.pending ?? []) { operation in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(title(operation.path)).font(.headline)
-                        Text(operation.createdAt, style: .date).font(.footnote).foregroundStyle(.secondary)
+                        HStack {
+                            Text(title(operation.path)).font(.headline)
+                            Spacer()
+                            Text(operation.method)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("\(operation.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(operation.path)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                         if let error = operation.problem {
-                            Text(error).foregroundStyle(.secondary)
+                            Text(error).font(.footnote).foregroundStyle(MetaSelfStyle.hardwareRed)
                             if !IdeaAsset.isUploadPath(operation.path) && !WardrobeItem.isUploadPath(operation.path) {
                                 DisclosureGroup("查看本机修改") { Text(String(decoding: operation.body, as: UTF8.self)).textSelection(.enabled) }
                                 if operation.method != "POST" {
@@ -58,7 +70,15 @@ struct OfflineSyncScreen: View {
                                 }
                             }
                             Button("重试") { Task { await retry(operation) } }.disabled(session.syncing || !connectivity.isOnline)
-                        } else { Text("已保存在手机，等待同步").font(.footnote).foregroundStyle(.secondary) }
+                        } else {
+                            HStack {
+                                Text("已保存在手机，等待同步").font(.footnote).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("立即同步") { Task { await session.synchronize() } }
+                                    .font(.footnote)
+                                    .disabled(session.syncing || !connectivity.isOnline || offlineMode)
+                            }
+                        }
                     }.padding(.vertical, 4)
                 }
             }.metaselfRowSurface()
@@ -98,9 +118,21 @@ struct OfflineSyncScreen: View {
         if path == FamilyGift.key { return "礼物" }
         if IdeaAsset.isUploadPath(path) { return "想法资产" }
         if WardrobeItem.isUploadPath(path) { return "衣橱" }
+        if WorkAsset.isUploadPath(path) { return "工作资产" }
+        if path.hasPrefix("/play/quotes") { return "名言与判断" }
+        if path.hasPrefix("/play/places") { return "好吃又好玩" }
+        if path.hasPrefix("/play/videos") { return "玩转视频" }
+        if path.hasPrefix("/play") { return "玩转记录" }
         if path.hasPrefix("/mind") { return "心态记录" }
         if path.hasPrefix("/work") { return "工作记录" }
-        return path.hasPrefix("/family/chores") ? "家务记录" : "客服信息"
+        if path.hasPrefix("/body") { return "身体记录" }
+        if path.hasPrefix("/finance") { return "财商账本" }
+        if path.hasPrefix("/relation") { return "亲密关系" }
+        if path.hasPrefix("/family/chores") { return "家务记录" }
+        if path.hasPrefix("/family/assets") { return "家庭资产" }
+        if path.hasPrefix("/family/kitchen") { return "厨房记录" }
+        if path.hasPrefix("/family/support") { return "客服信息" }
+        return "本机修改"
     }
 
     private func downloadAttachments() async {
@@ -117,6 +149,14 @@ struct OfflineSyncScreen: View {
     private func retry(_ operation: OfflineOperation) async {
         do { try await session.offlineStore?.retry(operation.id); await session.synchronize() }
         catch { problem = appErrorMessage(error) }
+    }
+
+    private func retryAllFailed() async {
+        let failed = (session.offlineStatus?.pending ?? []).filter { $0.problem != nil }
+        for operation in failed {
+            try? await session.offlineStore?.retry(operation.id)
+        }
+        await session.synchronize()
     }
 
     private func prepareExport() async {
