@@ -184,10 +184,7 @@ public struct APIClient: Sendable {
         let boundary = UUID().uuidString
         var liveFiles: RelationLivePhotoFiles?
         if let format = draft.livePhoto {
-            guard let files = try await offlineStore?.relationLivePhotoFiles(id: draft.clientOperationId.uuidString, format: format) else {
-                throw OfflineError.unavailable
-            }
-            liveFiles = files
+            liveFiles = try? await offlineStore?.relationLivePhotoFiles(id: draft.clientOperationId.uuidString, format: format)
         }
         var body = Data()
         for (name, value) in [("clientOperationId", draft.clientOperationId.uuidString), ("caption", draft.caption)] {

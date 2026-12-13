@@ -536,6 +536,10 @@ func appErrorMessage(_ error: Error) -> String {
         #endif
     case APIError.server(_, _, let message, _):
         message
+    case APIError.httpStatus(let status):
+        "服务器返回状态码 \(status)，请稍后重试。"
+    case APIError.invalidResponse:
+        "服务器响应格式异常，请稍后重试。"
     case is URLError:
         "无法连接服务器，请检查网络后重试。"
     case let error as LocalizedError:
