@@ -400,6 +400,11 @@ struct RelationScreen<Profile: View>: View {
 
             guard session.isNetworkAvailable, identity == session.sessionID, let target else { return }
             if remotePerson != nil || localWallName == nil { uploadProblem = nil }
+            if workspace.drafts.contains(where: { $0.personId != target.id }) {
+                var rebound = workspace
+                rebound.assignDraftPerson(target.id)
+                try save(rebound, scope: scope)
+            }
             // Read again after every pass so photos added during an upload are included.
             while !pending.isEmpty {
                 let batch = Array(pending.reversed())

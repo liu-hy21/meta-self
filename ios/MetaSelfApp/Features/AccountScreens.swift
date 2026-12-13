@@ -61,7 +61,7 @@ struct LoginScreen: View {
                         .foregroundStyle(MetaSelfStyle.onAccent)
                         .background(MetaSelfStyle.accent, in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MetaSelfHomePressStyle())
                     .disabled(session.working || password.isEmpty)
                     .opacity(password.isEmpty ? 0.55 : 1)
                     if session.restoreFailed {
@@ -462,7 +462,7 @@ private struct AccountSettingsScreen: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(MetaSelfHomePressStyle())
                         .disabled(session.working)
                         .background(
                             MetaSelfStyle.surface,
@@ -618,7 +618,7 @@ private struct AccountSettingsScreen: View {
                     .strokeBorder(MetaSelfStyle.border, lineWidth: 1)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MetaSelfHomePressStyle())
     }
 }
 
@@ -775,7 +775,7 @@ private struct McpSettingsScreen: View {
                         .foregroundStyle(MetaSelfStyle.onAccent)
                         .background(MetaSelfStyle.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MetaSelfHomePressStyle())
                     .disabled(working)
                     .accessibilityIdentifier("mcp-generate-button")
 
@@ -788,7 +788,7 @@ private struct McpSettingsScreen: View {
                                 .foregroundStyle(MetaSelfStyle.hardwareRed)
                                 .frame(maxWidth: .infinity, minHeight: 36)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(MetaSelfHomePressStyle())
                         .disabled(working)
                     }
 
@@ -822,7 +822,7 @@ private struct McpSettingsScreen: View {
                                     .padding(.vertical, 6)
                                     .background(MetaSelfStyle.mint.opacity(0.14), in: Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(MetaSelfHomePressStyle())
                         }
 
                         Text(json)
