@@ -166,11 +166,10 @@ struct RelationScreen<Profile: View>: View {
                 .padding(.horizontal, 14)
                 .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 16))
             }
-            if let first = entries.first {
-                tile(first, featured: true)
+            if !entries.isEmpty {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2),
                           alignment: .center, spacing: 16) {
-                    ForEach(entries.dropFirst()) { tile($0, featured: false) }
+                    ForEach(entries) { tile($0, featured: false) }
                 }
             } else if workspace.snapshot == nil && (syncing || loadedSession == nil && problem == nil) {
                 ProgressView("正在读取照片")
