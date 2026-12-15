@@ -61,7 +61,7 @@ struct TodayScreen: View {
         .background(MetaSelfStyle.background)
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showingLocation) {
-            TodayPlaceSheet(online: online, hasPlace: forecast.place != nil) { place in
+            TodayPlaceSheet(online: online, hasPlace: forecast.place != nil, clear: forecast.useSeasonOnly) { place in
                 if let place { forecast.select(place, online: online) }
                 else { forecast.refresh(online: online, explicit: true) }
             }
@@ -177,7 +177,9 @@ struct TodayScreen: View {
     }
 
     private func hint(_ outfit: TodayOutfit, confirmed: Bool) -> String {
-        guard let weather = forecast.value?.weather else { return "按季节搭配，未参考实时天气。" }
+        guard let weather = forecast.value?.weather else {
+            return forecast.status == "设置天气" ? "按季节搭配，未参考实时天气。" : ""
+        }
         let count = outfit.items.count - 2
         if confirmed, !weather.layers.contains(count) {
             return count < (weather.layers.first ?? 1) ? "体感偏冷，记得加衣。" : "天气转暖，可以少穿一层。"
@@ -222,7 +224,7 @@ struct TodayScreen: View {
                 if retained.count == selected.ids.count, (3...5).contains(retained.count),
                    retained.allSatisfy({ TodayEngine.eligible($0, guide: guide) }),
                    WardrobeColorHarmony.evaluate(items: retained, rules: colors) != false {
-                    results.removeAll { $0.ids == selected.ids }
+                    results.removeAll { Set($0.ids) == Set(selected.ids) }
                     results.insert(TodayOutfit(items: retained), at: 0)
                 }
             }
@@ -328,6 +330,7 @@ private struct TodayPlaceSheet: View {
     @Environment(\.dismiss) private var dismiss
     let online: Bool
     let hasPlace: Bool
+    let clear: () -> Void
     let onSelect: (TodayPlace?) -> Void
     @State private var city = ""
     @State private var query = ""
@@ -366,6 +369,12 @@ private struct TodayPlaceSheet: View {
                     }
                 } else {
                     Text("当前离线，联网后可设置位置和更新天气。")
+                }
+                if hasPlace {
+                    Button("清除位置，仅按季节搭配") {
+                        clear()
+                        dismiss()
+                    }
                 }
                 Link("天气与城市数据 · Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
                     .font(.footnote)

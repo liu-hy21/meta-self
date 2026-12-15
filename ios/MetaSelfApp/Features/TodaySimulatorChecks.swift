@@ -17,17 +17,28 @@ enum TodaySimulatorChecks {
         let studio = WardrobeStudioStore.shared
         var garments: [StudioGarment] = []
         for (category, name, symbol, color) in [
-            (WardrobeCategory.top, "米白衬衫", "tshirt.fill", UIColor.systemBrown),
+            (WardrobeCategory.top, "燕麦色内搭", "tshirt.fill", UIColor.systemBrown),
             (.top, "藏青衬衫", "tshirt.fill", .systemIndigo),
             (.outerwear, "灰夹克", "jacket.fill", .systemGray),
-            (.trousers, "深灰直筒裤", "figure.walk", .darkGray),
+            (.trousers, "深灰直筒裤", "pants", .darkGray),
             (.shoes, "白色休闲鞋", "shoe.fill", .lightGray)
         ] {
-            let icon = UIImage(systemName: symbol) ?? UIImage(systemName: "hanger")!
             let bytes = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 240)).jpegData(withCompressionQuality: 0.9) { ctx in
                 UIColor.systemGray6.setFill()
                 ctx.fill(CGRect(x: 0, y: 0, width: 240, height: 240))
-                icon.withTintColor(color, renderingMode: .alwaysOriginal).draw(in: CGRect(x: 36, y: 36, width: 168, height: 168))
+                if category == .trousers {
+                    let legs = UIBezierPath()
+                    legs.move(to: CGPoint(x: 72, y: 24))
+                    for (x, y) in [(168, 24), (179, 216), (131, 216), (120, 92), (109, 216), (61, 216)] {
+                        legs.addLine(to: CGPoint(x: x, y: y))
+                    }
+                    legs.close()
+                    color.setFill()
+                    legs.fill()
+                } else {
+                    let icon = UIImage(systemName: symbol) ?? UIImage(systemName: "hanger")!
+                    icon.withTintColor(color, renderingMode: .alwaysOriginal).draw(in: CGRect(x: 36, y: 36, width: 168, height: 168))
+                }
             }
             let records = try await api.addWardrobeItems(category: category, season: .transitional, name: name, photos: [WardrobePhoto(bytes: bytes, format: .jpeg)])
             let item = records[0]
@@ -58,11 +69,43 @@ enum TodaySimulatorChecks {
         pants.fit = "紧身"
         reduced[3] = StudioGarment(base: garments[3].base, attrs: pants)
         precondition(outfits(reduced).isEmpty)
+        precondition(TodayWeather(low: 12, high: 24, rain: false).layers.first == 2)
+        precondition(TodayWeather(low: 3, high: 8, rain: false).layers.first == 3)
+        try checkHours()
         let storage = TodayStorage(scope: scope)
+        for ids in pair {
+            storage.confirm(TodayChoice(day: "2001-01-01", ids: ids, weather: weather))
+        }
+        precondition(storage.history.count == 1 && storage.history.first?.ids == pair[1])
+        precondition(TodayStorage(scope: scope + ".other").history.isEmpty)
         let day = TodayDay(date: .now, zone: .current)
         storage.saveForecast(StoredForecast(day: day.key, zone: day.zone.identifier, location: "测试城市",
                                              weather: weather, fetched: .now))
         return (saved, offline, api)
+    }
+
+    private static func checkHours() throws {
+        let zone = TimeZone(identifier: "Asia/Shanghai")!
+        let midnight = Date(timeIntervalSince1970: 16 * 3600)
+        let hours = (0..<24).map { midnight.timeIntervalSince1970 + Double($0 * 3600) }
+        var temps = [Double?](repeating: 20, count: 24)
+        temps[2] = -5
+        temps[7] = 12
+        temps[20] = 22
+        var rain = [Double?](repeating: 0, count: 24)
+        rain[13] = 60
+        let data = TodayForecastAPI.Response.Hours(time: hours, apparent_temperature: temps,
+                                                  precipitation_probability: rain, precipitation: [])
+        let missing = TodayForecastAPI.Response(timezone: zone.identifier, hourly: data)
+        precondition((try? missing.summary(at: midnight, name: "测试")) == nil)
+        let valid = TodayForecastAPI.Response.Hours(time: hours, apparent_temperature: temps,
+                                                   precipitation_probability: rain, precipitation: rain.map { _ in 0 })
+        let result = try TodayForecastAPI.Response(timezone: zone.identifier, hourly: valid)
+            .summary(at: midnight, name: "测试")
+        precondition(result.day == "1970-01-02")
+        precondition(result.weather == TodayWeather(low: 12, high: 22, rain: true))
+        precondition(result.valid(at: midnight.addingTimeInterval(300)))
+        precondition(!result.valid(at: midnight.addingTimeInterval(6 * 3600)))
     }
 }
 #endif

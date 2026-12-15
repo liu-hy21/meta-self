@@ -39,6 +39,10 @@ struct TodayStorage {
     var history: [TodayChoice] { read("choices") ?? [] }
 
     func saveForecast(_ value: StoredForecast) { write(value, "forecast") }
+    func clearPlace() {
+        UserDefaults.standard.removeObject(forKey: prefix + "place")
+        UserDefaults.standard.removeObject(forKey: prefix + "forecast")
+    }
     func select(_ place: TodayPlace) {
         UserDefaults.standard.removeObject(forKey: prefix + "forecast")
         write(place, "place")
@@ -131,7 +135,7 @@ enum TodayForecastAPI {
 }
 
 @MainActor @Observable
-final class TodayForecast: NSObject, CLLocationManagerDelegate {
+final class TodayForecast: NSObject, @preconcurrency CLLocationManagerDelegate {
     let storage: TodayStorage
     private(set) var place: TodayPlace?
     private(set) var value: StoredForecast?
@@ -158,6 +162,15 @@ final class TodayForecast: NSObject, CLLocationManagerDelegate {
         value = nil
         storage.select(newPlace)
         refresh(online: online, explicit: true)
+    }
+
+    func useSeasonOnly() {
+        stop()
+        storage.clearPlace()
+        value = nil
+        place = nil
+        status = "设置天气"
+        updateDay()
     }
 
     func stop() {
@@ -194,6 +207,7 @@ final class TodayForecast: NSObject, CLLocationManagerDelegate {
         case let .city(name, lat, lon, _):
             fetch(lat, lon, name)
         case .nearby:
+            // Core Location delivers callbacks on the run loop that created this manager (main).
             let locator = CLLocationManager()
             manager = locator
             locator.desiredAccuracy = kCLLocationAccuracyThreeKilometers

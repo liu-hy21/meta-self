@@ -144,7 +144,7 @@ enum TodayEngine {
         }
         guard let first = ranked.max(by: { $0.1 < $1.1 }) else { return [] }
         let primary = Set(first.0.ids)
-        let alternative = ranked.filter { $0.0.id != first.0.id }.max { a, b in
+        let alternative = ranked.filter { Set($0.0.ids) != primary }.max { a, b in
             a.1 - Double(primary.intersection(a.0.ids).count * 3)
                 < b.1 - Double(primary.intersection(b.0.ids).count * 3)
         }
@@ -210,6 +210,7 @@ enum TodayEngine {
 
     private struct Preference {
         var frequency: [String: Int] = [:]
+        var pairs: [[String]: Int] = [:]
         var recent: Set<String> = []
         var saved: Set<[String]> = []
         var preferredLayers: [Int: Int] = [:]
@@ -218,6 +219,9 @@ enum TodayEngine {
             saved = Set(liked)
             recent = Set(past.prefix(2).flatMap(\.ids))
             for choice in past.prefix(60) {
+                if let key = Self.pairKey(choice.ids.suffix(2).compactMap({ items[$0] })) {
+                    pairs[key, default: 0] += 1
+                }
                 for id in choice.ids {
                     frequency[id, default: 0] += 1
                     if let g = items[id] {
@@ -234,13 +238,20 @@ enum TodayEngine {
             [g.colorName, g.attrs.fit].compactMap { $0 }.filter { !$0.isEmpty }.map { g.category.rawValue + ":" + $0 }
         }
 
+        static func pairKey(_ garments: [StudioGarment]) -> [String]? {
+            guard garments.count == 2, let pant = WardrobeColorHarmony.standardPant(for: garments[0]),
+                  let shoe = garments[1].colorName, !shoe.isEmpty else { return nil }
+            return [pant.rawValue, shoe]
+        }
+
         func score(_ outfit: TodayOutfit) -> Double {
             let affinity = outfit.items.reduce(0.0) { sum, item in
                 let hits = ([item.id] + Self.features(item)).map { frequency[$0, default: 0] }.max() ?? 0
                 return sum + Double(min(hits, 6))
             } / Double(outfit.items.count)
             let layers = preferredLayers[outfit.items.count - 2, default: 0]
-            let learned = min(10, affinity + Double(min(layers, 4)) + (saved.contains(outfit.ids) ? 6 : 0))
+            let pair = Self.pairKey(Array(outfit.items.suffix(2))).flatMap { pairs[$0] } ?? 0
+            let learned = min(10, affinity + Double(min(layers, 3) + min(pair, 3)) + (saved.contains(outfit.ids) ? 6 : 0))
             let overlap = Double(recent.intersection(outfit.ids).count) / Double(outfit.items.count)
             return learned + 10 * (1 - overlap)
         }

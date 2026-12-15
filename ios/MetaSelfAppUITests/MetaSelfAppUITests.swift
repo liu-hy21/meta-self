@@ -31,6 +31,19 @@ final class MetaSelfAppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["已选这套"].waitForExistence(timeout: 5))
         app.buttons["today-weather"].tap()
         XCTAssertTrue(app.navigationBars["当地天气"].waitForExistence(timeout: 5))
+
+        for mode in ["-today-dark", "-today-large"] {
+            app.terminate()
+            app.launchArguments = ["-today-fixture", "-metaself.offlineMode", "YES", "-AppleLanguages", "(zh-Hans)", mode]
+            app.launch()
+            XCTAssertTrue(confirm.waitForExistence(timeout: 20), app.debugDescription)
+            let snapshot = XCTAttachment(screenshot: app.screenshot())
+            snapshot.name = mode
+            snapshot.lifetime = .keepAlways
+            add(snapshot)
+            if !confirm.isHittable { app.swipeUp() }
+            XCTAssertTrue(confirm.isHittable)
+        }
     }
     #endif
 

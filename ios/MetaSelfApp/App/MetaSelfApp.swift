@@ -20,6 +20,10 @@ struct MetaSelfApp: App {
             .environment(session)
             .environment(connectivity)
             .tint(MetaSelfStyle.accent)
+            #if TODAY_CHECKS && targetEnvironment(simulator)
+            .preferredColorScheme(ProcessInfo.processInfo.arguments.contains("-today-dark") ? .dark : nil)
+            .dynamicTypeSize((ProcessInfo.processInfo.arguments.contains("-today-large") ? DynamicTypeSize.accessibility1 : .xSmall)...)
+            #endif
         }
     }
 
