@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 
 const categorySchema = z.enum(["outerwear", "top", "trousers", "shoes", "hat", "accessories", "other"]);
 const mimeSchema = z.enum(["image/jpeg", "image/png", "image/webp", "image/heic"]);
-const fields = { id: true, name: true, category: true, mime: true, sizeBytes: true, sha256: true, createdAt: true } as const;
+const fields = { id: true, name: true, category: true, mime: true, sizeBytes: true, sha256: true, attributes: true, createdAt: true } as const;
 
 export function listWardrobe(userId: string) {
   return prisma.wardrobeItem.findMany({
@@ -80,6 +80,7 @@ export async function createWardrobeItemFromBase64(
     name?: string | null;
     imageBase64: string;
     mime?: string;
+    attributes?: Record<string, unknown> | null;
   },
 ) {
   const category = categorySchema.safeParse(input.category);
@@ -120,6 +121,7 @@ export async function createWardrobeItemFromBase64(
       image: Uint8Array.from(imageBuffer),
       sizeBytes: imageBuffer.length,
       sha256,
+      ...(input.attributes ? { attributes: input.attributes as Prisma.InputJsonValue } : {}),
       createdAt: new Date(),
     },
     select: fields,

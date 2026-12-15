@@ -35,7 +35,18 @@ final class WardrobeStudioStore {
     }
 
     func garments(from items: [WardrobeItem]) -> [StudioGarment] {
-        items.map { StudioGarment(base: $0, attrs: attributesByItemID[$0.id] ?? WardrobeItemAttributes()) }
+        items.map { item in
+            let attrs: WardrobeItemAttributes
+            if let local = attributesByItemID[item.id] {
+                attrs = local
+            } else if let data = item.attributesJSON,
+                      let remote = try? JSONDecoder().decode(WardrobeItemAttributes.self, from: data) {
+                attrs = remote
+            } else {
+                attrs = WardrobeItemAttributes()
+            }
+            return StudioGarment(base: item, attrs: attrs)
+        }
     }
 
     func attributes(for id: String) -> WardrobeItemAttributes {

@@ -144,6 +144,11 @@ const TOOLS = [
           type: "string",
           description: "Optional UUID for idempotent retry.",
         },
+        attributes: {
+          type: "object",
+          description:
+            "Optional rich garment attributes (categoryOverride, status, subcategory, nameOverride, color, swatch, colors, pantColor, fit, length, seasonText, sleeve, thickness, wear, trouserLength, material, brand, size, comfort, remarks, liftFit, liftCm).",
+        },
       },
       required: ["category", "imageBase64"],
       additionalProperties: false,
@@ -285,6 +290,10 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
             const itemName = typeof args.name === "string" ? args.name : undefined;
             const mime = typeof args.mime === "string" ? args.mime : "image/jpeg";
             const itemId = typeof args.id === "string" ? args.id : undefined;
+            const attributes =
+              args.attributes && typeof args.attributes === "object" && !Array.isArray(args.attributes)
+                ? (args.attributes as Record<string, unknown>)
+                : undefined;
             if (!category || !imageBase64) {
               return err(id, -32602, "category and imageBase64 are required");
             }
@@ -294,6 +303,7 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
               name: itemName,
               imageBase64,
               mime,
+              attributes,
             });
             return ok(id, toolJson(created));
           }

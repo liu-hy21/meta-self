@@ -623,8 +623,9 @@ model IdeaAsset {
   mime      String   @db.VarChar(16)
   sizeBytes Int
   sha256    String   @db.Char(64)
-  image     Bytes    @db.MediumBlob
-  createdAt DateTime
+  image      Bytes    @db.MediumBlob
+  attributes Json?
+  createdAt  DateTime
 
   @@id([userId, id])
   @@index([userId, createdAt])
@@ -639,8 +640,9 @@ model WardrobeItem {
   mime      String   @db.VarChar(16)
   sizeBytes Int
   sha256    String   @db.Char(64)
-  image     Bytes    @db.MediumBlob
-  createdAt DateTime
+  image      Bytes    @db.MediumBlob
+  attributes Json?
+  createdAt  DateTime
 
   @@id([userId, id])
   @@index([userId, createdAt])

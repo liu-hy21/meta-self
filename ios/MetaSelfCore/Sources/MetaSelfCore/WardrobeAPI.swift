@@ -46,6 +46,7 @@ public struct WardrobeItem: Codable, Identifiable, Sendable {
     public let mime: GalleryImageFormat
     public let sizeBytes: Int
     public let sha256: String
+    public let attributesJSON: Data?
     public let createdAt: Date
 
     public var effectiveSeason: WardrobeSeason { season ?? .transitional }
@@ -55,7 +56,7 @@ public struct WardrobeItem: Codable, Identifiable, Sendable {
     var assetKey: String { Self.key + "/" + id }
 
     public init(id: String, category: WardrobeCategory, season: WardrobeSeason? = .transitional, name: String?,
-                mime: GalleryImageFormat, sizeBytes: Int, sha256: String, createdAt: Date) {
+                mime: GalleryImageFormat, sizeBytes: Int, sha256: String, attributesJSON: Data? = nil, createdAt: Date) {
         self.id = id
         self.category = category
         self.season = season
@@ -63,17 +64,89 @@ public struct WardrobeItem: Codable, Identifiable, Sendable {
         self.mime = mime
         self.sizeBytes = sizeBytes
         self.sha256 = sha256
+        self.attributesJSON = attributesJSON
         self.createdAt = createdAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, category, season, name, mime, sizeBytes, sha256, attributes, createdAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        category = try c.decode(WardrobeCategory.self, forKey: .category)
+        season = try c.decodeIfPresent(WardrobeSeason.self, forKey: .season)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        mime = try c.decode(GalleryImageFormat.self, forKey: .mime)
+        sizeBytes = try c.decode(Int.self, forKey: .sizeBytes)
+        sha256 = try c.decode(String.self, forKey: .sha256)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        if let raw = try? c.decodeIfPresent(WardrobeJSONValue.self, forKey: .attributes) {
+            attributesJSON = try? JSONEncoder().encode(raw)
+        } else {
+            attributesJSON = nil
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(category, forKey: .category)
+        try c.encodeIfPresent(season, forKey: .season)
+        try c.encodeIfPresent(name, forKey: .name)
+        try c.encode(mime, forKey: .mime)
+        try c.encode(sizeBytes, forKey: .sizeBytes)
+        try c.encode(sha256, forKey: .sha256)
+        try c.encode(createdAt, forKey: .createdAt)
+        if let attributesJSON, let raw = try? JSONDecoder().decode(WardrobeJSONValue.self, from: attributesJSON) {
+            try c.encode(raw, forKey: .attributes)
+        }
     }
 
     func withSeason(_ season: WardrobeSeason?) -> Self {
         Self(id: id, category: category, season: season, name: name,
-             mime: mime, sizeBytes: sizeBytes, sha256: sha256, createdAt: createdAt)
+             mime: mime, sizeBytes: sizeBytes, sha256: sha256, attributesJSON: attributesJSON, createdAt: createdAt)
     }
 
     public static func isUploadPath(_ path: String) -> Bool { path.hasPrefix(key + "/") }
     static func newestFirst(_ lhs: Self, _ rhs: Self) -> Bool {
         lhs.createdAt == rhs.createdAt ? lhs.id > rhs.id : lhs.createdAt > rhs.createdAt
+    }
+}
+
+private enum WardrobeJSONValue: Codable, Sendable {
+    case null
+    case bool(Bool)
+    case int(Int)
+    case double(Double)
+    case string(String)
+    case array([WardrobeJSONValue])
+    case object([String: WardrobeJSONValue])
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null }
+        else if let v = try? c.decode(Bool.self) { self = .bool(v) }
+        else if let v = try? c.decode(Int.self) { self = .int(v) }
+        else if let v = try? c.decode(Double.self) { self = .double(v) }
+        else if let v = try? c.decode(String.self) { self = .string(v) }
+        else if let v = try? c.decode([WardrobeJSONValue].self) { self = .array(v) }
+        else if let v = try? c.decode([String: WardrobeJSONValue].self) { self = .object(v) }
+        else { throw DecodingError.dataCorruptedError(in: c, debugDescription: "Unsupported JSON") }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .null: try c.encodeNil()
+        case let .bool(v): try c.encode(v)
+        case let .int(v): try c.encode(v)
+        case let .double(v): try c.encode(v)
+        case let .string(v): try c.encode(v)
+        case let .array(v): try c.encode(v)
+        case let .object(v): try c.encode(v)
+        }
     }
 }
 
