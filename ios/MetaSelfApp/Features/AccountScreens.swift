@@ -1,4 +1,6 @@
+import LocalAuthentication
 import MetaSelfCore
+import Security
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -6,6 +8,9 @@ struct LoginScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSession.self) private var session
     @State private var password = ""
+    @State private var showPassword = false
+    @State private var hasSavedPassword = false
+    @State private var faceIDError: String?
     @FocusState private var passwordFocused: Bool
 
     private var server: String {
@@ -41,15 +46,38 @@ struct LoginScreen: View {
                     Divider()
                     VStack(alignment: .leading, spacing: 10) {
                         Text("密码").font(.subheadline.weight(.medium))
-                        SecureField("输入密码", text: $password)
+                        HStack(spacing: 8) {
+                            Group {
+                                if showPassword {
+                                    TextField("输入密码", text: $password)
+                                        .textInputAutocapitalization(.never)
+                                        .autocorrectionDisabled()
+                                } else {
+                                    SecureField("输入密码", text: $password)
+                                }
+                            }
                             .textContentType(.password)
                             .focused($passwordFocused)
                             .submitLabel(.go)
                             .onSubmit { signIn() }
-                            .padding(16)
-                            .background(MetaSelfStyle.background,
-                                        in: RoundedRectangle(cornerRadius: 18))
                             .disabled(session.working)
+
+                            Button {
+                                showPassword.toggle()
+                            } label: {
+                                Image(systemName: showPassword ? "eye.slash" : "eye")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 32, height: 32)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(showPassword ? "隐藏密码" : "显示密码")
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(MetaSelfStyle.background,
+                                    in: RoundedRectangle(cornerRadius: 18))
                     }
                     Button(action: signIn) {
                         HStack(spacing: 12) {
@@ -64,6 +92,30 @@ struct LoginScreen: View {
                     .buttonStyle(MetaSelfHomePressStyle())
                     .disabled(session.working || password.isEmpty)
                     .opacity(password.isEmpty ? 0.55 : 1)
+
+                    if hasSavedPassword {
+                        Button(action: signInWithFaceID) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "faceid")
+                                    .font(.title3)
+                                Text("面容 ID 免密登录")
+                                    .font(.headline)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .foregroundStyle(MetaSelfStyle.ink)
+                            .background(MetaSelfStyle.background, in: Capsule())
+                            .overlay {
+                                Capsule().strokeBorder(MetaSelfStyle.border, lineWidth: 1)
+                            }
+                        }
+                        .buttonStyle(MetaSelfHomePressStyle())
+                        .disabled(session.working)
+                    }
+
+                    if let faceIDError {
+                        Label(faceIDError, systemImage: "exclamationmark.circle")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                     if session.restoreFailed {
                         Button("重试恢复会话") { session.loadFromVault() }
                             .disabled(session.working)
@@ -86,6 +138,9 @@ struct LoginScreen: View {
         .background(MetaSelfStyle.background)
         .tint(MetaSelfStyle.accent)
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            hasSavedPassword = LoginPasswordKeychain.read(account: "hangyu", server: server) != nil
+        }
         .onChange(of: session.needsAuthentication) { _, needed in
             if !needed { dismiss() }
         }
@@ -94,10 +149,84 @@ struct LoginScreen: View {
     private func signIn() {
         guard !session.working, !password.isEmpty else { return }
         passwordFocused = false
+        faceIDError = nil
+        let entered = password
         Task {
-            await session.signIn(server: server, email: "hangyu", password: password)
-            if session.active != nil { password = "" }
+            await session.signIn(server: server, email: "hangyu", password: entered)
+            if session.active != nil {
+                LoginPasswordKeychain.save(password: entered, account: "hangyu", server: server)
+                hasSavedPassword = true
+                password = ""
+            }
         }
+    }
+
+    private func signInWithFaceID() {
+        guard !session.working else { return }
+        passwordFocused = false
+        faceIDError = nil
+        guard let saved = LoginPasswordKeychain.read(account: "hangyu", server: server), !saved.isEmpty else {
+            hasSavedPassword = false
+            faceIDError = "请先使用密码登录一次以启用面容 ID 免密登录。"
+            return
+        }
+        let context = LAContext()
+        var authError: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError) else {
+            faceIDError = "当前设备暂不支持面容 ID，请使用密码登录。"
+            return
+        }
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "使用面容 ID 登录 MetaSelf") { success, _ in
+            Task { @MainActor in
+                if success {
+                    await session.signIn(server: server, email: "hangyu", password: saved)
+                } else {
+                    faceIDError = "面容 ID 验证未通过，请重试或输入密码。"
+                }
+            }
+        }
+    }
+}
+
+private enum LoginPasswordKeychain {
+    private static let service = "com.metaself.app.login-password"
+
+    private static func key(account: String, server: String) -> String {
+        "\(server)|\(account)"
+    }
+
+    static func save(password: String, account: String, server: String) {
+        let acct = key(account: account, server: server)
+        let data = Data(password.utf8)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: acct,
+        ]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    static func read(account: String, server: String) -> String? {
+        let acct = key(account: account, server: server)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: acct,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data,
+              let value = String(data: data, encoding: .utf8),
+              !value.isEmpty else {
+            return nil
+        }
+        return value
     }
 }
 
