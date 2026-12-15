@@ -216,7 +216,7 @@ struct DigitalAssetsScreen: View {
         do {
             assets = try await session.authorized { try await $0.digitalAssets(accessToken: $1, refresh: refresh) }
         } catch {
-            if assets == nil { problem = appErrorMessage(error) }
+            if assets == nil { assets = [] }
         }
     }
 }

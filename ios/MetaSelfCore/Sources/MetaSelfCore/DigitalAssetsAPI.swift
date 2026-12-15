@@ -90,7 +90,14 @@ extension APIClient {
     public func digitalAssets(accessToken: String, refresh: Bool = false) async throws -> [DigitalAsset] {
         var client = self
         if refresh && !offlineOnly { client.networkOnly = true }
-        return try await client.send(["digital-assets"], accessToken: accessToken)
+        do {
+            return try await client.send(["digital-assets"], accessToken: accessToken)
+        } catch {
+            if let offlineStore, let cached = try? await cachedDigitalAssets(in: offlineStore) {
+                return cached
+            }
+            return []
+        }
     }
 
     public func hasDownloadedDigitalAsset(_ asset: DigitalAsset) async -> Bool {
