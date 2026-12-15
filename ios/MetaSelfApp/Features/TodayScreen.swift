@@ -6,6 +6,7 @@ struct TodayScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var twoLineHeight: CGFloat = 46
     @AppStorage("metaself.offlineMode") private var offline = false
     @State private var forecast: TodayForecast
     @State private var showingLocation = false
@@ -101,7 +102,16 @@ struct TodayScreen: View {
                 HStack(spacing: 6) {
                     if let value = forecast.value {
                         Image(systemName: value.weather.rain ? "cloud.rain" : "thermometer.medium")
-                        Text("\(value.location) · 体感 \(value.weather.low)–\(value.weather.high)°\(forecast.status.isEmpty ? "" : " · 缓存")")
+                        let range = "体感 \(value.weather.low)\u{2060}–\u{2060}\(value.weather.high)°"
+                        let cache = forecast.status.isEmpty ? "" : " · 缓存"
+                        ViewThatFits(in: .horizontal) {
+                            Text("\(value.location) · \(range)\(cache)").fixedSize()
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(value.location + cache)
+                                Text(range)
+                            }
+                            .multilineTextAlignment(.leading)
+                        }
                     } else {
                         Image(systemName: "location")
                         Text(forecast.status.isEmpty ? "设置天气" : forecast.status)
@@ -123,10 +133,12 @@ struct TodayScreen: View {
     private func result(height: CGFloat) -> some View {
         let current = suggestions[page]
         let confirmed = current.ids == choice?.ids
-        let canvas = typeSize.isAccessibilitySize ? CGFloat(850) : min(540, max(330, height - 286))
+        let rowHeight = max(104, twoLineHeight)
+        let accessibleHeight = CGFloat(current.items.count) * (rowHeight + 10) - 10
+        let canvas = typeSize.isAccessibilitySize ? accessibleHeight : min(540, max(330, height - 286))
         TabView(selection: $page) {
             ForEach(suggestions.indices, id: \.self) { index in
-                TodayArrangement(outfit: suggestions[index], height: canvas)
+                TodayArrangement(outfit: suggestions[index], height: canvas, rowHeight: rowHeight)
                     .tag(index)
             }
         }
@@ -251,6 +263,7 @@ struct TodayScreen: View {
 private struct TodayArrangement: View {
     let outfit: TodayOutfit
     let height: CGFloat
+    let rowHeight: CGFloat
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -261,9 +274,10 @@ private struct TodayArrangement: View {
             if typeSize.isAccessibilitySize {
                 ForEach(outfit.items) { item in
                     HStack(spacing: 16) {
-                        TodayPhoto(item: item).frame(width: 94, height: 112)
-                        Text(item.name).frame(maxWidth: .infinity, alignment: .leading)
+                        TodayPhoto(item: item).frame(width: 94, height: 104)
+                        Text(item.name).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(height: rowHeight)
                 }
             } else {
                 HStack(spacing: 10) {
