@@ -1,3 +1,4 @@
+import { createWardrobeItemFromBase64 } from "@/lib/api-v1/wardrobe";
 import {
   CARD_REGISTRY,
   exportMetaSelfAll,
@@ -109,6 +110,42 @@ const TOOLS = [
         limit: { type: "integer", minimum: 1, maximum: 100, default: 30 },
       },
       required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "metaself_add_wardrobe_item",
+    description:
+      "Add a new garment photo and metadata directly into the user's MetaSelf Wardrobe (衣橱). Accepts base64-encoded image bytes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        category: {
+          type: "string",
+          enum: ["outerwear", "top", "trousers", "shoes", "hat", "accessories", "other"],
+          description: "Garment category (outerwear=外套, top=上衣, trousers=裤子, shoes=鞋子, hat=帽子, accessories=配饰, other=其他).",
+        },
+        name: {
+          type: "string",
+          maxLength: 60,
+          description: "Garment display name (up to 60 characters).",
+        },
+        imageBase64: {
+          type: "string",
+          description: "Base64-encoded image bytes (JPEG, PNG, WebP, or HEIC, max 15 MB).",
+        },
+        mime: {
+          type: "string",
+          enum: ["image/jpeg", "image/png", "image/webp", "image/heic"],
+          default: "image/jpeg",
+          description: "Image MIME type.",
+        },
+        id: {
+          type: "string",
+          description: "Optional UUID for idempotent retry.",
+        },
+      },
+      required: ["category", "imageBase64"],
       additionalProperties: false,
     },
   },
@@ -241,6 +278,24 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
             const limit = typeof args.limit === "number" ? Math.max(1, Math.min(100, Math.floor(args.limit))) : 30;
             const data = await searchMetaSelf(userId, query, limit);
             return ok(id, toolJson(data));
+          }
+          case "metaself_add_wardrobe_item": {
+            const category = typeof args.category === "string" ? args.category : "";
+            const imageBase64 = typeof args.imageBase64 === "string" ? args.imageBase64 : "";
+            const itemName = typeof args.name === "string" ? args.name : undefined;
+            const mime = typeof args.mime === "string" ? args.mime : "image/jpeg";
+            const itemId = typeof args.id === "string" ? args.id : undefined;
+            if (!category || !imageBase64) {
+              return err(id, -32602, "category and imageBase64 are required");
+            }
+            const created = await createWardrobeItemFromBase64(userId, {
+              id: itemId,
+              category,
+              name: itemName,
+              imageBase64,
+              mime,
+            });
+            return ok(id, toolJson(created));
           }
           default:
             return err(id, -32601, `Unknown tool: ${name}`);
