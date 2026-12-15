@@ -4,6 +4,7 @@ const errors = {
   INVALID_REQUEST: { status: 400, message: "请求格式无效。" },
   UNAUTHORIZED: { status: 401, message: "登录信息无效或已失效。" },
   INVALID_WORK_ASSET: { status: 400, message: "请选择名称有效、大小不超过 150 MB 的非空文件。" },
+  INVALID_DIGITAL_ASSET: { status: 400, message: "请选择名称有效、大小不超过 500 MB 的非空文件。" },
   INVALID_PHOTO: { status: 400, message: "请选择不超过 20MB 的 JPG、PNG、WebP 或 GIF 照片。" },
   INVALID_LIVE_PHOTO: { status: 400, message: "请选择完整的实况照片。静态照片最大 20 MB，MOV 视频最大 40 MB。" },
   NOT_FOUND: { status: 404, message: "找不到对应记录。" },

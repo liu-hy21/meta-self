@@ -138,6 +138,7 @@ model User {
   wardrobeItems         WardrobeItem[]
   gifts                 FamilyGift[]
   workAssets            WorkAsset[]
+  digitalAssets         DigitalAsset[]
   relationProfile       RelationProfile?
   relationInfoLogs      RelationInfoLog[]
   relationChatArchives  RelationChatArchive[]
@@ -567,6 +568,21 @@ model WorkCredential {
 }
 
 model WorkAsset {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  operationId  String   @db.Char(36)
+  originalName String
+  storedName   String
+  sizeBytes    Int
+  sha256       String   @db.Char(64)
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, operationId])
+  @@index([userId, createdAt])
+}
+
+model DigitalAsset {
   id           String   @id @default(cuid())
   userId       String
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
