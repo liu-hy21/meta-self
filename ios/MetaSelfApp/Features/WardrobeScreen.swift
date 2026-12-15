@@ -116,15 +116,20 @@ struct WardrobeScreen: View {
                 error = nil
             }
         }
-        .task(id: LoadKey(sessionID: session.sessionID, revision: session.dataRevision)) { await load() }
+        .task(id: LoadKey(sessionID: session.sessionID, revision: session.dataRevision)) { await load(refresh: session.isNetworkAvailable) }
     }
 
-    private func load() async {
-        loading = true
+    private func load(refresh: Bool = false) async {
+        loading = items.isEmpty
         defer { loading = false }
+        if items.isEmpty, let cached = try? await session.authorized({ api, token in
+            try await api.wardrobeItems(accessToken: token, refresh: false)
+        }) {
+            items = cached
+        }
         do {
             items = try await session.authorized { api, token in
-                try await api.wardrobeItems(accessToken: token)
+                try await api.wardrobeItems(accessToken: token, refresh: refresh)
             }
             error = nil
         } catch {
