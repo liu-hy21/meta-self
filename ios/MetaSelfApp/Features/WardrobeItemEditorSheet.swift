@@ -12,12 +12,15 @@ struct WardrobeItemEditorSheet: View {
     let garment: StudioGarment?
     let store: WardrobeStudioStore
     let onCreated: ((WardrobeItem) -> Void)?
+    let onDeleted: ((String) -> Void)?
 
     @State private var pickedPhotoItem: PhotosPickerItem?
     @State private var pickedPhoto: WardrobePhoto?
     @State private var pickedPreviewImage: UIImage?
     @State private var loadingPhoto = false
     @State private var saving = false
+    @State private var deleting = false
+    @State private var confirmingDelete = false
 
     @State private var category: StudioCategory
     @State private var status: OwnershipStatus
@@ -58,11 +61,13 @@ struct WardrobeItemEditorSheet: View {
         garment: StudioGarment?,
         defaultSeason: StudioSeason = .current,
         store: WardrobeStudioStore,
-        onCreated: ((WardrobeItem) -> Void)? = nil
+        onCreated: ((WardrobeItem) -> Void)? = nil,
+        onDeleted: ((String) -> Void)? = nil
     ) {
         self.garment = garment
         self.store = store
         self.onCreated = onCreated
+        self.onDeleted = onDeleted
 
         let a = garment?.attrs ?? WardrobeItemAttributes()
         _category = State(initialValue: garment?.category ?? .top)
@@ -304,10 +309,39 @@ struct WardrobeItemEditorSheet: View {
                         Text(validationError).font(.footnote).foregroundStyle(MetaSelfStyle.hardwareRed)
                     }.metaselfRowSurface()
                 }
+
+                if garment != nil {
+                    Section {
+                        Button(role: .destructive) {
+                            confirmingDelete = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                if deleting {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Image(systemName: "trash")
+                                }
+                                Text(deleting ? "正在删除…" : "删除这件衣物")
+                                    .font(.headline)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .foregroundStyle(.white)
+                            .background(MetaSelfStyle.hardwareRed, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(MetaSelfHomePressStyle())
+                        .disabled(deleting || saving)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowBackground(Color.clear)
+                    }
+                }
             }
             .metaselfSurface()
             .navigationTitle(isAdding ? "新增单品" : "编辑单品")
             .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("确定删除这件衣物？", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("确认删除", role: .destructive) { Task { await deleteGarment() } }
+                Button("取消", role: .cancel) {}
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
@@ -433,6 +467,22 @@ struct WardrobeItemEditorSheet: View {
                 store.saveAttributes(attrs, for: created.id)
                 onCreated?(created)
             }
+            dismiss()
+        } catch {
+            validationError = appErrorMessage(error)
+        }
+    }
+
+    private func deleteGarment() async {
+        guard let garment else { return }
+        deleting = true
+        validationError = nil
+        defer { deleting = false }
+        do {
+            try await session.authorized { api, token in
+                try await api.deleteWardrobeItem(id: garment.id, accessToken: token)
+            }
+            onDeleted?(garment.id)
             dismiss()
         } catch {
             validationError = appErrorMessage(error)

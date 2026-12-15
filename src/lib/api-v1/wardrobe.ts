@@ -62,6 +62,16 @@ export async function readWardrobeImage(userId: string, rawId: string) {
   });
 }
 
+export async function deleteWardrobeItem(userId: string, rawId: string) {
+  const id = galleryImageId.safeParse(rawId);
+  if (!id.success) throw new ApiError("NOT_FOUND");
+  const deleted = await prisma.wardrobeItem.deleteMany({
+    where: { userId, id: id.data },
+  });
+  if (deleted.count === 0) throw new ApiError("NOT_FOUND");
+  return { deleted: true, id: id.data };
+}
+
 export async function createWardrobeItemFromBase64(
   userId: string,
   input: {

@@ -68,7 +68,9 @@ struct WardrobeScreen: View {
 
             switch tab {
             case .closet:
-                WardrobeFittingView(garments: garments, store: store)
+                WardrobeFittingView(garments: garments, store: store) { deletedID in
+                    items.removeAll { $0.id == deletedID }
+                }
             case .outfits:
                 WardrobeOutfitsView(garments: garments, store: store) { outfit in
                     var nextBook = store.book
@@ -103,7 +105,9 @@ struct WardrobeScreen: View {
             }
         }
         .sheet(isPresented: $showingCatalog) {
-            WardrobeCatalogSheet(garments: garments, store: store)
+            WardrobeCatalogSheet(garments: garments, store: store) { deletedID in
+                items.removeAll { $0.id == deletedID }
+            }
         }
         .sheet(isPresented: $adding) {
             WardrobeItemEditorSheet(garment: nil, defaultSeason: store.book.season, store: store) { created in
@@ -133,6 +137,7 @@ private struct WardrobeCatalogSheet: View {
     @Environment(\.dismiss) private var dismiss
     let garments: [StudioGarment]
     let store: WardrobeStudioStore
+    let onDeleted: (String) -> Void
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "全部"
@@ -221,7 +226,7 @@ private struct WardrobeCatalogSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
             }
             .sheet(item: $editing) { item in
-                WardrobeItemEditorSheet(garment: item, store: store)
+                WardrobeItemEditorSheet(garment: item, store: store, onDeleted: onDeleted)
             }
         }
     }

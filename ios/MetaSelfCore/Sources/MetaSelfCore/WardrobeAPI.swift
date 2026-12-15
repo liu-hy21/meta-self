@@ -139,6 +139,26 @@ extension APIClient {
         return try await offlineStore.updateWardrobeSeason(id: id, season: season)
     }
 
+    public func deleteWardrobeItem(id: String, accessToken: String) async throws {
+        if !offlineOnly {
+            do {
+                _ = try await perform(WardrobeItem.path + [id], method: "DELETE", accessToken: accessToken)
+            } catch APIError.server(404, _, _, _) {
+                // Already removed on server; proceed to clean local cache.
+            } catch APIError.httpStatus(404) {
+                // Already removed on server; proceed to clean local cache.
+            }
+        }
+        if let offlineStore, let bytes = await offlineStore.read(WardrobeItem.key) {
+            var current: [WardrobeItem] = (try? decode(bytes)) ?? []
+            current.removeAll { $0.id == id }
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let encoded = try encoder.encode(["data": current])
+            try await offlineStore.save(encoded, key: WardrobeItem.key)
+        }
+    }
+
     public func wardrobeImageFile(_ item: WardrobeItem, accessToken: String) async throws -> URL {
         guard let offlineStore else { throw OfflineError.unavailable }
         let ext = item.mime.fileExtension

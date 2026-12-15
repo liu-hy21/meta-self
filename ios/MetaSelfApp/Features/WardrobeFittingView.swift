@@ -5,6 +5,7 @@ struct WardrobeFittingView: View {
     @Environment(AppSession.self) private var session
     let garments: [StudioGarment]
     let store: WardrobeStudioStore
+    let onDeleted: (String) -> Void
 
     @State private var editingGarment: StudioGarment?
     @State private var showingSaveSheet = false
@@ -68,7 +69,7 @@ struct WardrobeFittingView: View {
             .padding(.bottom, 28)
         }
         .sheet(item: $editingGarment) { item in
-            WardrobeItemEditorSheet(garment: item, store: store)
+            WardrobeItemEditorSheet(garment: item, store: store, onDeleted: onDeleted)
         }
         .sheet(isPresented: $showingSaveSheet) {
             saveOutfitSheet(view: view)
