@@ -132,7 +132,9 @@ final class MetaSelfAppUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        tapWhenReady(app.tabBars.buttons["音乐"], in: app)
+        tapWhenReady(app.tabBars.buttons["个人"], in: app)
+        XCTAssertFalse(app.tabBars.buttons["音乐"].exists)
+        tapWhenReady(app.navigationBars.buttons["home-music"], in: app)
 
         let mode = app.buttons["music-playback-mode"]
         let play = app.buttons["music-play-pause"]
@@ -2081,7 +2083,7 @@ final class MetaSelfAppUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["家庭"].waitForExistence(timeout: 10), "需要已登录的模拟器。")
-        XCTAssertTrue(app.tabBars.buttons["音乐"].exists)
+        XCTAssertFalse(app.tabBars.buttons["音乐"].exists)
         let sections = [
             ("家庭", [("厨房", "厨房"), ("家务", "家务"), ("客服", "客服"), ("家庭资产", "家庭资产")]),
             ("玩转", [("财商", "财商"), ("全流程", "全流程"), ("英语", "旅行场景口语"), ("好吃加好玩", "好吃加好玩"), ("名言", "名言")]),

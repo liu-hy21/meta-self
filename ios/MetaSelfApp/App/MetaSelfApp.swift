@@ -67,19 +67,16 @@ private struct HomeTabs: View {
             NavigationStack { PlayHubScreen() }
                 .tag(2)
                 .tabItem { Label("玩转", systemImage: "map") }
-            NavigationStack { AccountScreen() }
+            NavigationStack { AccountScreen(music: music) }
                 .tag(3)
                 .tabItem { Label("个人", systemImage: "person.crop.circle") }
-            NavigationStack { MusicScreen(player: music) }
-                .tag(5)
-                .tabItem { Label("音乐", systemImage: "music.note") }
             if showsLibrary {
               NavigationStack { LibraryScreen().metaselfSurface() }
                 .tag(4)
                 .tabItem { Label("资料库", systemImage: "archivebox") }
             }
         }
-        .tint(selectedTab == 5 ? MusicStyle.control : MetaSelfStyle.accent)
+        .tint(MetaSelfStyle.accent)
         .task(id: connectivity.isOnline && !offlineMode) {
             session.isNetworkAvailable = connectivity.isOnline && !offlineMode
             await session.refreshOfflineStatus()

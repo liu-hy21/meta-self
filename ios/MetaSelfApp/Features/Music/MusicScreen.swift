@@ -69,10 +69,11 @@ struct MusicScreen: View {
         }
         .tint(MusicStyle.control)
         .environment(\.colorScheme, .dark)
-        .toolbar(.hidden, for: .navigationBar)
-        .toolbarBackground(MusicStyle.background, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(MusicStyle.surface, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .sheet(isPresented: $showingLibrary) {
             MusicLibrarySheet(player: player)
                 .preferredColorScheme(.dark)

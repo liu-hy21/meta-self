@@ -102,6 +102,7 @@ struct LoginScreen: View {
 }
 
 struct AccountScreen: View {
+    let music: MusicPlayer
     @Environment(AppSession.self) private var session
     @Environment(Connectivity.self) private var connectivity
     @State private var testingConnection = false
@@ -151,6 +152,13 @@ struct AccountScreen: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink { MusicScreen(player: music) } label: {
+                    Label("音乐", systemImage: "music.note")
+                        .labelStyle(.iconOnly)
+                }
+                .accessibilityIdentifier("home-music")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Task { await testConnection() }
