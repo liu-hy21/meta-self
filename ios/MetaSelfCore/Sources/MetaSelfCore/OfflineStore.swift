@@ -176,6 +176,18 @@ public actor OfflineStore {
         return digest.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    public func removeWardrobeItem(id: String) throws {
+        var next = state
+        if let bytes = next.responses[WardrobeItem.key],
+           var current = try? GalleryEnvelope<[WardrobeItem]>.read(bytes) {
+            current.removeAll { $0.id == id }
+            next.responses[WardrobeItem.key] = try GalleryEnvelope(data: current).encoded()
+        }
+        next.pending.removeAll { $0.path == WardrobeItem.key + "/" + id }
+        try commit(next)
+        remoteMutationCount += 1
+    }
+
     public func save(_ bytes: Data, key: String) throws {
         // Remote refresh cannot overwrite a locally edited workspace.
         if key != IdeaAsset.key, key != WardrobeItem.key,

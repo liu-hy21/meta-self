@@ -149,13 +149,8 @@ extension APIClient {
                 // Already removed on server; proceed to clean local cache.
             }
         }
-        if let offlineStore, let bytes = await offlineStore.read(WardrobeItem.key) {
-            var current: [WardrobeItem] = (try? decode(bytes)) ?? []
-            current.removeAll { $0.id == id }
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            let encoded = try encoder.encode(["data": current])
-            try await offlineStore.save(encoded, key: WardrobeItem.key)
+        if let offlineStore {
+            try await offlineStore.removeWardrobeItem(id: id)
         }
     }
 
