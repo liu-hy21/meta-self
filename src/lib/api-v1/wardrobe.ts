@@ -110,6 +110,7 @@ export async function createWardrobeItemFromBase64(
       image: Uint8Array.from(imageBuffer),
       sizeBytes: imageBuffer.length,
       sha256,
+      createdAt: new Date(),
     },
     select: fields,
   });
