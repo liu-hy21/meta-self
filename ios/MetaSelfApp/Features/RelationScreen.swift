@@ -127,8 +127,8 @@ struct RelationScreen<Profile: View>: View {
     }
 
     private var tabs: some View {
-        TactileSlidingTabs(
-            options: [Tab.album, Tab.profile],
+        TactileSlidingTabs<Tab>(
+            options: [.album, .profile],
             selection: tab,
             title: { $0 == .album ? "照片墙" : "档案" },
             symbol: { $0 == .album ? "photo.on.rectangle" : "person.text.rectangle" },

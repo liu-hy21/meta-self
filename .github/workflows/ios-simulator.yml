@@ -13,6 +13,8 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
@@ -21,6 +23,7 @@ jobs:
       - name: Compile iOS app and UI tests without signing
         run: |
           xcodebuild -version
+          xcrun simctl list runtimes
           xcodebuild -project ios/MetaSelfApp.xcodeproj -scheme MetaSelfApp \
             -destination 'generic/platform=iOS Simulator' \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing
