@@ -9,7 +9,7 @@ enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
     // 玩转
     case finance, workflow, english, places, quotes, wardrobe
     // 个人
-    case body, mind, work, ideas, relation
+    case body, mind, work, ideas, digitalAssets, relation
 
     var id: String { rawValue }
 
@@ -29,7 +29,7 @@ enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .kitchen, .chores, .support, .renovation, .gifts, .householdAssets: .family
         case .finance, .workflow, .english, .places, .quotes, .wardrobe: .play
-        case .body, .mind, .work, .ideas, .relation: .personal
+        case .body, .mind, .work, .ideas, .digitalAssets, .relation: .personal
         }
     }
 
@@ -51,6 +51,7 @@ enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
         case .mind: "心态"
         case .work: "工作"
         case .ideas: "想法资产"
+        case .digitalAssets: "数字资产"
         case .relation: "BC"
         }
     }
@@ -73,6 +74,7 @@ enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
         case .mind: "sun.horizon"
         case .work: "briefcase"
         case .ideas: "photo.stack"
+        case .digitalAssets: "cube.transparent"
         case .relation: "person.2"
         }
     }
@@ -384,6 +386,7 @@ final class AppSession {
                 IdeaAsset.isUploadPath(operation.path)
                     || WardrobeItem.isUploadPath(operation.path)
                     || WorkAsset.isUploadPath(operation.path)
+                    || DigitalAsset.isUploadPath(operation.path)
                     || operation.path.hasPrefix("/work/credentials/upload/")
                     || operation.path.hasPrefix("/body/reimbursements/upload/")
                     || operation.path.hasPrefix("/body/exams/upload/")

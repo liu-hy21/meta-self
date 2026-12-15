@@ -114,7 +114,7 @@ struct AccountScreen: View {
     }
 
     private var visibleTiles: [PrivacyCard] {
-        let candidates: [PrivacyCard] = [.mind, .work, .ideas, .relation]
+        let candidates: [PrivacyCard] = [.mind, .work, .ideas, .digitalAssets, .relation]
         return candidates.filter { session.isCardVisible($0) }
     }
 
@@ -266,6 +266,16 @@ struct AccountScreen: View {
                     HomeModuleBar(title: "想法资产", symbol: "photo.stack", accent: MetaSelfStyle.violet, height: HomeStyle.rowHeight)
                 } else {
                     HomeModuleCard(title: "想法资产", symbol: "photo.stack", accent: MetaSelfStyle.violet, height: HomeStyle.tileHeight)
+                }
+            }
+        case .digitalAssets:
+            HomePortalLink(title: "数字资产", hint: "3D 模型、网页与各类大文件") {
+                DigitalAssetsScreen()
+            } label: {
+                if asRow {
+                    HomeModuleBar(title: "数字资产", symbol: "cube.transparent", accent: MetaSelfStyle.mint, height: HomeStyle.rowHeight)
+                } else {
+                    HomeModuleCard(title: "数字资产", symbol: "cube.transparent", accent: MetaSelfStyle.mint, height: HomeStyle.tileHeight)
                 }
             }
         case .relation:

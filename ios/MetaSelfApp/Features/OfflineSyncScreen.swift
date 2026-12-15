@@ -138,6 +138,7 @@ struct OfflineSyncScreen: View {
         if IdeaAsset.isUploadPath(path) { return "想法资产" }
         if WardrobeItem.isUploadPath(path) { return "衣橱" }
         if WorkAsset.isUploadPath(path) { return "工作资产" }
+        if DigitalAsset.isUploadPath(path) || path.hasPrefix("/digital-assets") { return "数字资产" }
         if path.hasPrefix("/play/quotes") { return "名言与判断" }
         if path.hasPrefix("/play/places") { return "好吃又好玩" }
         if path.hasPrefix("/play/videos") { return "玩转视频" }

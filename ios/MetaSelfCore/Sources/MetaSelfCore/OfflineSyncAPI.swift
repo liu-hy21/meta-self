@@ -20,6 +20,10 @@ extension APIClient {
             try await syncPendingWorkAssetUpload(operation, token: token)
             return
         }
+        if DigitalAsset.isUploadPath(operation.path) {
+            try await syncPendingDigitalAssetUpload(operation, token: token)
+            return
+        }
         if operation.path.hasPrefix("/work/credentials/upload/") {
             try await syncPendingWorkCredentialUpload(operation, token: token)
             return
