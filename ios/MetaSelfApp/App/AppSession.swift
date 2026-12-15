@@ -197,8 +197,23 @@ final class AppSession {
         }
     }
 
-    func restore() {
+    func restore() async {
         guard !restored else { return }
+        #if TODAY_CHECKS && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-today-fixture") {
+            do {
+                let fixture = try await TodaySimulatorChecks.run()
+                active = fixture.0
+                offlineStore = fixture.1
+                client = fixture.2
+                sessionID = UUID()
+                restored = true
+            } catch {
+                fatalError("Today simulation failed: \(error)")
+            }
+            return
+        }
+        #endif
         loadFromVault()
     }
 

@@ -25,6 +25,10 @@
     </array>
     <key>NSFaceIDUsageDescription</key>
     <string>使用面容 ID 验证身份以恢复完整模式。</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>用大致位置查询当地天气，帮助选择今天的穿搭。也可以手动选择城市。</string>
+    <key>NSLocationDefaultAccuracyReduced</key>
+    <true/>
     <key>NSCameraUsageDescription</key>
     <string>拍摄你选择保存到联系人档案的照片。</string>
     <key>NSPhotoLibraryAddUsageDescription</key>

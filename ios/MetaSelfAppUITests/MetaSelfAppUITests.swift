@@ -4,6 +4,36 @@ import XCTest
 final class MetaSelfAppUITests: XCTestCase {
     private let server = URL(string: "http://127.0.0.1:33403")!
 
+    #if TODAY_CHECKS
+    func testTodayOutfitOnLaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-today-fixture", "-metaself.offlineMode", "YES", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        let today = app.tabBars.buttons["今天"]
+        XCTAssertTrue(today.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(today.isSelected)
+        XCTAssertLessThan(today.frame.minX, app.tabBars.buttons["家庭"].frame.minX)
+        let confirm = app.buttons["today-confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(confirm.isHittable)
+        XCTAssertTrue(app.staticTexts["有雨，出门带伞。"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Today • simulator fixture"
+        shot.lifetime = .keepAlways
+        add(shot)
+        confirm.tap()
+        XCTAssertTrue(app.buttons["已选这套"].waitForExistence(timeout: 4))
+        app.swipeLeft()
+        XCTAssertTrue(app.buttons["今天穿这套"].waitForExistence(timeout: 5), app.debugDescription)
+        app.tabBars.buttons["家庭"].tap()
+        today.tap()
+        XCTAssertTrue(app.buttons["已选这套"].waitForExistence(timeout: 5))
+        app.buttons["today-weather"].tap()
+        XCTAssertTrue(app.navigationBars["当地天气"].waitForExistence(timeout: 5))
+    }
+    #endif
+
     func testRedesignedHomeScreensNavigationAndIdentifiers() {
         continueAfterFailure = false
         let app = XCUIApplication()

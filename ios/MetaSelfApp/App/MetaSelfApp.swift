@@ -33,7 +33,7 @@ struct MetaSelfApp: App {
                 NavigationStack { LoginScreen() }
             }
         }
-        .task { session.restore() }
+        .task { await session.restore() }
     }
 }
 
@@ -42,7 +42,7 @@ private struct HomeTabs: View {
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("metaself.offlineMode") private var offlineMode = false
-    @State private var selectedTab = 1
+    @State private var selectedTab = 5
     @State private var music: MusicPlayer
     let scope: String
     // Keep the board implementation available while hiding its tab entry.
@@ -56,6 +56,9 @@ private struct HomeTabs: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
+            NavigationStack { TodayScreen(scope: scope) }
+                .tag(5)
+                .tabItem { Label("今天", systemImage: "sun.horizon") }
             if showsBoard {
               NavigationStack { AnnualPlanScreen().metaselfSurface() }
                 .tag(0)

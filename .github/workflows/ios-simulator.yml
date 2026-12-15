@@ -26,7 +26,33 @@ jobs:
           xcrun simctl list runtimes
           xcodebuild -project ios/MetaSelfApp.xcodeproj -scheme MetaSelfApp \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/TodayBuild" \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG TODAY_CHECKS" \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Exercise Today with isolated offline garments on iPhone 13 Pro
+        run: |
+          device=$(xcrun simctl create "Today" com.apple.CoreSimulator.SimDeviceType.iPhone-13-Pro)
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild -project ios/MetaSelfApp.xcodeproj -scheme MetaSelfApp \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/TodayBuild" \
+            -resultBundlePath "$RUNNER_TEMP/Today.xcresult" \
+            -parallel-testing-enabled NO \
+            -only-testing:MetaSelfAppUITests/MetaSelfAppUITests/testTodayOutfitOnLaunch \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG TODAY_CHECKS" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO test-without-building
+      - name: Export simulator screenshots
+        if: ${{ !cancelled() && hashFiles('ios/MetaSelfApp/Features/TodayScreen.swift') != '' }}
+        run: |
+          if [ -d "$RUNNER_TEMP/Today.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Today.xcresult" --output-path "$RUNNER_TEMP/TodayShots"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Today-iPhone-13-Pro
+          path: ${{ runner.temp }}/TodayShots
+          if-no-files-found: ignore
       - name: Check Swift core without a backend
         if: ${{ !cancelled() }}
         working-directory: ios/MetaSelfCore
