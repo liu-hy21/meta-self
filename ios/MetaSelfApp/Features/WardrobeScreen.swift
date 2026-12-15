@@ -22,9 +22,6 @@ struct WardrobeScreen: View {
     @State private var error: String?
     @State private var adding = false
     @State private var showingCatalog = false
-    @State private var importCategory: WardrobeCategory = .top
-    @State private var importSeason: WardrobeSeason = .current
-    @State private var pendingImportStudioSeason: StudioSeason?
 
     private let store = WardrobeStudioStore.shared
 
@@ -71,12 +68,7 @@ struct WardrobeScreen: View {
 
             switch tab {
             case .closet:
-                WardrobeFittingView(garments: garments, store: store) { quickCategory, quickSeason in
-                    importCategory = quickCategory.toWardrobeCategory
-                    importSeason = quickSeason.toWardrobeSeason
-                    pendingImportStudioSeason = quickSeason
-                    adding = true
-                }
+                WardrobeFittingView(garments: garments, store: store)
             case .outfits:
                 WardrobeOutfitsView(garments: garments, store: store) { outfit in
                     var nextBook = store.book
@@ -104,9 +96,6 @@ struct WardrobeScreen: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("添加衣物", systemImage: "plus") {
-                    importCategory = .top
-                    importSeason = store.book.season.toWardrobeSeason
-                    pendingImportStudioSeason = store.book.season
                     adding = true
                 }
                 .labelStyle(.iconOnly)
@@ -114,29 +103,12 @@ struct WardrobeScreen: View {
             }
         }
         .sheet(isPresented: $showingCatalog) {
-            WardrobeCatalogSheet(garments: garments, store: store) {
-                showingCatalog = false
-                adding = true
-            }
+            WardrobeCatalogSheet(garments: garments, store: store)
         }
         .sheet(isPresented: $adding) {
-            WardrobeImportSheet(category: importCategory, season: importSeason) { selectedCategory, selectedSeason, name, photos in
-                let saved = try await session.authorized { api, _ in
-                    try await api.addWardrobeItems(category: selectedCategory, season: selectedSeason, name: name, photos: photos)
-                }
-                let exactSeasonText = pendingImportStudioSeason?.rawValue ?? StudioSeason.format(StudioSeason.from(selectedSeason))
-                for item in saved {
-                    var attrs = store.attributes(for: item.id)
-                    attrs.seasonText = exactSeasonText
-                    if selectedCategory == .outerwear {
-                        attrs.categoryOverride = .top
-                        attrs.subcategory = "外套"
-                    }
-                    store.saveAttributes(attrs, for: item.id)
-                }
-                let ids = Set(saved.map(\.id))
-                items = saved + items.filter { !ids.contains($0.id) }
-                pendingImportStudioSeason = nil
+            WardrobeItemEditorSheet(garment: nil, defaultSeason: store.book.season, store: store) { created in
+                items.removeAll { $0.id == created.id }
+                items.insert(created, at: 0)
                 error = nil
             }
         }
@@ -161,7 +133,6 @@ private struct WardrobeCatalogSheet: View {
     @Environment(\.dismiss) private var dismiss
     let garments: [StudioGarment]
     let store: WardrobeStudioStore
-    let onAdd: () -> Void
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "全部"
@@ -248,7 +219,6 @@ private struct WardrobeCatalogSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) { Button("录入", systemImage: "plus") { onAdd() } }
             }
             .sheet(item: $editing) { item in
                 WardrobeItemEditorSheet(garment: item, store: store)

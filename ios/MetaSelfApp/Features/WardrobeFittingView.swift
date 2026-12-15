@@ -5,7 +5,6 @@ struct WardrobeFittingView: View {
     @Environment(AppSession.self) private var session
     let garments: [StudioGarment]
     let store: WardrobeStudioStore
-    let onQuickAdd: (StudioCategory, StudioSeason) -> Void
 
     @State private var editingGarment: StudioGarment?
     @State private var showingSaveSheet = false
@@ -329,19 +328,11 @@ struct WardrobeFittingView: View {
             }
 
             if list.isEmpty {
-                Button {
-                    onQuickAdd(slot.category, season)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus.circle")
-                        Text("录入\(season.rawValue)季\(slot.rawValue)")
-                    }
-                    .font(.subheadline.weight(.medium))
+                Text("暂无当季\(slot.rawValue)")
+                    .font(.subheadline)
                     .foregroundStyle(MetaSelfStyle.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 112)
+                    .frame(maxWidth: .infinity, minHeight: 88)
                     .background(MetaSelfStyle.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
-                }
-                .buttonStyle(.plain)
             } else {
                 let currentIdx = chosen.flatMap { c in list.firstIndex(where: { $0.id == c.id }) } ?? 0
                 HStack(spacing: 10) {

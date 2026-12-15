@@ -1,10 +1,23 @@
 import MetaSelfCore
+import PhotosUI
 import SwiftUI
 
+/// Unified Add & Edit drawer for a Wardrobe garment.
+/// - Add mode (`garment == nil`): single-photo picker (`maxSelectionCount: 1`) + all garment attributes.
+/// - Edit mode (`garment != nil`): existing photo preview + all garment attributes.
 struct WardrobeItemEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let garment: StudioGarment
+    @Environment(AppSession.self) private var session
+
+    let garment: StudioGarment?
     let store: WardrobeStudioStore
+    let onCreated: ((WardrobeItem) -> Void)?
+
+    @State private var pickedPhotoItem: PhotosPickerItem?
+    @State private var pickedPhoto: WardrobePhoto?
+    @State private var pickedPreviewImage: UIImage?
+    @State private var loadingPhoto = false
+    @State private var saving = false
 
     @State private var category: StudioCategory
     @State private var status: OwnershipStatus
@@ -41,17 +54,25 @@ struct WardrobeItemEditorSheet: View {
         var percent: Int
     }
 
-    init(garment: StudioGarment, store: WardrobeStudioStore) {
+    init(
+        garment: StudioGarment?,
+        defaultSeason: StudioSeason = .current,
+        store: WardrobeStudioStore,
+        onCreated: ((WardrobeItem) -> Void)? = nil
+    ) {
         self.garment = garment
         self.store = store
-        let a = garment.attrs
-        _category = State(initialValue: garment.category)
+        self.onCreated = onCreated
+
+        let a = garment?.attrs ?? WardrobeItemAttributes()
+        _category = State(initialValue: garment?.category ?? .top)
         _status = State(initialValue: a.status)
-        _subcategory = State(initialValue: garment.subcategory ?? "")
-        _name = State(initialValue: a.nameOverride ?? garment.base.name ?? "")
-        _selectedSeasons = State(initialValue: Set(garment.effectiveSeasons))
+        _subcategory = State(initialValue: garment?.subcategory ?? "")
+        _name = State(initialValue: a.nameOverride ?? garment?.base.name ?? "")
+        _selectedSeasons = State(initialValue: garment != nil ? Set(garment!.effectiveSeasons) : [defaultSeason])
         _sleeve = State(initialValue: a.sleeve)
         _thickness = State(initialValue: a.thickness)
+
         var wearMap: [TopLayer: Set<StudioSeason>] = [:]
         if let w = a.wear {
             for layer in TopLayer.allCases {
@@ -73,7 +94,12 @@ struct WardrobeItemEditorSheet: View {
             EditableColorPart(name: $0.name, hex: $0.hex, family: $0.family, percent: Int(round($0.ratio * 100)))
         }
         _colorComponents = State(initialValue: parts.isEmpty ? [
-            EditableColorPart(name: a.color ?? "白", hex: a.swatch ?? WardrobeColorHarmony.colorValue(a.color) ?? "#fdfcf8", family: WardrobeColorHarmony.knownFamily(a.color ?? "白") ?? "white", percent: 100)
+            EditableColorPart(
+                name: a.color ?? "白",
+                hex: a.swatch ?? WardrobeColorHarmony.colorValue(a.color) ?? "#fdfcf8",
+                family: WardrobeColorHarmony.knownFamily(a.color ?? "白") ?? "white",
+                percent: 100
+            )
         ] : parts)
 
         _brand = State(initialValue: a.brand ?? "")
@@ -85,11 +111,15 @@ struct WardrobeItemEditorSheet: View {
         _remarks = State(initialValue: a.remarks ?? "")
     }
 
+    private var isAdding: Bool { garment == nil }
+
     var body: some View {
         NavigationStack {
             Form {
+                photoSection
+
                 Section("基础信息") {
-                    TextField("单品名称", text: $name)
+                    TextField("单品名称（可选）", text: $name)
                     Picker("所属大类", selection: $category) {
                         ForEach(StudioCategory.allCases) { Text($0.rawValue).tag($0) }
                     }
@@ -163,9 +193,7 @@ struct WardrobeItemEditorSheet: View {
                         Picker("裤装标准色（用于配色查表）", selection: $pantColor) {
                             Text("自动识别 / 不指定").tag(StandardPantColor?.none)
                             ForEach(StandardPantColor.allCases) { c in
-                                HStack {
-                                    Text(c.rawValue)
-                                }.tag(StandardPantColor?.some(c))
+                                Text(c.rawValue).tag(StandardPantColor?.some(c))
                             }
                         }
                     }.metaselfRowSurface()
@@ -278,22 +306,141 @@ struct WardrobeItemEditorSheet: View {
                 }
             }
             .metaselfSurface()
-            .navigationTitle("编辑单品")
+            .navigationTitle(isAdding ? "新增单品" : "编辑单品")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
+                        .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .fontWeight(.semibold)
+                    Button(saving ? "保存中…" : "保存") {
+                        Task { await save() }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(saving || loadingPhoto || (isAdding && pickedPhoto == nil))
                 }
+            }
+            .onChange(of: pickedPhotoItem) { _, newItem in
+                guard let newItem else { return }
+                Task { await loadPickedPhoto(newItem) }
             }
         }
     }
 
-    private func save() {
-        var next = garment.attrs
+    // MARK: - Single Photo Section
+
+    private var photoSection: some View {
+        Section("照片（单张）") {
+            if let garment {
+                HStack(spacing: 14) {
+                    WardrobeMiniThumb(item: garment.base)
+                        .frame(width: 84, height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(garment.name).font(.subheadline.weight(.semibold))
+                        Text("已保存原图").font(.caption).foregroundStyle(MetaSelfStyle.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            } else {
+                HStack(spacing: 14) {
+                    if let pickedPreviewImage {
+                        Image(uiImage: pickedPreviewImage)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 84, height: 84)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    } else {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(MetaSelfStyle.background)
+                            .frame(width: 84, height: 84)
+                            .overlay {
+                                if loadingPhoto {
+                                    ProgressView()
+                                } else {
+                                    Image(systemName: "photo")
+                                        .font(.title2)
+                                        .foregroundStyle(MetaSelfStyle.muted)
+                                }
+                            }
+                    }
+
+                    PhotosPicker(selection: $pickedPhotoItem, matching: .images, photoLibrary: .shared()) {
+                        Label(pickedPhoto == nil ? "从相册选择 1 张照片" : "更换照片", systemImage: "photo.on.rectangle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(MetaSelfStyle.onAccent)
+                            .background(MetaSelfStyle.accent, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, 4)
+            }
+        }.metaselfRowSurface()
+    }
+
+    private func loadPickedPhoto(_ item: PhotosPickerItem) async {
+        loadingPhoto = true
+        validationError = nil
+        defer { loadingPhoto = false }
+        do {
+            guard let raw = try await item.loadTransferable(type: Data.self),
+                  let ui = UIImage(data: raw),
+                  let jpeg = ui.jpegData(compressionQuality: 0.85) else {
+                validationError = "无法读取这张照片，请重新选择。"
+                return
+            }
+            pickedPhoto = WardrobePhoto(bytes: jpeg, format: .jpeg)
+            pickedPreviewImage = ui
+        } catch {
+            validationError = "读取照片失败，请重试。"
+        }
+    }
+
+    // MARK: - Unified Save
+
+    private func save() async {
+        validationError = nil
+        guard let attrs = buildAttributes() else { return }
+
+        if let garment {
+            store.saveAttributes(attrs, for: garment.id)
+            dismiss()
+            return
+        }
+
+        guard let pickedPhoto else {
+            validationError = "请先从相册选择 1 张衣物照片。"
+            return
+        }
+
+        saving = true
+        defer { saving = false }
+        do {
+            let baseCategory: WardrobeCategory = (category == .top && subcategory == "外套") ? .outerwear : category.toWardrobeCategory
+            let baseSeason: WardrobeSeason = selectedSeasons.first?.toWardrobeSeason ?? .transitional
+            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let saved = try await session.authorized { api, _ in
+                try await api.addWardrobeItems(
+                    category: baseCategory,
+                    season: baseSeason,
+                    name: trimmedName.isEmpty ? nil : trimmedName,
+                    photos: [pickedPhoto]
+                )
+            }
+            if let created = saved.first {
+                store.saveAttributes(attrs, for: created.id)
+                onCreated?(created)
+            }
+            dismiss()
+        } catch {
+            validationError = appErrorMessage(error)
+        }
+    }
+
+    private func buildAttributes() -> WardrobeItemAttributes? {
+        var next = garment?.attrs ?? WardrobeItemAttributes()
         next.categoryOverride = category
         next.status = status
         next.subcategory = subcategory.isEmpty ? nil : subcategory
@@ -321,7 +468,7 @@ struct WardrobeItemEditorSheet: View {
             let total = colorComponents.reduce(0) { $0 + $1.percent }
             guard total == 100 else {
                 validationError = "拼色占比合计必须为 100%（当前 \(total)%）。"
-                return
+                return nil
             }
             let sorted = colorComponents.sorted { $0.percent > $1.percent }
             let mapped = sorted.map {
@@ -334,7 +481,7 @@ struct WardrobeItemEditorSheet: View {
             }
             guard WardrobeColorHarmony.validPalette(mapped) else {
                 validationError = "请检查每项颜色名称与 6 位 HEX 色值（如 #E5DAC4）。"
-                return
+                return nil
             }
             next.colors = mapped
             next.color = mapped.first?.name
@@ -356,9 +503,7 @@ struct WardrobeItemEditorSheet: View {
         next.size = size.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         next.comfort = comfort.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         next.remarks = remarks.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-
-        store.saveAttributes(next, for: garment.id)
-        dismiss()
+        return next
     }
 }
 
