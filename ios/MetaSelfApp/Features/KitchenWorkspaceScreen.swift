@@ -233,7 +233,7 @@ private struct KitchenEntryEditor: View {
                 }
                 if target.entry != nil {
                     Button("删除", role: .destructive) { confirmingDeletion = true }
-                        .disabled(saving || !connectivity.isOnline || !session.isNetworkAvailable)
+                        .disabled(saving)
                 }
                 if let message { Text(message).foregroundStyle(.secondary) }
             }

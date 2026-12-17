@@ -1,0 +1,203 @@
+// Self-describing Agent MCP Handbook & Tool Catalog (metaself://catalog)
+
+export const METASELF_MCP_CATALOG = {
+  version: "1.1",
+  server: "metaself-mcp",
+  policy: {
+    no_delete: true,
+    statement:
+      "STRICT NO-DELETE POLICY: MetaSelf MCP intentionally exposes ZERO delete/remove tools. Agents may read, create, and partially update (PATCH) records, or mark soft statuses (such as cancel_event). Physical deletion is strictly restricted to manual user actions inside the iOS app.",
+    update_semantics:
+      "All update/upsert tools use partial PATCH semantics: omitted fields keep their existing values.",
+  },
+  recommended_agent_handshake: [
+    "1. Read resource `metaself://catalog` (or call `metaself_catalog`) to discover all domain tools and safety rules.",
+    "2. Call `metaself_profile_summary` (~5 KB) for a fast user context overview.",
+    "3. Use domain-specific `list_*` / `get_*` / `search_*` tools instead of full-database export whenever possible.",
+    "4. Before writing Chongqing city events, read `event://schema` and `event://quality-rules` and call `check_event_duplicate`.",
+  ],
+  resources: [
+    { uri: "metaself://catalog", purpose: "Complete Agent MCP tool catalog, domain map, and NO-DELETE safety rules." },
+    { uri: "metaself://summary", purpose: "Compact (~5 KB) user profile summary across 家庭 / 玩转 / 个人." },
+    { uri: "metaself://overview", purpose: "3-hub card hierarchy and live record counts." },
+    { uri: "event://schema", purpose: "Chongqing Events required/optional fields and source schema." },
+    { uri: "event://categories", purpose: "Canonical 9 Chongqing event categories." },
+    { uri: "event://districts", purpose: "Canonical 9 Chongqing central districts." },
+    { uri: "event://data-dictionary", purpose: "Field semantics, enums, and automatic lifecycle rules." },
+    { uri: "event://quality-rules", purpose: "Event collection, verification, exclusion, and deduplication rules." },
+  ],
+  domains: [
+    {
+      domain: "discovery",
+      title: "全局发现与检索",
+      read_tools: [
+        { name: "metaself_catalog", purpose: "获取完整 MCP 接口手册、域地图与零删除规范。" },
+        { name: "metaself_profile_summary", purpose: "快速握手画像（约 5 KB），了解用户全貌。" },
+        { name: "metaself_overview", purpose: "查看 家庭/玩转/个人 各卡片实时记录数。" },
+        { name: "metaself_search", purpose: "跨全库按关键词搜索记录。" },
+        { name: "metaself_get_card", purpose: "读取单张卡片的完整结构化数据。" },
+      ],
+      write_tools: [],
+    },
+    {
+      domain: "city_events",
+      title: "重庆城市活动日历（玩转 · 好吃加好玩 → 活动）",
+      read_tools: [
+        { name: "get_event", purpose: "按 event_id 获取单个活动详情与来源。" },
+        { name: "list_events", purpose: "按任意时间段（不限30天）、分类、行政区、价格、标签、收藏状态查询活动。" },
+        { name: "search_events", purpose: "按关键词检索活动名称、简介、场馆、主办方与标签。" },
+        { name: "get_event_sources", purpose: "查询指定活动的所有可追溯信息来源。" },
+        { name: "aggregate_events", purpose: "按日期/星期/月份/行政区/分类/价格区间/标签做统计聚合。" },
+      ],
+      write_tools: [
+        { name: "check_event_duplicate", purpose: "写入前检查是否重复（自动区分同演出不同场次）。" },
+        { name: "create_event", purpose: "新增单条活动及来源（自动去重）。" },
+        { name: "batch_create_events", purpose: "批量录入活动，逐条独立返回成功/重复/不完整/校验失败结果。" },
+        { name: "update_event", purpose: "按 event_id 局部更新活动字段或追加来源。" },
+        { name: "cancel_event", purpose: "将活动标记为已取消（软状态，不物理删除）。" },
+      ],
+    },
+    {
+      domain: "work_daily_logs",
+      title: "工作日报（个人 · 工作 → 工作资产 → 日报）",
+      read_tools: [
+        { name: "list_work_daily_logs", purpose: "按日期区间读取工作日报（每天最多一条）。" },
+      ],
+      write_tools: [
+        { name: "upsert_work_daily_log", purpose: "新增或更新指定日期（默认当天）的工作日报，不可删除。" },
+      ],
+    },
+    {
+      domain: "saved_places",
+      title: "好吃加好玩（玩转 · 好吃的店 & 好玩的地方）",
+      read_tools: [
+        { name: "list_saved_places", purpose: "按类型（dining/outing/all）、距离（NEARBY/AWAY）和关键词查询收藏地点。" },
+      ],
+      write_tools: [
+        { name: "upsert_saved_place", purpose: "新增或局部更新「好吃的店」或「好玩的地方」。" },
+      ],
+    },
+    {
+      domain: "kitchen_and_chores",
+      title: "厨房与家务（家庭）",
+      read_tools: [
+        { name: "list_kitchen_entries", purpose: "读取菜谱、调料、蔬菜、肉类、厨房清洁与补货清单。" },
+        { name: "list_chores", purpose: "按频率（DAILY/WEEKLY/MONTHLY）与未完成状态读取家务。" },
+      ],
+      write_tools: [
+        { name: "upsert_kitchen_entry", purpose: "新增或更新菜谱、食材调料或清洁项。" },
+        { name: "add_shopping_item", purpose: "向家庭补货清单添加物品（自动按名称去重）。" },
+        { name: "add_chore_log", purpose: "新增家务待办记录。" },
+        { name: "complete_chore", purpose: "标记家务已完成或撤销完成。" },
+      ],
+    },
+    {
+      domain: "quotes_and_ideas",
+      title: "名言与想法资产",
+      read_tools: [
+        { name: "list_quotes", purpose: "按分类（WANG_CHUAN/OTHER/OWN/JUDGMENT）和关键词读取名言。" },
+        { name: "list_ideas", purpose: "读取想法资产的文字与元数据（不含大图二进制）。" },
+      ],
+      write_tools: [
+        { name: "add_quote", purpose: "新增一条名言或个人判断。" },
+      ],
+    },
+    {
+      domain: "body_and_mind",
+      title: "身体与心态（个人）",
+      read_tools: [
+        { name: "list_body_logs", purpose: "按日期读取身体围度/体重测量日志与身体信息记录。" },
+        { name: "list_mind_logs", purpose: "读取心态文字记录与每日情绪评分日志。" },
+      ],
+      write_tools: [
+        { name: "add_body_measure_log", purpose: "记录体重、体脂率、胸围/腰围/腿围等测量数据。" },
+        { name: "add_mind_log", purpose: "新增一条情绪或心理状态记录。" },
+      ],
+    },
+    {
+      domain: "finance",
+      title: "财商与账本（玩转）",
+      read_tools: [
+        { name: "get_finance_overview", purpose: "读取财商档案、当前持仓与账本概览。" },
+        { name: "list_finance_ledger", purpose: "按日期、收支类型（INCOME/EXPENSE/TRANSFER）与分类筛选账本流水。" },
+      ],
+      write_tools: [
+        { name: "add_finance_entry", purpose: "新增一笔收入、支出或转账流水（按元传入，自动换算分）。" },
+      ],
+    },
+    {
+      domain: "wardrobe",
+      title: "衣橱（玩转）",
+      read_tools: [
+        { name: "list_wardrobe_items", purpose: "按分类与关键词读取衣橱单品元数据与属性（不含大图二进制）。" },
+      ],
+      write_tools: [
+        { name: "metaself_add_wardrobe_item", purpose: "通过 base64 图片与属性直接录入新衣物。" },
+      ],
+    },
+    {
+      domain: "household_assets_and_gifts",
+      title: "家庭资产与礼物（家庭）",
+      read_tools: [
+        { name: "list_household_assets", purpose: "读取家庭物品人民币估值清单及总估值。" },
+        { name: "list_gifts", purpose: "按对象（ELDERS/PARTNER）读取送礼灵感清单。" },
+      ],
+      write_tools: [
+        { name: "upsert_household_asset", purpose: "新增或更新家庭资产名称与人民币估值（元）。" },
+        { name: "add_gift", purpose: "新增一条送长辈或送恋人的礼物灵感。" },
+      ],
+    },
+    {
+      domain: "relation_bc",
+      title: "BC · 亲密关系（个人）",
+      read_tools: [
+        { name: "list_relation_people", purpose: "读取人物列表及互动/档案计数。" },
+        { name: "get_relation_person", purpose: "读取指定人物资料、近期互动与分析报告摘要。" },
+      ],
+      write_tools: [
+        { name: "add_relation_interaction", purpose: "为指定人物追加一条新互动记录（不修改历史聊天）。" },
+      ],
+    },
+    {
+      domain: "file_and_digital_assets",
+      title: "工作文件库与数字资产（只读元数据 · 大文件仅 App 上传）",
+      read_tools: [
+        { name: "list_work_assets", purpose: "只读工作文件库文件名、大小、SHA-256 与上传时间。" },
+        { name: "list_digital_assets", purpose: "只读数字资产库（3D模型/HTML/大文件）元数据，不传二进制、不开放上传。" },
+      ],
+      write_tools: [],
+    },
+    {
+      domain: "home_twin",
+      title: "我的住宅数字孪生（家庭）",
+      read_tools: [
+        { name: "get_home_twin", purpose: "读取住宅档案、房间、住宅资产、设计经验与完善清单。" },
+      ],
+      write_tools: [
+        { name: "upsert_home_asset", purpose: "新增或局部更新住宅内家具/家电/设施/材料档案。" },
+        { name: "add_home_design_experience", purpose: "沉淀一条结构化装修设计经验。" },
+      ],
+    },
+    {
+      domain: "today_pulse",
+      title: "「今天」非线性智能推荐脉冲（Push 最高优先级）",
+      read_tools: [
+        { name: "list_today_pulses", purpose: "读取当前生效的推荐卡及历史用户反馈（useful/dismissed），用于校准触发阈值。" },
+      ],
+      write_tools: [
+        { name: "push_today_pulse", purpose: "当 Agent 跨模块分析出高价值结论时，向「今天」首页推送 1 张克制的推荐卡（自动按标题去重，过期自动退场）。" },
+      ],
+    },
+    {
+      domain: "showcase",
+      title: "全流程 · 展示面（管理 + 体验激励）",
+      read_tools: [
+        { name: "get_showcase_overview", purpose: "读取 85/15 配比健康度、三平台包装、内容流、文案/BGM 与体验激励池。" },
+      ],
+      write_tools: [
+        { name: "upsert_showcase_post", purpose: "新增或更新展示面内容草稿/记录。" },
+        { name: "add_experience_idea", purpose: "向体验激励池新增高价值生活体验灵感。" },
+      ],
+    },
+  ],
+} as const;

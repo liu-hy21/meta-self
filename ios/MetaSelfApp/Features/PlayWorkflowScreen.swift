@@ -1,27 +1,46 @@
 import SwiftUI
 
 struct PlayWorkflowScreen: View {
+    @Environment(AppSession.self) private var session
     @State private var section = Section.aiShowcase
+    @State private var showcaseMode = ShowcaseSubMode.management
 
     private enum Section: String, CaseIterable {
         case aiShowcase, offline, onlineChat
 
         var title: String {
             switch self {
-            case .aiShowcase: "AI 展示面"
+            case .aiShowcase: "展示面"
             case .offline: "线下"
             case .onlineChat: "线上聊天"
             }
         }
     }
 
+    private var showcaseStore: ShowcaseStore {
+        ShowcaseStore.shared(for: session.active?.scope ?? "default")
+    }
+
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: HomeStyle.gap) {
                 sectionPicker
-                if section == .offline {
+
+                switch section {
+                case .aiShowcase:
+                    showcaseSubModePicker
+                    if showcaseMode == .management {
+                        ShowcaseManagementView(store: showcaseStore)
+                    } else {
+                        ShowcaseExperienceView(store: showcaseStore) {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                showcaseMode = .management
+                            }
+                        }
+                    }
+                case .offline:
                     offlineEntry
-                } else {
+                case .onlineChat:
                     Text("暂无内容")
                         .font(.subheadline)
                         .foregroundStyle(MetaSelfStyle.secondary)
@@ -31,11 +50,26 @@ struct PlayWorkflowScreen: View {
                 }
             }
             .padding(.horizontal, HomeStyle.gutter)
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 36)
         }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .metaselfSurface()
         .navigationTitle("全流程")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var showcaseSubModePicker: some View {
+        TactileSlidingTabs(
+            options: ShowcaseSubMode.allCases,
+            selection: showcaseMode,
+            title: \.title,
+            symbol: \.symbol,
+            dotColor: \.accent,
+            identifier: { "showcase-submode-\($0.rawValue)" },
+            compact: true
+        ) { showcaseMode = $0 }
     }
 
     private var offlineEntry: some View {

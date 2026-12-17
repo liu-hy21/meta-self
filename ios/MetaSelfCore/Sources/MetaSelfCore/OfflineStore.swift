@@ -176,16 +176,113 @@ public actor OfflineStore {
         return digest.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    public func removeWardrobeItem(id: String) throws {
-        var next = state
-        if let bytes = next.responses[WardrobeItem.key],
-           var current = try? GalleryEnvelope<[WardrobeItem]>.read(bytes) {
-            current.removeAll { $0.id == id }
-            next.responses[WardrobeItem.key] = try GalleryEnvelope(data: current).encoded()
+    public func removeAssetFile(key: String, ext: String) {
+        let file = assetPath(key: key, ext: ext)
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: file.appendingPathExtension("sha256"))
+    }
+
+    public func keysMatching(prefix: String, suffix: String) -> [String] {
+        state.responses.keys.filter { $0.hasPrefix(prefix) && $0.hasSuffix(suffix) }
+    }
+
+    public func hasPendingOperation(paths: [String], ids: [String] = []) -> Bool {
+        state.pending.contains { op in
+            paths.contains(op.path) || ids.contains(op.id)
         }
-        next.pending.removeAll { $0.path == WardrobeItem.key + "/" + id }
+    }
+
+    public func pendingDeletedIDs(prefix: String) -> Set<String> {
+        Set(
+            state.pending
+                .filter { $0.method == "DELETE" && $0.path.hasPrefix(prefix) }
+                .map { String($0.path.dropFirst(prefix.count)) }
+        )
+    }
+
+    /// Removes a deleted item directly from local cached responses (bypassing non-destructive merge),
+    /// removes its cached binary file on disk, cancels any pending local upload for the same item,
+    /// and enqueues a `DELETE` operation when offline so the server deletes it upon reconnect.
+    public func applyLocalDeletion(
+        itemID: String,
+        deletePath: String,
+        workspaceKeys: [String],
+        nestedArrayField: String? = nil,
+        cancelPendingPaths: [String] = [],
+        cancelPendingIDs: [String] = [],
+        deleteAsset: (key: String, ext: String)? = nil,
+        enqueueRemoteDelete: Bool
+    ) throws {
+        var next = state
+
+        for key in workspaceKeys {
+            guard let bytes = next.responses[key],
+                  var obj = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
+                continue
+            }
+            if let field = nestedArrayField,
+               var dataDict = obj["data"] as? [String: Any],
+               var items = dataDict[field] as? [[String: Any]] {
+                let before = items.count
+                items.removeAll { ($0["id"] as? String) == itemID }
+                if items.count != before {
+                    dataDict[field] = items
+                    obj["data"] = dataDict
+                    next.responses[key] = try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])
+                }
+            } else if var items = obj["data"] as? [[String: Any]] {
+                let before = items.count
+                items.removeAll { ($0["id"] as? String) == itemID }
+                if items.count != before {
+                    obj["data"] = items
+                    next.responses[key] = try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])
+                }
+            }
+        }
+
+        let cancelledPendingUpload = next.pending.contains { op in
+            op.method != "DELETE" && (cancelPendingPaths.contains(op.path) || cancelPendingIDs.contains(op.id))
+        }
+        if cancelledPendingUpload {
+            next.pending.removeAll { op in
+                op.method != "DELETE" && (cancelPendingPaths.contains(op.path) || cancelPendingIDs.contains(op.id))
+            }
+        }
+
+        if let deleteAsset {
+            removeAssetFile(key: deleteAsset.key, ext: deleteAsset.ext)
+        }
+
+        if enqueueRemoteDelete && !cancelledPendingUpload && !itemID.hasPrefix("local-") {
+            let alreadyQueued = next.pending.contains { $0.method == "DELETE" && $0.path == deletePath }
+            if !alreadyQueued {
+                next.pending.append(
+                    OfflineOperation(
+                        id: UUID().uuidString.lowercased(),
+                        path: deletePath,
+                        method: "DELETE",
+                        body: Data(),
+                        base: nil,
+                        result: Data(),
+                        createdAt: .now
+                    )
+                )
+            }
+        }
+
         try commit(next)
         remoteMutationCount += 1
+    }
+
+    public func removeWardrobeItem(id: String) throws {
+        try applyLocalDeletion(
+            itemID: id,
+            deletePath: WardrobeItem.key + "/" + id,
+            workspaceKeys: [WardrobeItem.key],
+            cancelPendingPaths: [WardrobeItem.key + "/" + id],
+            cancelPendingIDs: [id],
+            enqueueRemoteDelete: false
+        )
     }
 
     public func save(_ bytes: Data, key: String) throws {
@@ -200,9 +297,16 @@ public actor OfflineStore {
             response = try IdeaEnvelope(data: (incoming + local.filter { !ids.contains($0.id) })
                 .sorted(by: IdeaAsset.newestFirst)).encoded()
         } else if key == WardrobeItem.key, let previous = state.responses[key] {
+            let pendingDeletedIDs = Set(
+                state.pending
+                    .filter { $0.method == "DELETE" && $0.path.hasPrefix(WardrobeItem.key + "/") }
+                    .map { String($0.path.dropFirst((WardrobeItem.key + "/").count)) }
+            )
             let incoming = try GalleryEnvelope<[WardrobeItem]>.read(bytes)
+                .filter { !pendingDeletedIDs.contains($0.id) }
             let ids = Set(incoming.map(\.id))
             let local = try GalleryEnvelope<[WardrobeItem]>.read(previous)
+                .filter { !pendingDeletedIDs.contains($0.id) }
             let localSeason = Dictionary(uniqueKeysWithValues: local.map { ($0.id, $0.season) })
             let mergedIncoming = incoming.map { item in
                 item.season == nil ? item.withSeason(localSeason[item.id] ?? nil) : item
@@ -267,6 +371,26 @@ public actor OfflineStore {
         } else if let previous = state.responses[key],
                   let merged = Self.mergePreservingLocalRecords(incoming: bytes, previous: previous) {
             response = merged
+        }
+        // Never allow a remote refresh to resurrect items that are locally queued for deletion.
+        if key.hasPrefix("/relation/people/"), key.hasSuffix("/photos") {
+            let pendingDeletedPhotoIDs = Set(
+                state.pending
+                    .filter { $0.method == "DELETE" && $0.path.hasPrefix("/relation/photo/") }
+                    .map { String($0.path.dropFirst("/relation/photo/".count)) }
+            )
+            if !pendingDeletedPhotoIDs.isEmpty,
+               var obj = try? JSONSerialization.jsonObject(with: response) as? [String: Any],
+               var list = obj["data"] as? [[String: Any]] {
+                list.removeAll { item in
+                    guard let id = item["id"] as? String else { return false }
+                    return pendingDeletedPhotoIDs.contains(id)
+                }
+                obj["data"] = list
+                if let filtered = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]) {
+                    response = filtered
+                }
+            }
         }
         guard state.responses[key] != response else { return }
         var next = state
@@ -654,6 +778,9 @@ public actor OfflineStore {
         if IdeaAsset.isUploadPath(path) { return IdeaAsset.key }
         if WardrobeItem.isUploadPath(path) { return WardrobeItem.key }
         if WorkAsset.isUploadPath(path) { return "/work/assets" }
+        if path == "/digital-assets" || path.hasPrefix("/digital-assets/") { return "/digital-assets" }
+        if path == "/family/kitchen" || path.hasPrefix("/family/kitchen/") { return "/family/kitchen" }
+        if path.hasPrefix("/relation/photo/") { return "/relation/photos" }
         if path.hasPrefix("/work/credentials/upload/") { return "/work/workspace" }
         if path.hasPrefix("/body/reimbursements/upload/") { return "/body/reimbursements" }
         if path.hasPrefix("/body/exams/upload/") { return "/body/workspace" }

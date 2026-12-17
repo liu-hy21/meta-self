@@ -36,10 +36,10 @@ struct FamilyScreen: View {
             }
 
             if session.isCardVisible(.renovation) {
-                HomePortalLink(title: "装修知识", hint: "按阶段查装修攻略与现场核对清单") {
-                    RenovationKnowledgeScreen(scope: scope)
+                HomePortalLink(title: "我的住宅", hint: "建筑平面图、三维漫游、住宅资产与设计档案") {
+                    MyHomeScreen(scope: scope)
                 } label: {
-                    HomeModuleBar(title: "装修知识", symbol: "hammer", accent: MetaSelfStyle.coral)
+                    HomeModuleBar(title: "我的住宅", symbol: "house", accent: MetaSelfStyle.coral)
                 }
             }
 

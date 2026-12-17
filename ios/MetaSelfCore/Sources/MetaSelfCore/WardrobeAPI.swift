@@ -213,7 +213,21 @@ extension APIClient {
     }
 
     public func deleteWardrobeItem(id: String, accessToken: String) async throws {
-        if !offlineOnly {
+        let uploadPath = WardrobeItem.key + "/" + id
+        let cachedItem: WardrobeItem? = if let offlineStore,
+            let bytes = await offlineStore.read(WardrobeItem.key),
+            let items = try? GalleryEnvelope<[WardrobeItem]>.read(bytes) {
+            items.first { $0.id == id }
+        } else {
+            nil
+        }
+        let isPendingLocalUpload: Bool = if let offlineStore {
+            await offlineStore.hasPendingOperation(paths: [uploadPath], ids: [id])
+        } else {
+            false
+        }
+
+        if !offlineOnly, !isPendingLocalUpload {
             do {
                 _ = try await perform(WardrobeItem.path + [id], method: "DELETE", accessToken: accessToken)
             } catch APIError.server(404, _, _, _) {
@@ -223,7 +237,15 @@ extension APIClient {
             }
         }
         if let offlineStore {
-            try await offlineStore.removeWardrobeItem(id: id)
+            try await offlineStore.applyLocalDeletion(
+                itemID: id,
+                deletePath: uploadPath,
+                workspaceKeys: [WardrobeItem.key],
+                cancelPendingPaths: [uploadPath],
+                cancelPendingIDs: [id],
+                deleteAsset: cachedItem.map { (key: $0.assetKey, ext: $0.mime.fileExtension) },
+                enqueueRemoteDelete: offlineOnly && !isPendingLocalUpload
+            )
         }
     }
 

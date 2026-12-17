@@ -8,6 +8,18 @@ extension APIClient {
     }
 
     public func sendOfflineOperation(_ operation: OfflineOperation, token: String) async throws {
+        if operation.method == "DELETE" {
+            let segments = operation.path.split(separator: "/").map(String.init)
+            guard !segments.isEmpty else { return }
+            do {
+                _ = try await perform(segments, method: "DELETE", accessToken: token)
+            } catch APIError.server(404, _, _, _) {
+                // Already deleted on server.
+            } catch APIError.httpStatus(404) {
+                // Already deleted on server.
+            }
+            return
+        }
         if IdeaAsset.isUploadPath(operation.path) {
             try await uploadIdea(operation, token: token)
             return

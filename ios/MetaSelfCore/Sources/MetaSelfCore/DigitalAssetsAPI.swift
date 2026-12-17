@@ -90,14 +90,23 @@ extension APIClient {
     public func digitalAssets(accessToken: String, refresh: Bool = false) async throws -> [DigitalAsset] {
         var client = self
         if refresh && !offlineOnly { client.networkOnly = true }
+        let items: [DigitalAsset]
         do {
-            return try await client.send(["digital-assets"], accessToken: accessToken)
+            items = try await client.send(["digital-assets"], accessToken: accessToken)
         } catch {
             if let offlineStore, let cached = try? await cachedDigitalAssets(in: offlineStore) {
-                return cached
+                items = cached
+            } else {
+                items = []
             }
-            return []
         }
+        if let offlineStore {
+            let pendingDeleted = await offlineStore.pendingDeletedIDs(prefix: "/digital-assets/")
+            if !pendingDeleted.isEmpty {
+                return items.filter { !pendingDeleted.contains($0.id) }
+            }
+        }
+        return items
     }
 
     public func hasDownloadedDigitalAsset(_ asset: DigitalAsset) async -> Bool {
@@ -303,13 +312,30 @@ extension APIClient {
     }
 
     public func deleteDigitalAsset(_ asset: DigitalAsset, accessToken: String) async throws {
-        if !offlineOnly, !asset.id.hasPrefix("local-") {
-            _ = try await perform(["digital-assets", asset.id], method: "DELETE", accessToken: accessToken)
+        let isLocalOnly = asset.id.hasPrefix("local-")
+        let cancelUploadPath: String? = isLocalOnly
+            ? "/digital-assets/upload/\(asset.id.dropFirst("local-".count))"
+            : nil
+
+        if !offlineOnly, !isLocalOnly {
+            do {
+                _ = try await perform(["digital-assets", asset.id], method: "DELETE", accessToken: accessToken)
+            } catch APIError.server(404, _, _, _) {
+                // Already removed on server; proceed to clean local cache.
+            } catch APIError.httpStatus(404) {
+                // Already removed on server; proceed to clean local cache.
+            }
         }
         if let offlineStore {
-            var current = (try? await cachedDigitalAssets(in: offlineStore)) ?? []
-            current.removeAll { $0.id == asset.id }
-            try await storeDigitalAssets(current, in: offlineStore)
+            try await offlineStore.applyLocalDeletion(
+                itemID: asset.id,
+                deletePath: "/digital-assets/\(asset.id)",
+                workspaceKeys: ["/digital-assets"],
+                cancelPendingPaths: cancelUploadPath.map { [$0] } ?? [],
+                cancelPendingIDs: isLocalOnly ? [String(asset.id.dropFirst("local-".count))] : [],
+                deleteAsset: (key: asset.cacheKey, ext: "bin"),
+                enqueueRemoteDelete: offlineOnly && !isLocalOnly
+            )
         }
     }
 
@@ -322,7 +348,7 @@ extension APIClient {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(["data": assets])
-        try await store.save(data, key: "/digital-assets")
+        try await store.storeLocalResponse(data, key: "/digital-assets")
     }
 
     private static func streamingSHA256(of url: URL) throws -> String {

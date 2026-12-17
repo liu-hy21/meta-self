@@ -59,13 +59,14 @@ final class MetaSelfAppUITests: XCTestCase {
             add(shot)
         }
 
-        // 1. Default Privacy Mode: 礼物、家庭资产、全流程、工作 are hidden; 名言 stays visible with only 硅谷王川 & 其他
+        // 1. Default Privacy Mode: 我的住宅、礼物、家庭资产、全流程、工作 are hidden; 名言 stays visible with only 硅谷王川 & 其他
         tapWhenReady(app.tabBars.buttons["家庭"], in: app)
-        for id in ["home-entry-厨房", "home-entry-家务", "home-entry-客服", "home-entry-装修知识"] {
+        for id in ["home-entry-厨房", "home-entry-家务", "home-entry-客服"] {
             XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5), "Missing \(id)")
             XCTAssertTrue(app.buttons[id].isHittable, "Not hittable \(id)")
         }
         let choresHeight = app.buttons["home-entry-家务"].frame.height
+        XCTAssertFalse(app.buttons["home-entry-我的住宅"].exists)
         XCTAssertFalse(app.buttons["home-entry-礼物"].exists)
         XCTAssertFalse(app.buttons["home-entry-家庭资产"].exists)
         capture("Home-Family-Privacy")
@@ -106,7 +107,7 @@ final class MetaSelfAppUITests: XCTestCase {
         capture("Home-Personal-Open")
 
         tapWhenReady(app.tabBars.buttons["家庭"], in: app)
-        for id in ["home-entry-厨房", "home-entry-家务", "home-entry-客服", "home-entry-礼物", "home-entry-家庭资产"] {
+        for id in ["home-entry-厨房", "home-entry-家务", "home-entry-客服", "home-entry-我的住宅", "home-entry-礼物", "home-entry-家庭资产"] {
             XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5), "Missing open-mode \(id)")
             XCTAssertTrue(app.buttons[id].isHittable, "Not hittable open-mode \(id)")
         }
@@ -120,15 +121,11 @@ final class MetaSelfAppUITests: XCTestCase {
         capture("Home-Play-Open")
     }
 
-    func testRenovationGuideSearchAndLocalChecklist() {
+    func testMyHomeDigitalTwinFlows() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments = ["-metaself.offlineMode", "YES", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
-
-        func openGuide() {
-            tapWhenReady(app.tabBars.buttons["家庭"], in: app)
-            tapWhenReady(app.buttons["home-entry-装修知识"], in: app)
-        }
 
         func capture(_ name: String) {
             let shot = XCTAttachment(screenshot: app.screenshot())
@@ -137,36 +134,70 @@ final class MetaSelfAppUITests: XCTestCase {
             add(shot)
         }
 
-        openGuide()
-        XCTAssertTrue(app.navigationBars["装修知识"].exists)
-        for stage in ["planning", "concealed", "finishes", "installation", "handover"] {
-            XCTAssertTrue(app.buttons["renovation-stage-" + stage].exists)
+        func openMyHome() {
+            tapWhenReady(app.tabBars.buttons["家庭"], in: app)
+            if !app.buttons["home-entry-我的住宅"].waitForExistence(timeout: 3) {
+                tapWhenReady(app.tabBars.buttons["个人"], in: app)
+                setPrivateView(in: app)
+                tapWhenReady(app.tabBars.buttons["家庭"], in: app)
+            }
+            tapWhenReady(app.buttons["home-entry-我的住宅"], in: app)
         }
-        capture("Renovation-Stages")
-        tapWhenReady(app.buttons["renovation-stage-concealed"], in: app)
-        tapWhenReady(app.buttons["renovation-article-waterproofing"], in: app)
-        let check = app.buttons["renovation-check-waterproofing.junctions"]
-        let progress = app.staticTexts["renovation-article-progress"]
+
+        openMyHome()
+        XCTAssertTrue(app.navigationBars["我的住宅"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["myhome-tab-space"].exists)
+        XCTAssertTrue(app.buttons["myhome-tab-assets"].exists)
+        XCTAssertTrue(app.buttons["myhome-tab-design"].exists)
+        XCTAssertTrue(app.buttons["myhome-tab-archive"].exists)
+        capture("MyHome-Space-Architectural")
+
+        // Switch 2D floor plan to Furniture layer & open dining table asset directly
+        tapWhenReady(app.buttons["floorplan-layer-furniture"], in: app)
+        capture("MyHome-Space-Furniture")
+        tapWhenReady(app.buttons["floorplan-asset-asset-dining-table"], in: app)
+        XCTAssertTrue(app.navigationBars["资产档案"].waitForExistence(timeout: 5))
+        capture("MyHome-Asset-Detail-From-FloorPlan")
+        app.navigationBars["资产档案"].buttons["完成"].tap()
+
+        // Open 3D roam view and verify modes
+        tapWhenReady(app.buttons["home-3d-enter-roam"], in: app)
+        XCTAssertTrue(app.buttons["home-3d-mode-firstPerson"].waitForExistence(timeout: 5))
+        capture("MyHome-3D-Aerial")
+        app.buttons["home-3d-mode-firstPerson"].tap()
+        capture("MyHome-3D-FirstPerson")
+        app.buttons["home-3d-close"].tap()
+
+        // Switch to Assets tab
+        tapWhenReady(app.buttons["myhome-tab-assets"], in: app)
+        XCTAssertTrue(app.buttons["myhome-asset-row-asset-dining-table"].waitForExistence(timeout: 5))
+        capture("MyHome-Assets")
+
+        // Switch to Design tab
+        tapWhenReady(app.buttons["myhome-tab-design"], in: app)
+        XCTAssertTrue(app.buttons["myhome-design-card-design-wall-cabinet"].waitForExistence(timeout: 5))
+        capture("MyHome-Design")
+
+        // Switch to Archive tab and test local checklist persistence
+        tapWhenReady(app.buttons["myhome-tab-archive"], in: app)
+        let check = app.buttons["myhome-check-chk-room-dims"]
+        if !check.isHittable { app.swipeUp() }
         XCTAssertTrue(check.waitForExistence(timeout: 5))
         let initialValue = check.value as? String
-        XCTAssertNotNil(initialValue)
         check.tap()
-        let changedValue = initialValue == "已核对" ? "待核对" : "已核对"
-        XCTAssertEqual(check.value as? String, changedValue)
-        XCTAssertTrue(progress.exists)
-        capture("Renovation-Checklist")
+        let toggledValue = initialValue == "已完成" ? "待完善" : "已完成"
+        XCTAssertEqual(check.value as? String, toggledValue)
+        capture("MyHome-Archive-Checklist")
 
+        // Relaunch and confirm local persistence
         app.terminate()
         app.launch()
-        openGuide()
-        let search = app.textFields["renovation-search"]
-        tapWhenReady(search, in: app)
-        search.typeText("ms-no-match")
-        XCTAssertTrue(app.staticTexts["没有匹配的知识"].waitForExistence(timeout: 5))
-        app.buttons["清空搜索"].tap()
-        search.typeText("闭水")
-        tapWhenReady(app.buttons["renovation-article-waterproofing"], in: app)
-        XCTAssertEqual(check.value as? String, changedValue)
+        openMyHome()
+        tapWhenReady(app.buttons["myhome-tab-archive"], in: app)
+        if !check.isHittable { app.swipeUp() }
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        XCTAssertEqual(check.value as? String, toggledValue)
+        // Restore state
         check.tap()
         XCTAssertEqual(check.value as? String, initialValue)
     }

@@ -470,6 +470,7 @@ private struct DigitalAssetDetailScreen: View {
         defer { busy = false }
         do {
             try await session.authorized { try await $0.deleteDigitalAsset(asset, accessToken: $1) }
+            await session.refreshOfflineStatus()
             onDeleted(asset.id)
             dismiss()
         } catch {

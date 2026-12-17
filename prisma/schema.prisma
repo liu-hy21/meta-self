@@ -139,6 +139,11 @@ model User {
   gifts                 FamilyGift[]
   workAssets            WorkAsset[]
   digitalAssets         DigitalAsset[]
+  cityEvents            CityEvent[]
+  workDailyLogs         WorkDailyLog[]
+  homeTwin              HomeTwinDocument?
+  showcaseWorkspace     ShowcaseDocument?
+  todayPulseCards       TodayPulseCard[]
   relationProfile       RelationProfile?
   relationInfoLogs      RelationInfoLog[]
   relationChatArchives  RelationChatArchive[]
@@ -1267,4 +1272,108 @@ model FinanceLedgerEntry {
 
   @@id([userId, id])
   @@index([userId, day])
+}
+
+model CityEvent {
+  id                String             @id @default(cuid())
+  userId            String
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title             String             @db.VarChar(200)
+  category          String             @db.VarChar(40)
+  description       String             @db.Text
+  coverUrl          String?            @db.Text
+  startTime         DateTime
+  endTime           DateTime?
+  venue             String             @db.VarChar(180)
+  district          String             @db.VarChar(40)
+  address           String?            @db.VarChar(300)
+  organizer         String?            @db.VarChar(180)
+  priceMin          Decimal?           @db.Decimal(10, 2)
+  priceMax          Decimal?           @db.Decimal(10, 2)
+  priceType         String             @db.VarChar(20)
+  participationType String?            @db.VarChar(40)
+  registrationUrl   String?            @db.Text
+  tags              Json?
+  status            String             @default("normal") @db.VarChar(20)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  sources           CityEventSource[]
+  favorite          CityEventFavorite?
+
+  @@index([userId, startTime])
+  @@index([userId, category])
+  @@index([userId, district])
+  @@index([userId, status])
+}
+
+model CityEventSource {
+  id                 String    @id @default(cuid())
+  eventId            String
+  event              CityEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sourceName         String    @db.VarChar(120)
+  sourceType         String    @db.VarChar(30)
+  sourceUrl          String?   @db.Text
+  publishedAt        DateTime?
+  collectedAt        DateTime  @default(now())
+  verifiedAt         DateTime?
+  verificationStatus String    @default("pending") @db.VarChar(20)
+
+  @@index([eventId])
+}
+
+model CityEventFavorite {
+  id          String    @id @default(cuid())
+  userId      String
+  eventId     String    @unique
+  event       CityEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  isFavorite  Boolean   @default(true)
+  favoritedAt DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId, isFavorite])
+}
+
+model WorkDailyLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dateKey   String   @db.Char(10)
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, dateKey])
+  @@index([userId, dateKey])
+}
+
+model HomeTwinDocument {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payload   Json
+  updatedAt DateTime @updatedAt
+}
+
+model ShowcaseDocument {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payload   Json
+  updatedAt DateTime @updatedAt
+}
+
+model TodayPulseCard {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String   @db.VarChar(80)
+  body         String   @db.VarChar(280)
+  targetCard   String?  @db.VarChar(40)
+  priority     Int      @default(50)
+  sourceAgent  String   @default("agent") @db.VarChar(60)
+  status       String   @default("active") @db.VarChar(20)
+  feedbackNote String?  @db.VarChar(200)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId, status, expiresAt])
 }

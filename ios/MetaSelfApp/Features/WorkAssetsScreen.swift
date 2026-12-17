@@ -9,6 +9,28 @@ import Vision
 struct WorkAssetsScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(Connectivity.self) private var connectivity
+    private enum SectionTab: String, CaseIterable, Identifiable {
+        case logs
+        case files
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .logs: "日报"
+            case .files: "文件库"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .logs: "doc.text"
+            case .files: "tray.full"
+            }
+        }
+    }
+
+    @State private var selectedTab: SectionTab = .logs
     @State private var assets: [WorkAsset]?
     @State private var loading = false
     @State private var problem: String?
@@ -18,22 +40,38 @@ struct WorkAssetsScreen: View {
     @State private var revision = 0
 
     private var online: Bool { connectivity.isOnline && session.isNetworkAvailable }
+    private var logStore: WorkDailyLogStore {
+        WorkDailyLogStore.shared(for: session.active?.scope ?? "default")
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                if let problem {
-                    WorkSectionCard {
-                        Text(problem).font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
-                        Button("重试") { Task { await load(refresh: true) } }
-                            .disabled(loading || !online)
+                TactileSlidingTabs(
+                    options: SectionTab.allCases,
+                    selection: selectedTab,
+                    title: \.title,
+                    symbol: \.symbol,
+                    dotColor: { $0 == .files ? MetaSelfStyle.info : MetaSelfStyle.mint },
+                    identifier: { "work-assets-tab-\($0.rawValue)" }
+                ) { selectedTab = $0 }
+
+                if selectedTab == .files {
+                    if let problem {
+                        WorkSectionCard {
+                            Text(problem).font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
+                            Button("重试") { Task { await load(refresh: true) } }
+                                .disabled(loading || !online)
+                        }
                     }
-                }
-                if let assets {
-                    overview(assets)
-                    if !assets.isEmpty { files(assets) }
-                } else if loading || problem == nil {
-                    ProgressView("正在载入工作资产").frame(maxWidth: .infinity, minHeight: 160)
+                    if let assets {
+                        overview(assets)
+                        if !assets.isEmpty { files(assets) }
+                    } else if loading || problem == nil {
+                        ProgressView("正在载入工作资产").frame(maxWidth: .infinity, minHeight: 160)
+                    }
+                } else {
+                    WorkDailyLogSectionView(store: logStore)
                 }
             }
             .padding(.horizontal, 20)

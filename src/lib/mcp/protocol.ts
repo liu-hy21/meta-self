@@ -1,4 +1,66 @@
 import { createWardrobeItemFromBase64 } from "@/lib/api-v1/wardrobe";
+import { METASELF_MCP_CATALOG } from "@/lib/mcp/catalog";
+import {
+  addBodyMeasureLog,
+  addChoreLog,
+  addFinanceEntry,
+  addMindLog,
+  addQuote,
+  addShoppingItem,
+  completeChore,
+  getFinanceOverview,
+  listBodyLogs,
+  listChores,
+  listFinanceLedger,
+  listIdeas,
+  listKitchenEntries,
+  listMindLogs,
+  listQuotes,
+  listSavedPlaces,
+  listWorkDailyLogs,
+  upsertKitchenEntry,
+  upsertSavedPlace,
+  upsertWorkDailyLog,
+} from "@/lib/mcp/p0-domains";
+import {
+  addExperienceIdea,
+  addGift,
+  addHomeDesignExperience,
+  addRelationInteraction,
+  getHomeTwin,
+  getRelationPerson,
+  getShowcaseOverview,
+  listDigitalAssetsMetadata,
+  listGifts,
+  listHouseholdAssets,
+  listRelationPeople,
+  listWardrobeItems,
+  listWorkAssetsMetadata,
+  upsertHomeAsset,
+  upsertHouseholdAsset,
+  upsertShowcasePost,
+} from "@/lib/mcp/p1-domains";
+import { listTodayPulsesForAgent, pushTodayPulse } from "@/lib/today-pulse";
+import {
+  aggregateCityEvents,
+  batchCreateCityEvents,
+  cancelCityEvent,
+  checkEventDuplicate,
+  CHONGQING_DISTRICTS,
+  createCityEvent,
+  EVENT_CATEGORY_IDS,
+  EVENT_MCP_RESOURCES,
+  EVENT_STATUSES,
+  getCityEvent,
+  getCityEventSources,
+  listCityEvents,
+  PRICE_TYPES,
+  searchCityEvents,
+  updateCityEvent,
+  type CityEventCreateInput,
+  type CityEventUpdateInput,
+  type ListEventsQuery,
+} from "@/lib/city-events";
 import {
   CARD_REGISTRY,
   exportMetaSelfAll,
@@ -32,6 +94,16 @@ const CARD_IDS = Object.keys(CARD_REGISTRY) as MetaSelfCardId[];
 const HUB_IDS: MetaSelfHubId[] = ["family", "play", "personal"];
 
 const TOOLS = [
+  {
+    name: "metaself_catalog",
+    description:
+      "Return the complete MetaSelf MCP tool catalog, domain map, recommended handshake, and strict NO-DELETE safety policy.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
   {
     name: "metaself_profile_summary",
     description:
@@ -154,9 +226,753 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  // --- Chongqing Events MCP Write Tools (No physical delete) ---
+  {
+    name: "create_event",
+    description:
+      "Create a single Chongqing city event with structured fields and traceable sources. Automatically checks for duplicates and returns existing event_id if duplicated.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Official event title." },
+        category: { type: "string", enum: EVENT_CATEGORY_IDS, description: "Event category ID." },
+        description: { type: "string", description: "Concise event description." },
+        cover_url: { type: "string", nullable: true },
+        start_time: { type: "string", description: "ISO-8601 start datetime." },
+        end_time: { type: "string", nullable: true, description: "ISO-8601 end datetime." },
+        venue: { type: "string", description: "Venue name." },
+        district: { type: "string", enum: CHONGQING_DISTRICTS, description: "Chongqing central district." },
+        address: { type: "string", nullable: true },
+        organizer: { type: "string", nullable: true },
+        price_min: { type: "number", nullable: true },
+        price_max: { type: "number", nullable: true },
+        price_type: { type: "string", enum: PRICE_TYPES, description: "free, paid, or unknown." },
+        participation_type: { type: "string", nullable: true, enum: ["walk_in", "reservation", "ticket"] },
+        registration_url: { type: "string", nullable: true },
+        tags: { type: "array", items: { type: "string" } },
+        status: { type: "string", enum: EVENT_STATUSES, default: "normal" },
+        sources: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              source_name: { type: "string" },
+              source_type: { type: "string", enum: ["official", "ticketing", "media", "social"] },
+              source_url: { type: "string", nullable: true },
+              published_at: { type: "string", nullable: true },
+              verified_at: { type: "string", nullable: true },
+              verification_status: { type: "string", enum: ["pending", "verified", "doubtful"] },
+            },
+            required: ["source_name", "source_type"],
+          },
+        },
+      },
+      required: ["title", "category", "description", "start_time", "venue", "district", "price_type"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "batch_create_events",
+    description:
+      "Batch-create Chongqing city events. Evaluates each item independently and returns created/duplicate/incomplete/validation_failed counts and per-item results.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        events: { type: "array", items: { type: "object" } },
+      },
+      required: ["events"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_event",
+    description:
+      "Partially update an existing Chongqing city event by event_id. Unsubmitted fields remain unchanged; sources if provided are appended.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        event_id: { type: "string" },
+        title: { type: "string" },
+        category: { type: "string", enum: EVENT_CATEGORY_IDS },
+        description: { type: "string" },
+        cover_url: { type: "string", nullable: true },
+        start_time: { type: "string" },
+        end_time: { type: "string", nullable: true },
+        venue: { type: "string" },
+        district: { type: "string", enum: CHONGQING_DISTRICTS },
+        address: { type: "string", nullable: true },
+        organizer: { type: "string", nullable: true },
+        price_min: { type: "number", nullable: true },
+        price_max: { type: "number", nullable: true },
+        price_type: { type: "string", enum: PRICE_TYPES },
+        participation_type: { type: "string", nullable: true },
+        registration_url: { type: "string", nullable: true },
+        tags: { type: "array", items: { type: "string" } },
+        status: { type: "string", enum: EVENT_STATUSES },
+        sources: { type: "array", items: { type: "object" } },
+      },
+      required: ["event_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "check_event_duplicate",
+    description:
+      "Check whether a candidate event duplicates an existing record while distinguishing different sessions of the same show.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        start_time: { type: "string" },
+        venue: { type: "string" },
+        organizer: { type: "string", nullable: true },
+        registration_url: { type: "string", nullable: true },
+      },
+      required: ["title", "start_time", "venue"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "cancel_event",
+    description: "Mark an existing Chongqing city event as cancelled (does not physically delete).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        event_id: { type: "string" },
+      },
+      required: ["event_id"],
+      additionalProperties: false,
+    },
+  },
+  // --- Chongqing Events MCP Read Tools (Unbounded History + Future) ---
+  {
+    name: "get_event",
+    description: "Get full structured details and sources for a specific Chongqing city event by event_id.",
+    inputSchema: {
+      type: "object",
+      properties: { event_id: { type: "string" } },
+      required: ["event_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_events",
+    description:
+      "Query Chongqing city events across arbitrary historical and future date ranges with flexible filters, sorting, and pagination.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        start_date: { type: "string" },
+        end_date: { type: "string" },
+        categories: { type: "array", items: { type: "string" } },
+        districts: { type: "array", items: { type: "string" } },
+        price_min: { type: "number" },
+        price_max: { type: "number" },
+        price_type: { type: "string", enum: PRICE_TYPES },
+        status: { type: "string", enum: EVENT_STATUSES },
+        verification_status: { type: "string", enum: ["pending", "verified", "doubtful"] },
+        tags: { type: "array", items: { type: "string" } },
+        favorite_only: { type: "boolean" },
+        sort_by: { type: "string", enum: ["start_time", "created_at", "price_min"] },
+        sort_order: { type: "string", enum: ["asc", "desc"] },
+        page: { type: "integer", minimum: 1, default: 1 },
+        page_size: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search_events",
+    description: "Keyword search across Chongqing event title, description, venue, district, organizer, and tags.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_event_sources",
+    description: "Get all traceable information sources for a specific event_id.",
+    inputSchema: {
+      type: "object",
+      properties: { event_id: { type: "string" } },
+      required: ["event_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "aggregate_events",
+    description:
+      "Aggregate Chongqing city event metrics (count, free_count, free_ratio, avg_price_min, favorite_count, favorite_ratio) grouped by a chosen dimension.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        group_by: {
+          type: "string",
+          enum: ["date", "weekday", "month", "district", "category", "price_bucket", "tag"],
+        },
+        start_date: { type: "string" },
+        end_date: { type: "string" },
+        categories: { type: "array", items: { type: "string" } },
+        districts: { type: "array", items: { type: "string" } },
+        favorite_only: { type: "boolean" },
+      },
+      required: ["group_by"],
+      additionalProperties: false,
+    },
+  },
+  // --- P0 High-Frequency Life & Work Domains (READ + WRITE, STRICTLY NO DELETE) ---
+  {
+    name: "list_work_daily_logs",
+    description: "List work daily logs (工作日报, max 1 per day) optionally filtered by YYYY-MM-DD date range.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        start_date: { type: "string", description: "Optional start YYYY-MM-DD." },
+        end_date: { type: "string", description: "Optional end YYYY-MM-DD." },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 60 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upsert_work_daily_log",
+    description: "Create or update a work daily log for a given date (defaults to today). Never deletes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        date_key: { type: "string", description: "Optional YYYY-MM-DD (defaults to today)." },
+        content: { type: "string", description: "Daily work summary text." },
+      },
+      required: ["content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_saved_places",
+    description: "List saved dining restaurants (好吃的店) and/or outing places (好玩的地方).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["dining", "outing", "all"], default: "all" },
+        travel_range: { type: "string", enum: ["NEARBY", "AWAY"] },
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upsert_saved_place",
+    description: "Create or partially update a saved dining or outing place (PATCH semantics when id is given).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        kind: { type: "string", enum: ["dining", "outing"] },
+        name: { type: "string" },
+        recommendation: { type: "string", nullable: true },
+        location: { type: "string", nullable: true },
+        note: { type: "string", nullable: true },
+        travel_range: { type: "string", enum: ["NEARBY", "AWAY"], nullable: true },
+      },
+      required: ["kind"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_kitchen_entries",
+    description: "List kitchen dishes, seasonings, vegetables, meats, cleaning items, and shopping list.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["dish", "seasoning", "vegetable", "meat", "cleaning", "shopping", "all"], default: "all" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 60 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upsert_kitchen_entry",
+    description: "Create or partially update a kitchen dish, seasoning, vegetable, meat, or cleaning entry.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        kind: { type: "string", enum: ["dish", "seasoning", "vegetable", "meat", "cleaning"] },
+        name: { type: "string" },
+        difficulty: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
+        usage_frequency: { type: "string", enum: ["HIGH", "MEDIUM", "LOW"] },
+        cadence: { type: "string", enum: ["DAILY", "WEEKLY", "MONTHLY"] },
+        description: { type: "string", nullable: true },
+        ingredients: { type: "string", nullable: true },
+        cooking_process: { type: "string", nullable: true },
+      },
+      required: ["kind"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_shopping_item",
+    description: "Add an item to the family shopping/restock list (deduplicated by normalized name).",
+    inputSchema: {
+      type: "object",
+      properties: { name: { type: "string" } },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_chores",
+    description: "List family chores by cadence and completion state.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        cadence: { type: "string", enum: ["DAILY", "WEEKLY", "MONTHLY"] },
+        pending_only: { type: "boolean" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 60 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_chore_log",
+    description: "Add a new family chore entry.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        cadence: { type: "string", enum: ["DAILY", "WEEKLY", "MONTHLY"] },
+        text: { type: "string" },
+        done_on: { type: "string", description: "Optional ISO date." },
+      },
+      required: ["cadence", "text"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "complete_chore",
+    description: "Mark an existing chore as completed or undo completion.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chore_id: { type: "string" },
+        completed: { type: "boolean", default: true },
+      },
+      required: ["chore_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_quotes",
+    description: "List saved quotes and judgments by category and keyword.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        category: { type: "string", enum: ["WANG_CHUAN", "OTHER", "OWN", "JUDGMENT"] },
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 60 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_quote",
+    description: "Add a new quote or personal judgment.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        category: { type: "string", enum: ["WANG_CHUAN", "OTHER", "OWN", "JUDGMENT"] },
+        text: { type: "string" },
+        author: { type: "string", nullable: true },
+        summary_day: { type: "string", nullable: true },
+      },
+      required: ["category", "text"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_ideas",
+    description: "List idea assets (想法资产) text and metadata without raw image blobs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_body_logs",
+    description: "List body measurement logs (weight, body fat, circumferences) and body info notes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        start_date: { type: "string" },
+        end_date: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_body_measure_log",
+    description: "Record a body measurement entry (weight_kg, body_fat_pct, chest/waist/thigh cm).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        log_date: { type: "string" },
+        weight_kg: { type: "number", nullable: true },
+        body_fat_pct: { type: "number", nullable: true },
+        chest_cm: { type: "number", nullable: true },
+        waist_cm: { type: "number", nullable: true },
+        thigh_cm: { type: "number", nullable: true },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_mind_logs",
+    description: "List mind reflection notes and daily mood score logs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_mind_log",
+    description: "Record an emotion or psyche reflection note.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        emotion: { type: "string", nullable: true },
+        psyche: { type: "string", nullable: true },
+        written_on: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_finance_overview",
+    description: "Get finance profile, holdings, ledger book balances, and recent ledger entries.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_finance_ledger",
+    description: "Query finance ledger entries by date range, type (INCOME/EXPENSE/TRANSFER), and category.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        start_day: { type: "string", description: "YYYY-MM-DD" },
+        end_day: { type: "string", description: "YYYY-MM-DD" },
+        type: { type: "string", enum: ["INCOME", "EXPENSE", "TRANSFER"] },
+        category: { type: "string", enum: ["LIVING", "FOOD", "SHOPPING", "CLOTHING"] },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 60 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_finance_entry",
+    description: "Add a finance ledger entry (amount in CNY yuan; never deletes).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: { type: "string", enum: ["INCOME", "EXPENSE", "TRANSFER"] },
+        amount_yuan: { type: "number", minimum: 0.01 },
+        category: { type: "string", enum: ["LIVING", "FOOD", "SHOPPING", "CLOTHING"], nullable: true },
+        day: { type: "string", description: "YYYY-MM-DD (defaults to today)" },
+        remark: { type: "string" },
+        is_salary: { type: "boolean", default: false },
+      },
+      required: ["type", "amount_yuan", "remark"],
+      additionalProperties: false,
+    },
+  },
+  // --- P1 Assets & Deep Archive Domains (READ + WRITE, NO DELETE; Large Files Metadata-Only) ---
+  {
+    name: "list_household_assets",
+    description: "List household assets (家庭资产) with RMB valuations and total value.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 100 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upsert_household_asset",
+    description: "Create or partially update a household asset name and RMB valuation (yuan).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        name: { type: "string" },
+        value_yuan: { type: "number", minimum: 0 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_gifts",
+    description: "List gift ideas (礼物) for ELDERS or PARTNER.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        recipient: { type: "string", enum: ["ELDERS", "PARTNER"] },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 60 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_gift",
+    description: "Add a gift idea for ELDERS or PARTNER.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        recipient: { type: "string", enum: ["ELDERS", "PARTNER"] },
+        name: { type: "string" },
+        occasion: { type: "string", nullable: true },
+        note: { type: "string", nullable: true },
+      },
+      required: ["recipient", "name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_relation_people",
+    description: "List BC / relation people profiles with interaction and archive counts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 60 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_relation_person",
+    description: "Get a specific relation person's profile, recent interactions, and AI report titles.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        person_id: { type: "string" },
+        interaction_limit: { type: "integer", minimum: 1, maximum: 100, default: 25 },
+      },
+      required: ["person_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_relation_interaction",
+    description: "Append a new interaction note and feeling score (1-10) for a relation person. Never alters chat history.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        person_id: { type: "string" },
+        note: { type: "string" },
+        feeling_score: { type: "integer", minimum: 1, maximum: 10 },
+        occurred_at: { type: "string", description: "Optional ISO datetime." },
+      },
+      required: ["person_id", "note", "feeling_score"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_wardrobe_items",
+    description: "List wardrobe garments metadata and structured attributes (no raw image blobs).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        category: { type: "string" },
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 100 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_work_assets",
+    description: "READ-ONLY metadata list of work files (工作文件库). Large files can only be uploaded in the App.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 100 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_digital_assets",
+    description: "READ-ONLY metadata list of digital assets (数字资产: 3D models, HTML, large files). Upload is App-only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 100 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_home_twin",
+    description: "Get the My Home (我的住宅) digital twin archive: profile, rooms, home assets, design principles, and checklist.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upsert_home_asset",
+    description: "Create or partially update a residential furniture/appliance/fixture/material asset inside My Home.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        name: { type: "string" },
+        category: { type: "string", enum: ["furniture", "appliance", "fixture", "material"] },
+        room_id: { type: "string" },
+        brand: { type: "string" },
+        model: { type: "string" },
+        dimensions: { type: "string" },
+        price: { type: "string" },
+        material: { type: "string" },
+        color: { type: "string" },
+        experience: { type: "string" },
+        relocation_reuse: { type: "string" },
+        reuse_verdict: { type: "string", enum: ["keep", "conditional", "leaveBehind", "pending"] },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_home_design_experience",
+    description: "Add a structured renovation design experience into My Home.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        summary: { type: "string" },
+        principle: { type: "string" },
+        applicable_condition: { type: "string" },
+        pros: { type: "string" },
+        cons: { type: "string" },
+        reuse_intent: { type: "string", enum: ["keepUsing", "refineThenUse", "avoidNextTime", "observing"] },
+      },
+      required: ["title", "principle"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_showcase_overview",
+    description: "Get Showcase (展示面) 85/15 ratio health, platform profiles, posts, copies, BGM, and experience inspiration pool.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upsert_showcase_post",
+    description: "Create or partially update a Showcase post draft/record.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        platform: { type: "string", enum: ["wechat", "xiaohongshu", "douyin"] },
+        content_type: { type: "string", enum: ["scenery", "portrait"] },
+        status: { type: "string", enum: ["draft", "published"] },
+        title: { type: "string" },
+        caption: { type: "string" },
+        single_signal: { type: "string" },
+        availability_hook: { type: "string" },
+        retouch_notes: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_experience_idea",
+    description: "Add a new high-value lifestyle experience inspiration to the Showcase motivation pool.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        category: { type: "string", enum: ["exhibition", "cafe", "nightCity", "sport", "soloHome", "weekend"] },
+        location: { type: "string" },
+        shooting_tip: { type: "string" },
+        hook_tip: { type: "string" },
+      },
+      required: ["title"],
+      additionalProperties: false,
+    },
+  },
+  // --- Today Non-Linear Proactive Pulse (Push to Today Screen) ---
+  {
+    name: "push_today_pulse",
+    description:
+      "Push a concise, high-signal proactive recommendation card to the user's Today screen (今天). Use sparingly only when cross-domain synthesis warrants immediate attention.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", maxLength: 80 },
+        body: { type: "string", maxLength: 280 },
+        target_card: {
+          type: "string",
+          nullable: true,
+          enum: [
+            "kitchen", "chores", "support", "renovation", "gifts", "householdAssets",
+            "finance", "workflow", "english", "places", "quotes", "wardrobe",
+            "body", "mind", "work", "ideas", "digitalAssets", "relation",
+          ],
+          description: "Optional module identifier to open when tapped.",
+        },
+        priority: { type: "integer", minimum: 1, maximum: 100, default: 60 },
+        ttl_hours: { type: "integer", minimum: 1, maximum: 168, default: 36 },
+        source_agent: { type: "string", default: "agent" },
+      },
+      required: ["title", "body"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_today_pulses",
+    description: "List active and past Today pulse cards along with user feedback (useful/dismissed) to calibrate future triggers.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["active", "useful", "dismissed", "all"], default: "all" },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 30 },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 const RESOURCES = [
+  {
+    uri: "metaself://catalog",
+    name: "MetaSelf Agent MCP Catalog",
+    description: "Complete Agent handbook: all read/write tools, domain map, and strict NO-DELETE safety policy.",
+    mimeType: "application/json",
+  },
   {
     uri: "metaself://summary",
     name: "MetaSelf Profile Summary",
@@ -191,6 +1007,36 @@ const RESOURCES = [
     uri: "metaself://hub/personal",
     name: "MetaSelf Hub: 个人",
     description: "All cards under 个人 (body, mind, work, ideas, relation, annual_plan).",
+    mimeType: "application/json",
+  },
+  {
+    uri: "event://schema",
+    name: "Chongqing Events Schema",
+    description: "Required and optional fields for Chongqing city events and sources.",
+    mimeType: "application/json",
+  },
+  {
+    uri: "event://categories",
+    name: "Chongqing Events Categories",
+    description: "Canonical 9 event categories dictionary.",
+    mimeType: "application/json",
+  },
+  {
+    uri: "event://districts",
+    name: "Chongqing Central Districts",
+    description: "Canonical 9 Chongqing central districts dictionary.",
+    mimeType: "application/json",
+  },
+  {
+    uri: "event://data-dictionary",
+    name: "Chongqing Events Data Dictionary",
+    description: "Field semantics, enum definitions, and lifecycle rules.",
+    mimeType: "application/json",
+  },
+  {
+    uri: "event://quality-rules",
+    name: "Chongqing Events Quality & Deduplication Rules",
+    description: "Data collection, verification, exclusion, and deduplication rules.",
     mimeType: "application/json",
   },
 ];
@@ -247,6 +1093,9 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
 
       try {
         switch (name) {
+          case "metaself_catalog": {
+            return ok(id, toolJson(METASELF_MCP_CATALOG));
+          }
           case "metaself_profile_summary": {
             const data = await getMetaSelfProfileSummary(userId);
             return ok(id, toolJson(data));
@@ -307,6 +1156,138 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
             });
             return ok(id, toolJson(created));
           }
+          case "create_event": {
+            const result = await createCityEvent(userId, args as unknown as CityEventCreateInput);
+            return ok(id, toolJson(result));
+          }
+          case "batch_create_events": {
+            const events = Array.isArray(args.events) ? (args.events as CityEventCreateInput[]) : [];
+            const result = await batchCreateCityEvents(userId, events);
+            return ok(id, toolJson(result));
+          }
+          case "update_event": {
+            const result = await updateCityEvent(userId, args as unknown as CityEventUpdateInput);
+            return ok(id, toolJson(result));
+          }
+          case "check_event_duplicate": {
+            const result = await checkEventDuplicate(userId, {
+              title: typeof args.title === "string" ? args.title : "",
+              start_time: typeof args.start_time === "string" ? args.start_time : "",
+              venue: typeof args.venue === "string" ? args.venue : "",
+              organizer: typeof args.organizer === "string" ? args.organizer : null,
+              registration_url: typeof args.registration_url === "string" ? args.registration_url : null,
+            });
+            return ok(id, toolJson(result));
+          }
+          case "cancel_event": {
+            const eventId = typeof args.event_id === "string" ? args.event_id : "";
+            if (!eventId) return err(id, -32602, "event_id is required");
+            const result = await cancelCityEvent(userId, eventId);
+            return ok(id, toolJson(result));
+          }
+          case "get_event": {
+            const eventId = typeof args.event_id === "string" ? args.event_id : "";
+            if (!eventId) return err(id, -32602, "event_id is required");
+            const result = await getCityEvent(userId, eventId);
+            return ok(id, toolJson(result ?? { error: "not_found" }));
+          }
+          case "list_events": {
+            const result = await listCityEvents(userId, args as unknown as ListEventsQuery);
+            return ok(id, toolJson(result));
+          }
+          case "search_events": {
+            const query = typeof args.query === "string" ? args.query : "";
+            const limit = typeof args.limit === "number" ? args.limit : 50;
+            const result = await searchCityEvents(userId, query, limit);
+            return ok(id, toolJson(result));
+          }
+          case "get_event_sources": {
+            const eventId = typeof args.event_id === "string" ? args.event_id : "";
+            if (!eventId) return err(id, -32602, "event_id is required");
+            const result = await getCityEventSources(userId, eventId);
+            return ok(id, toolJson(result ?? { error: "not_found" }));
+          }
+          case "aggregate_events": {
+            const groupBy = args.group_by as "date" | "weekday" | "month" | "district" | "category" | "price_bucket" | "tag";
+            const result = await aggregateCityEvents(userId, groupBy, args as unknown as ListEventsQuery);
+            return ok(id, toolJson(result));
+          }
+          case "list_work_daily_logs":
+            return ok(id, toolJson(await listWorkDailyLogs(userId, args as never)));
+          case "upsert_work_daily_log":
+            return ok(id, toolJson(await upsertWorkDailyLog(userId, args as never)));
+          case "list_saved_places":
+            return ok(id, toolJson(await listSavedPlaces(userId, args as never)));
+          case "upsert_saved_place":
+            return ok(id, toolJson(await upsertSavedPlace(userId, args as never)));
+          case "list_kitchen_entries":
+            return ok(id, toolJson(await listKitchenEntries(userId, args as never)));
+          case "upsert_kitchen_entry":
+            return ok(id, toolJson(await upsertKitchenEntry(userId, args as never)));
+          case "add_shopping_item":
+            return ok(id, toolJson(await addShoppingItem(userId, args as never)));
+          case "list_chores":
+            return ok(id, toolJson(await listChores(userId, args as never)));
+          case "add_chore_log":
+            return ok(id, toolJson(await addChoreLog(userId, args as never)));
+          case "complete_chore":
+            return ok(id, toolJson(await completeChore(userId, args as never)));
+          case "list_quotes":
+            return ok(id, toolJson(await listQuotes(userId, args as never)));
+          case "add_quote":
+            return ok(id, toolJson(await addQuote(userId, args as never)));
+          case "list_ideas":
+            return ok(id, toolJson(await listIdeas(userId, args as never)));
+          case "list_body_logs":
+            return ok(id, toolJson(await listBodyLogs(userId, args as never)));
+          case "add_body_measure_log":
+            return ok(id, toolJson(await addBodyMeasureLog(userId, args as never)));
+          case "list_mind_logs":
+            return ok(id, toolJson(await listMindLogs(userId, args as never)));
+          case "add_mind_log":
+            return ok(id, toolJson(await addMindLog(userId, args as never)));
+          case "get_finance_overview":
+            return ok(id, toolJson(await getFinanceOverview(userId)));
+          case "list_finance_ledger":
+            return ok(id, toolJson(await listFinanceLedger(userId, args as never)));
+          case "add_finance_entry":
+            return ok(id, toolJson(await addFinanceEntry(userId, args as never)));
+          case "list_household_assets":
+            return ok(id, toolJson(await listHouseholdAssets(userId, args as never)));
+          case "upsert_household_asset":
+            return ok(id, toolJson(await upsertHouseholdAsset(userId, args as never)));
+          case "list_gifts":
+            return ok(id, toolJson(await listGifts(userId, args as never)));
+          case "add_gift":
+            return ok(id, toolJson(await addGift(userId, args as never)));
+          case "list_relation_people":
+            return ok(id, toolJson(await listRelationPeople(userId, args as never)));
+          case "get_relation_person":
+            return ok(id, toolJson(await getRelationPerson(userId, args as never)));
+          case "add_relation_interaction":
+            return ok(id, toolJson(await addRelationInteraction(userId, args as never)));
+          case "list_wardrobe_items":
+            return ok(id, toolJson(await listWardrobeItems(userId, args as never)));
+          case "list_work_assets":
+            return ok(id, toolJson(await listWorkAssetsMetadata(userId, args as never)));
+          case "list_digital_assets":
+            return ok(id, toolJson(await listDigitalAssetsMetadata(userId, args as never)));
+          case "get_home_twin":
+            return ok(id, toolJson(await getHomeTwin(userId)));
+          case "upsert_home_asset":
+            return ok(id, toolJson(await upsertHomeAsset(userId, args as never)));
+          case "add_home_design_experience":
+            return ok(id, toolJson(await addHomeDesignExperience(userId, args as never)));
+          case "get_showcase_overview":
+            return ok(id, toolJson(await getShowcaseOverview(userId)));
+          case "upsert_showcase_post":
+            return ok(id, toolJson(await upsertShowcasePost(userId, args as never)));
+          case "add_experience_idea":
+            return ok(id, toolJson(await addExperienceIdea(userId, args as never)));
+          case "push_today_pulse":
+            return ok(id, toolJson(await pushTodayPulse(userId, args as never)));
+          case "list_today_pulses":
+            return ok(id, toolJson(await listTodayPulsesForAgent(userId, args as never)));
           default:
             return err(id, -32601, `Unknown tool: ${name}`);
         }
@@ -325,7 +1306,9 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
     case "resources/read": {
       const uri = typeof req.params?.uri === "string" ? req.params.uri : "";
       let payload: unknown;
-      if (uri === "metaself://summary") {
+      if (uri === "metaself://catalog") {
+        payload = METASELF_MCP_CATALOG;
+      } else if (uri === "metaself://summary") {
         payload = await getMetaSelfProfileSummary(userId);
       } else if (uri === "metaself://overview") {
         payload = await getMetaSelfOverview(userId);
@@ -343,6 +1326,8 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
           return err(id, -32602, `Unknown card resource: ${uri}`);
         }
         payload = await getMetaSelfCard(userId, card);
+      } else if (uri in EVENT_MCP_RESOURCES) {
+        payload = EVENT_MCP_RESOURCES[uri as keyof typeof EVENT_MCP_RESOURCES];
       } else {
         return err(id, -32602, `Unknown resource URI: ${uri}`);
       }

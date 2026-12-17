@@ -411,7 +411,28 @@ extension APIClient {
     }
 
     public func deleteRelationPhoto(_ id: String, token: String) async throws {
-        let _: RelationOkay = try await send(["relation", "photo", id], method: "DELETE", accessToken: token)
+        let isLocalOnly = id.hasPrefix("local-")
+        let cancelPath: String? = isLocalOnly ? "/relation/photos/upload/\(id.dropFirst("local-".count))" : nil
+        if !offlineOnly, !isLocalOnly {
+            do {
+                _ = try await perform(["relation", "photo", id], method: "DELETE", accessToken: token)
+            } catch APIError.server(404, _, _, _) {
+                // Already removed on server; proceed to clean local cache.
+            } catch APIError.httpStatus(404) {
+                // Already removed on server; proceed to clean local cache.
+            }
+        }
+        if let offlineStore {
+            let photoKeys = await offlineStore.keysMatching(prefix: "/relation/people/", suffix: "/photos")
+            try await offlineStore.applyLocalDeletion(
+                itemID: id,
+                deletePath: "/relation/photo/\(id)",
+                workspaceKeys: photoKeys,
+                cancelPendingPaths: cancelPath.map { [$0] } ?? [],
+                cancelPendingIDs: isLocalOnly ? [String(id.dropFirst("local-".count))] : [],
+                enqueueRemoteDelete: offlineOnly && !isLocalOnly
+            )
+        }
     }
 
     public func relationLog(token: String) async throws -> [RelationLogRecord] {

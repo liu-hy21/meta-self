@@ -3,6 +3,32 @@ import LocalAuthentication
 import MetaSelfCore
 import Observation
 
+enum HomeNavigationMode: String, Codable, CaseIterable {
+    case domain
+    case attention
+}
+
+enum AttentionTier: String, Codable, CaseIterable, Identifiable {
+    case high
+    case low
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .high: "高频"
+        case .low: "低频"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .high: "bolt"
+        case .low: "archivebox"
+        }
+    }
+}
+
 enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
     // 家庭
     case kitchen, chores, support, renovation, gifts, householdAssets
@@ -38,7 +64,7 @@ enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
         case .kitchen: "厨房"
         case .chores: "家务"
         case .support: "客服"
-        case .renovation: "装修知识"
+        case .renovation: "我的住宅"
         case .gifts: "礼物"
         case .householdAssets: "家庭资产"
         case .finance: "财商"
@@ -61,7 +87,7 @@ enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
         case .kitchen: "fork.knife"
         case .chores: "checklist"
         case .support: "headphones"
-        case .renovation: "hammer"
+        case .renovation: "house"
         case .gifts: "gift"
         case .householdAssets: "square.grid.2x2"
         case .finance: "chart.xyaxis.line"
@@ -80,7 +106,11 @@ enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
     }
 
     static let defaultHidden: Set<PrivacyCard> = [
-        .gifts, .householdAssets, .workflow, .work, .relation
+        .renovation, .gifts, .householdAssets, .workflow, .work, .relation
+    ]
+
+    static let defaultHighFrequency: Set<PrivacyCard> = [
+        .work, .kitchen, .chores, .finance, .body, .places, .wardrobe, .mind, .workflow, .relation
     ]
 
     static func cards(in section: Section) -> [PrivacyCard] {
@@ -92,11 +122,15 @@ enum PrivacyCard: String, CaseIterable, Codable, Identifiable {
 final class AppSession {
     private static let presentationModeKey = "metaself.privacy.presentationMode.v1"
     private static let hiddenCardsKey = "metaself.privacy.hiddenCards.v1"
+    private static let navigationModeKey = "metaself.nav.mode.v1"
+    private static let highFrequencyCardsKey = "metaself.attention.highCards.v1"
 
     private(set) var active: SavedSession?
     private(set) var sessionID: UUID?
     private(set) var isPresentationMode: Bool = UserDefaults.standard.bool(forKey: "metaself.privacy.presentationMode.v1")
     private(set) var hiddenPrivacyCards: Set<PrivacyCard> = AppSession.loadHiddenCards()
+    private(set) var navigationMode: HomeNavigationMode = AppSession.loadNavigationMode()
+    private(set) var highFrequencyCards: Set<PrivacyCard> = AppSession.loadHighFrequencyCards()
     private(set) var authenticatingPrivacy = false
 
     /// Full mode shows all private details; Presentation mode restricts internal private data too.
@@ -137,6 +171,46 @@ final class AppSession {
             return PrivacyCard.defaultHidden
         }
         return decoded
+    }
+
+    private static func loadNavigationMode() -> HomeNavigationMode {
+        guard let raw = UserDefaults.standard.string(forKey: navigationModeKey),
+              let mode = HomeNavigationMode(rawValue: raw) else {
+            return .domain
+        }
+        return mode
+    }
+
+    private static func loadHighFrequencyCards() -> Set<PrivacyCard> {
+        guard let data = UserDefaults.standard.data(forKey: highFrequencyCardsKey),
+              let decoded = try? JSONDecoder().decode(Set<PrivacyCard>.self, from: data) else {
+            return PrivacyCard.defaultHighFrequency
+        }
+        return decoded
+    }
+
+    func toggleNavigationMode() {
+        navigationMode = navigationMode == .domain ? .attention : .domain
+        UserDefaults.standard.set(navigationMode.rawValue, forKey: Self.navigationModeKey)
+    }
+
+    func attentionTier(for card: PrivacyCard) -> AttentionTier {
+        highFrequencyCards.contains(card) ? .high : .low
+    }
+
+    func setAttentionTier(_ tier: AttentionTier, for card: PrivacyCard) {
+        if tier == .high {
+            highFrequencyCards.insert(card)
+        } else {
+            highFrequencyCards.remove(card)
+        }
+        if let data = try? JSONEncoder().encode(highFrequencyCards) {
+            UserDefaults.standard.set(data, forKey: Self.highFrequencyCardsKey)
+        }
+    }
+
+    func cards(in tier: AttentionTier) -> [PrivacyCard] {
+        PrivacyCard.allCases.filter { attentionTier(for: $0) == tier }
     }
 
     func isCardVisible(_ card: PrivacyCard) -> Bool {

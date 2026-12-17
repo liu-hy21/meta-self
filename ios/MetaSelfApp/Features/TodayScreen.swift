@@ -9,6 +9,7 @@ struct TodayScreen: View {
     @ScaledMetric(relativeTo: .body) private var twoLineHeight: CGFloat = 46
     @AppStorage("metaself.offlineMode") private var offline = false
     @State private var forecast: TodayForecast
+    private let scope: String
     @State private var showingLocation = false
     @State private var suggestions: [TodayOutfit] = []
     @State private var choice: TodayChoice?
@@ -18,6 +19,7 @@ struct TodayScreen: View {
     @State private var retry = 0
 
     init(scope: String) {
+        self.scope = scope
         _forecast = State(initialValue: TodayForecast(scope: scope))
     }
 
@@ -47,6 +49,7 @@ struct TodayScreen: View {
                             } else {
                                 ProgressView("正在搭配")
                             }
+                            TodayPushSection(scope: scope)
                             Spacer(minLength: 0)
                         }
                         .padding(.vertical, 16)

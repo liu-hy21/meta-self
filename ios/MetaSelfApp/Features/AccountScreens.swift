@@ -305,6 +305,19 @@ struct AccountScreen: View {
                 .accessibilityIdentifier("home-connection-status")
             }
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        session.toggleNavigationMode()
+                    }
+                } label: {
+                    Image(systemName: "bolt.circle")
+                        .foregroundStyle(MetaSelfStyle.ink)
+                }
+                .accessibilityLabel("切换为注意力分类模式")
+                .accessibilityIdentifier("home-attention-mode-toggle")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { AccountSettingsScreen() } label: {
                     Label("设置", systemImage: "gearshape")
                         .labelStyle(.iconOnly)
@@ -495,7 +508,7 @@ private struct BodyHeroHairlineMotif: View {
     }
 }
 
-private struct AccountSettingsScreen: View {
+struct AccountSettingsScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(Connectivity.self) private var connectivity
     @State private var confirmingSignOut = false

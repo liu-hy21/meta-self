@@ -68,15 +68,24 @@ private struct HomeTabs: View {
                 .tag(0)
                 .tabItem { Label("看板", systemImage: "rectangle.grid.1x2") }
             }
-            NavigationStack { FamilyScreen(scope: scope) }
-                .tag(1)
-                .tabItem { Label("家庭", systemImage: "house") }
-            NavigationStack { PlayHubScreen() }
-                .tag(2)
-                .tabItem { Label("玩转", systemImage: "map") }
-            NavigationStack { AccountScreen(music: music) }
-                .tag(3)
-                .tabItem { Label("个人", systemImage: "person.crop.circle") }
+            if session.navigationMode == .attention {
+                NavigationStack { AttentionHubScreen(tier: .high, scope: scope, music: music) }
+                    .tag(10)
+                    .tabItem { Label("高频", systemImage: "bolt") }
+                NavigationStack { AttentionHubScreen(tier: .low, scope: scope, music: music) }
+                    .tag(11)
+                    .tabItem { Label("低频", systemImage: "archivebox") }
+            } else {
+                NavigationStack { FamilyScreen(scope: scope) }
+                    .tag(1)
+                    .tabItem { Label("家庭", systemImage: "house") }
+                NavigationStack { PlayHubScreen() }
+                    .tag(2)
+                    .tabItem { Label("玩转", systemImage: "map") }
+                NavigationStack { AccountScreen(music: music) }
+                    .tag(3)
+                    .tabItem { Label("个人", systemImage: "person.crop.circle") }
+            }
             if showsLibrary {
               NavigationStack { LibraryScreen().metaselfSurface() }
                 .tag(4)
@@ -84,6 +93,13 @@ private struct HomeTabs: View {
             }
         }
         .tint(MetaSelfStyle.accent)
+        .onChange(of: session.navigationMode) { _, mode in
+            if mode == .attention && [1, 2, 3].contains(selectedTab) {
+                selectedTab = 10
+            } else if mode == .domain && [10, 11].contains(selectedTab) {
+                selectedTab = 3
+            }
+        }
         .task(id: connectivity.isOnline && !offlineMode) {
             session.isNetworkAvailable = connectivity.isOnline && !offlineMode
             await session.refreshOfflineStatus()

@@ -113,7 +113,24 @@ extension APIClient {
     }
 
     public func deleteKitchenEntry(kind: KitchenKind, id: String, accessToken: String) async throws {
-        let _: KitchenDeletion = try await send(["family", "kitchen", kind.rawValue, id], method: "DELETE", accessToken: accessToken)
+        if !offlineOnly {
+            do {
+                _ = try await perform(["family", "kitchen", kind.rawValue, id], method: "DELETE", accessToken: accessToken)
+            } catch APIError.server(404, _, _, _) {
+                // Already removed on server; proceed to clean local cache.
+            } catch APIError.httpStatus(404) {
+                // Already removed on server; proceed to clean local cache.
+            }
+        }
+        if let offlineStore {
+            try await offlineStore.applyLocalDeletion(
+                itemID: id,
+                deletePath: "/family/kitchen/\(kind.rawValue)/\(id)",
+                workspaceKeys: ["/family/kitchen"],
+                nestedArrayField: "items",
+                enqueueRemoteDelete: offlineOnly
+            )
+        }
     }
 }
 

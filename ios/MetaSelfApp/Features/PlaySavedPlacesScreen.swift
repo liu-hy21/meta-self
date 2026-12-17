@@ -6,7 +6,41 @@ struct PlaySavedPlacesScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dynamicTypeSize) private var dynamicType
     @FocusState private var searching: Bool
+    private enum TopTab: String, CaseIterable, Identifiable {
+        case dining
+        case outing
+        case events
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .dining: "好吃的店"
+            case .outing: "好玩的地方"
+            case .events: "活动"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .dining: "fork.knife"
+            case .outing: "mappin.and.ellipse"
+            case .events: "calendar"
+            }
+        }
+
+        var accent: Color {
+            switch self {
+            case .dining: MetaSelfStyle.amber
+            case .outing: MetaSelfStyle.mint
+            case .events: MetaSelfStyle.coral
+            }
+        }
+    }
+
+    @State private var topTab: TopTab = .dining
     @State private var category = PlayPlaceCategory.dining
+    @State private var eventsRefreshRevision = 0
     @State private var outingRange = PlayOutingRange.nearby
     @State private var collections: [PlayPlaceCategory: [PlaySavedPlace]] = [:]
     @State private var loadErrors: [PlayPlaceCategory: String] = [:]
@@ -36,16 +70,20 @@ struct PlaySavedPlacesScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 categoryPicker
-                if category == .outing { outingRangePicker }
-                collectionActions
-                if let error = loadErrors[category] {
-                    TactileStatusBanner(
-                        errorText: error,
-                        canRetry: true,
-                        onRetry: { Task { await load(category) } }
-                    )
+                if topTab == .events {
+                    PlayEventsView(refreshRevision: eventsRefreshRevision)
+                } else {
+                    if category == .outing { outingRangePicker }
+                    collectionActions
+                    if let error = loadErrors[category] {
+                        TactileStatusBanner(
+                            errorText: error,
+                            canRetry: true,
+                            onRetry: { Task { await load(category) } }
+                        )
+                    }
+                    collection
                 }
-                collection
             }
             .padding(.horizontal, HomeStyle.gutter)
             .padding(.top, 10)
@@ -66,7 +104,11 @@ struct PlaySavedPlacesScreen: View {
         .task(id: LoadKey(category: category, dataRevision: session.dataRevision)) { await load(category) }
         .refreshable {
             await session.synchronize()
-            await load(category)
+            if topTab == .events {
+                eventsRefreshRevision += 1
+            } else {
+                await load(category)
+            }
         }
     }
 
@@ -87,16 +129,27 @@ struct PlaySavedPlacesScreen: View {
     /// Recessed hardware sliding pill tab switcher replacing the legacy image-cover tabs.
     private var categoryPicker: some View {
         TactileSlidingTabs(
-            options: PlayPlaceCategory.allCases,
-            selection: category,
-            title: { $0.collectionTitle },
-            symbol: { $0 == .dining ? "fork.knife" : "mappin.and.ellipse" },
-            dotColor: { $0.accentColor },
-            identifier: { "play-place-category-" + $0.rawValue }
+            options: TopTab.allCases,
+            selection: topTab,
+            title: \.title,
+            symbol: \.symbol,
+            dotColor: \.accent,
+            identifier: { tab in
+                switch tab {
+                case .dining: "play-place-category-dining"
+                case .outing: "play-place-category-outing"
+                case .events: "play-place-category-events"
+                }
+            }
         ) { next in
             searching = false
             search = ""
-            category = next
+            topTab = next
+            switch next {
+            case .dining: category = .dining
+            case .outing: category = .outing
+            case .events: break
+            }
         }
     }
 

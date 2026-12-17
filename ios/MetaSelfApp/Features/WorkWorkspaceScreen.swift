@@ -8,13 +8,13 @@ import SwiftData
 @MainActor
 struct WorkWorkspaceScreen: View {
     private enum Segment: String, CaseIterable {
-        case projects = "项目", profile = "档案", credentials = "证件", assets = "工作资产"
+        case assets = "工作资产", projects = "项目", profile = "档案", credentials = "证件"
     }
 
     @Environment(AppSession.self) private var session
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.modelContext) private var modelContext
-    @State private var segment = Segment.projects
+    @State private var segment = Segment.assets
     @State private var workspace: WorkWorkspace?
     @State private var editor: WorkEditorKind?
     @State private var loading = false
