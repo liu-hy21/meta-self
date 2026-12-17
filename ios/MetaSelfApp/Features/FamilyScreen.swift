@@ -155,7 +155,7 @@ private struct KitchenHeroHairlineMotif: View {
 }
 
 @MainActor
-private struct FamilyLazyScreen: View {
+struct FamilyLazyScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.modelContext) private var modelContext

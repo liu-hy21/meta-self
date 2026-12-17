@@ -53,29 +53,32 @@ extension PrivacyCard {
     }
 }
 
-// MARK: - Attention Tier Hub Screen (高频 / 低频)
+// MARK: - Attention High-Frequency Hub Screen (精选 ≤ 5)
 
 @MainActor
 struct AttentionHubScreen: View {
     @Environment(AppSession.self) private var session
-    let tier: AttentionTier
     let scope: String
-    let music: MusicPlayer
-
-    @State private var showingTierSettings = false
 
     private var visibleCards: [PrivacyCard] {
-        session.cards(in: tier).filter { session.isCardVisible($0) }
+        session.orderedHighFrequencyCards.filter { session.isCardVisible($0) }
     }
 
     var body: some View {
         let cards = visibleCards
         let pairCount = cards.count / 2
 
-        return MetaSelfHomeCanvas(title: tier.title) {
+        return MetaSelfHomeCanvas(title: "高频") {
             if cards.isEmpty {
-                ContentUnavailableView("暂无模块", systemImage: tier.symbol)
-                    .frame(maxWidth: .infinity, minHeight: 200)
+                VStack(spacing: 12) {
+                    ContentUnavailableView("暂未选择高频模块", systemImage: "bolt")
+                    NavigationLink("前往设置调整注意力分级") {
+                        AttentionHighFrequencySettingsScreen()
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(MetaSelfStyle.accent)
+                }
+                .frame(maxWidth: .infinity, minHeight: 220)
             } else {
                 ForEach(0..<pairCount, id: \.self) { row in
                     HomeAdaptiveColumns {
@@ -90,13 +93,6 @@ struct AttentionHubScreen: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationLink { MusicScreen(player: music) } label: {
-                    Label("音乐", systemImage: "music.note")
-                        .labelStyle(.iconOnly)
-                }
-                .accessibilityIdentifier("home-music")
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -111,25 +107,12 @@ struct AttentionHubScreen: View {
                 .accessibilityIdentifier("home-attention-mode-toggle")
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showingTierSettings = true
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .foregroundStyle(MetaSelfStyle.ink)
-                }
-                .accessibilityLabel("调整高频与低频模块")
-                .accessibilityIdentifier("attention-tier-customize")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { AccountSettingsScreen() } label: {
                     Label("设置", systemImage: "gearshape")
                         .labelStyle(.iconOnly)
                 }
                 .accessibilityIdentifier("home-settings")
             }
-        }
-        .sheet(isPresented: $showingTierSettings) {
-            AttentionTierSettingsSheet()
         }
     }
 
@@ -151,49 +134,88 @@ struct AttentionHubScreen: View {
     }
 }
 
-// MARK: - Attention Tier Customizer Sheet
+// MARK: - High-Frequency Settings Screen (Hard Limit: 5, Hosted in Settings)
 
-struct AttentionTierSettingsSheet: View {
-    @Environment(\.dismiss) private var dismiss
+struct AttentionHighFrequencySettingsScreen: View {
     @Environment(AppSession.self) private var session
+    @State private var limitNotice = false
+
+    private var selectedCount: Int { session.highFrequencyCards.count }
+    private var reachedLimit: Bool { selectedCount >= PrivacyCard.maxHighFrequencyCount }
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(PrivacyCard.Section.allCases) { section in
-                    Section(section.title) {
-                        ForEach(PrivacyCard.cards(in: section)) { card in
-                            let current = session.attentionTier(for: card)
+        List {
+            Section {
+                HStack {
+                    Label("已精挑细选", systemImage: "bolt.fill")
+                        .foregroundStyle(MetaSelfStyle.amber)
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("\(selectedCount) / \(PrivacyCard.maxHighFrequencyCount)")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(reachedLimit ? MetaSelfStyle.amber : MetaSelfStyle.ink)
+                }
+                Text(limitNotice
+                     ? "最多保留 \(PrivacyCard.maxHighFrequencyCount) 个高频模块，请先取消一项后再替换。"
+                     : "注意力模式不展示低频入口，最多精选 \(PrivacyCard.maxHighFrequencyCount) 个常用模块；其余模块可随时切回领域模式访问。")
+                    .font(.footnote)
+                    .foregroundStyle(limitNotice ? MetaSelfStyle.amber : MetaSelfStyle.secondary)
+            }
+            .metaselfRowSurface()
+
+            ForEach(PrivacyCard.Section.allCases) { section in
+                Section(section.title) {
+                    ForEach(PrivacyCard.cards(in: section)) { card in
+                        let selected = session.isHighFrequency(card)
+                        let blocked = !selected && reachedLimit
+                        Button {
+                            if selected {
+                                limitNotice = false
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                session.setHighFrequency(false, for: card)
+                            } else if session.setHighFrequency(true, for: card) {
+                                limitNotice = false
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            } else {
+                                limitNotice = true
+                                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                            }
+                        } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: card.symbol)
-                                    .foregroundStyle(card.accentColor)
+                                    .foregroundStyle(blocked ? MetaSelfStyle.muted : card.accentColor)
                                     .frame(width: 22)
                                 Text(card.title)
                                     .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(blocked ? MetaSelfStyle.secondary : MetaSelfStyle.ink)
                                 Spacer()
-                                Picker("", selection: Binding(
-                                    get: { current },
-                                    set: { next in session.setAttentionTier(next, for: card) }
-                                )) {
-                                    Text("高频").tag(AttentionTier.high)
-                                    Text("低频").tag(AttentionTier.low)
-                                }
-                                .pickerStyle(.segmented)
-                                .frame(width: 112)
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundStyle(selected ? MetaSelfStyle.mint : (blocked ? MetaSelfStyle.muted : MetaSelfStyle.secondary))
                             }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .opacity(blocked ? 0.55 : 1)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                    .metaselfRowSurface()
                 }
+                .metaselfRowSurface()
             }
-            .metaselfSurface()
-            .navigationTitle("注意力分级")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
+
+            Section {
+                Button("恢复推荐 5 项（家务、工作、好吃加好玩、厨房、财商）") {
+                    limitNotice = false
+                    session.resetHighFrequencyCardsToDefault()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
+                .font(.subheadline)
+                .foregroundStyle(MetaSelfStyle.accent)
             }
+            .metaselfRowSurface()
         }
+        .metaselfSurface()
+        .navigationTitle("注意力分级")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

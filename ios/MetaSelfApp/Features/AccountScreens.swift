@@ -576,6 +576,16 @@ struct AccountSettingsScreen: View {
                                     OfflineSyncScreen()
                                 }
                             }
+
+                            settingsCardLink(
+                                title: "注意力分级",
+                                subtitle: "已精选 \(session.highFrequencyCards.count) / \(PrivacyCard.maxHighFrequencyCount) 个高频模块",
+                                symbol: "bolt",
+                                accent: MetaSelfStyle.amber
+                            ) {
+                                AttentionHighFrequencySettingsScreen()
+                            }
+                            .accessibilityIdentifier("settings-attention")
                         } else {
                             HomeAdaptiveColumns {
                                 settingsCardLink(

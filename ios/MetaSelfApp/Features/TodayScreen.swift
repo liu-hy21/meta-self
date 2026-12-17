@@ -10,6 +10,11 @@ struct TodayScreen: View {
     @AppStorage("metaself.offlineMode") private var offline = false
     @State private var forecast: TodayForecast
     private let scope: String
+    @State private var selectedTab: TodayEngineTab = .algorithm
+    @State private var remotePulses: [TodayPulseCard] = []
+    @State private var loadingPulses = false
+    @State private var dismissedPulseIDs: Set<String> = TodayDismissStore.load()
+    @State private var refreshToken = 0
     @State private var showingLocation = false
     @State private var suggestions: [TodayOutfit] = []
     @State private var choice: TodayChoice?
@@ -25,6 +30,13 @@ struct TodayScreen: View {
 
     private var online: Bool { !offline && session.isNetworkAvailable }
     private var visible: Bool { session.isCardVisible(.wardrobe) }
+    private var activePulses: [TodayPulseCard] {
+        remotePulses.filter { pulse in
+            guard !dismissedPulseIDs.contains(pulse.id) else { return false }
+            let target = pulse.targetCard.flatMap(PrivacyCard.init(rawValue:)) ?? .work
+            return session.isCardVisible(target)
+        }
+    }
 
     private struct LoadKey: Equatable {
         let day: TodayDay
@@ -34,31 +46,50 @@ struct TodayScreen: View {
         let visible: Bool
     }
 
+    private struct PulseLoadKey: Equatable {
+        let revision: Int
+        let refreshToken: Int
+    }
+
     var body: some View {
-        Group {
-            if visible {
-                GeometryReader { geometry in
-                    ScrollView {
-                        VStack(spacing: 12) {
-                            header
-                            Spacer(minLength: 0)
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 12) {
+                    header
+                    engineTabPicker
+                    if selectedTab == .algorithm {
+                        if visible {
                             if suggestions.indices.contains(page) {
                                 result(height: geometry.size.height)
                             } else if let emptyMessage {
                                 empty(emptyMessage)
                             } else {
                                 ProgressView("正在搭配")
+                                    .frame(minHeight: 180)
                             }
-                            TodayPushSection(scope: scope)
-                            Spacer(minLength: 0)
                         }
-                        .padding(.vertical, 16)
-                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                        TodayAlgorithmSection(scope: scope, refreshToken: refreshToken)
+                    } else {
+                        TodayDotsSection(
+                            scope: scope,
+                            pulses: activePulses,
+                            loading: loadingPulses,
+                            onRefresh: { refreshToken += 1 },
+                            onFeedback: { id, status in
+                                handlePulseFeedback(id: id, status: status)
+                            }
+                        )
                     }
-                    .scrollIndicators(.hidden)
+                    Spacer(minLength: 0)
                 }
-            } else {
-                Text("今天").font(.largeTitle.bold())
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollIndicators(.hidden)
+            .refreshable {
+                if visible { forecast.refresh(online: online, explicit: true) }
+                refreshToken += 1
+                await loadPulses()
             }
         }
         .foregroundStyle(MetaSelfStyle.ink)
@@ -84,13 +115,63 @@ struct TodayScreen: View {
             if phase == .background { forecast.stop() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            dismissedPulseIDs = TodayDismissStore.load()
+            refreshToken += 1
             if visible && phase == .active { forecast.refresh(online: online) }
+        }
+        .onAppear {
+            dismissedPulseIDs = TodayDismissStore.load()
         }
         .onDisappear { forecast.stop() }
         .task(id: LoadKey(day: forecast.day, weather: forecast.value?.weather, revision: session.dataRevision,
                           retry: retry, visible: visible)) {
             guard visible else { suggestions = []; choice = nil; return }
             await load()
+        }
+        .task(id: PulseLoadKey(revision: session.dataRevision, refreshToken: refreshToken)) {
+            await loadPulses()
+        }
+    }
+
+    private var engineTabPicker: some View {
+        let pulseCount = min(3, activePulses.count)
+        return TactileSlidingTabs(
+            options: TodayEngineTab.allCases,
+            selection: selectedTab,
+            title: { tab in
+                if tab == .dots && pulseCount > 0 {
+                    return "\(tab.title) · \(pulseCount)"
+                }
+                return tab.title
+            },
+            symbol: { $0.symbol },
+            dotColor: { $0.dotColor },
+            identifier: { "today-tab-\($0.rawValue)" },
+            containerIdentifier: "today-engine-tabs",
+            compact: true,
+            onSelect: { selectedTab = $0 }
+        )
+        .padding(.horizontal, HomeStyle.gutter)
+    }
+
+    private func loadPulses() async {
+        loadingPulses = true
+        defer { loadingPulses = false }
+        let fetched = (try? await session.authorized { api, token in
+            try await api.todayPulses(accessToken: token)
+        }) ?? []
+        guard !Task.isCancelled else { return }
+        remotePulses = fetched
+    }
+
+    private func handlePulseFeedback(id: String, status: String) {
+        dismissedPulseIDs.insert(id)
+        TodayDismissStore.save(dismissedPulseIDs)
+        remotePulses.removeAll { $0.id == id }
+        Task {
+            _ = try? await session.authorized { api, token in
+                try await api.sendTodayPulseFeedback(id: id, status: status, accessToken: token)
+            }
         }
     }
 

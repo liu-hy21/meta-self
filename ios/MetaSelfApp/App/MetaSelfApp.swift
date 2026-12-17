@@ -69,12 +69,9 @@ private struct HomeTabs: View {
                 .tabItem { Label("看板", systemImage: "rectangle.grid.1x2") }
             }
             if session.navigationMode == .attention {
-                NavigationStack { AttentionHubScreen(tier: .high, scope: scope, music: music) }
+                NavigationStack { AttentionHubScreen(scope: scope) }
                     .tag(10)
                     .tabItem { Label("高频", systemImage: "bolt") }
-                NavigationStack { AttentionHubScreen(tier: .low, scope: scope, music: music) }
-                    .tag(11)
-                    .tabItem { Label("低频", systemImage: "archivebox") }
             } else {
                 NavigationStack { FamilyScreen(scope: scope) }
                     .tag(1)
@@ -96,7 +93,7 @@ private struct HomeTabs: View {
         .onChange(of: session.navigationMode) { _, mode in
             if mode == .attention && [1, 2, 3].contains(selectedTab) {
                 selectedTab = 10
-            } else if mode == .domain && [10, 11].contains(selectedTab) {
+            } else if mode == .domain && selectedTab == 10 {
                 selectedTab = 3
             }
         }

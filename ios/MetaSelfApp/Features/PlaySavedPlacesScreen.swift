@@ -6,7 +6,7 @@ struct PlaySavedPlacesScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dynamicTypeSize) private var dynamicType
     @FocusState private var searching: Bool
-    private enum TopTab: String, CaseIterable, Identifiable {
+    enum TopTab: String, CaseIterable, Identifiable {
         case dining
         case outing
         case events
@@ -38,8 +38,13 @@ struct PlaySavedPlacesScreen: View {
         }
     }
 
-    @State private var topTab: TopTab = .dining
-    @State private var category = PlayPlaceCategory.dining
+    @State private var topTab: TopTab
+    @State private var category: PlayPlaceCategory
+
+    init(initialTopTab: TopTab = .dining) {
+        _topTab = State(initialValue: initialTopTab)
+        _category = State(initialValue: initialTopTab == .outing ? .outing : .dining)
+    }
     @State private var eventsRefreshRevision = 0
     @State private var outingRange = PlayOutingRange.nearby
     @State private var collections: [PlayPlaceCategory: [PlaySavedPlace]] = [:]

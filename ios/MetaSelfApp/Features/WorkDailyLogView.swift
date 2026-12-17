@@ -300,7 +300,7 @@ struct WorkDailyLogSectionView: View {
 
 // MARK: - Unified Create / Edit Form Sheet
 
-private struct WorkDailyLogFormSheet: View {
+struct WorkDailyLogFormSheet: View {
     @Environment(\.dismiss) private var dismiss
     let store: WorkDailyLogStore
     let existing: WorkDailyLog?
