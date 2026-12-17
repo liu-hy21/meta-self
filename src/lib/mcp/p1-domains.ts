@@ -238,6 +238,109 @@ export async function addRelationInteraction(
   };
 }
 
+const VALID_RELATION_KINDS = new Set(["FRIEND", "ROMANCE", "FAMILY", "OTHER"]);
+
+export async function upsertRelationPerson(
+  userId: string,
+  params: {
+    person_id?: string;
+    name?: string;
+    kinds?: string[];
+    birth_date?: string | null;
+    zodiac?: string | null;
+    mbti?: string | null;
+    height_cm?: number | null;
+    weight_kg?: number | null;
+    hometown?: string | null;
+    family_situation?: string | null;
+    undergraduate?: string | null;
+    graduate?: string | null;
+    major?: string | null;
+    company?: string | null;
+    job_title?: string | null;
+    note?: string | null;
+  },
+) {
+  let existing = params.person_id
+    ? await prisma.relationPerson.findFirst({ where: { id: params.person_id, userId } })
+    : null;
+
+  const trimmedName = typeof params.name === "string" ? params.name.trim() : "";
+  if (!existing && trimmedName) {
+    const all = await prisma.relationPerson.findMany({ where: { userId }, select: { id: true, name: true } });
+    const match = all.find((p) => p.name.trim().toLowerCase() === trimmedName.toLowerCase());
+    if (match) {
+      existing = await prisma.relationPerson.findUnique({ where: { id: match.id } });
+    }
+  }
+
+  const kinds = Array.isArray(params.kinds)
+    ? Array.from(new Set(params.kinds.filter((k) => VALID_RELATION_KINDS.has(k)))) as Array<"FRIEND" | "ROMANCE" | "FAMILY" | "OTHER">
+    : undefined;
+
+  const strField = (v: string | null | undefined) => (v === undefined ? undefined : v === null || !v.trim() ? null : v.trim());
+  const numField = (v: number | null | undefined) =>
+    v === undefined ? undefined : v === null ? null : (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+  let birthDate: Date | null | undefined = undefined;
+  if (params.birth_date !== undefined) {
+    if (params.birth_date === null || !params.birth_date.trim()) {
+      birthDate = null;
+    } else {
+      const parsed = new Date(`${params.birth_date.trim().slice(0, 10)}T00:00:00Z`);
+      if (Number.isNaN(parsed.getTime())) throw new Error("birth_date must be YYYY-MM-DD");
+      birthDate = parsed;
+    }
+  }
+
+  const profileData = {
+    ...(trimmedName ? { name: trimmedName } : {}),
+    ...(birthDate !== undefined ? { birthDate } : {}),
+    ...(strField(params.zodiac) !== undefined ? { zodiac: strField(params.zodiac) } : {}),
+    ...(strField(params.mbti) !== undefined ? { mbti: strField(params.mbti) } : {}),
+    ...(numField(params.height_cm) !== undefined ? { heightCm: numField(params.height_cm) } : {}),
+    ...(numField(params.weight_kg) !== undefined ? { weightKg: numField(params.weight_kg) } : {}),
+    ...(strField(params.hometown) !== undefined ? { hometown: strField(params.hometown) } : {}),
+    ...(strField(params.family_situation) !== undefined ? { familySituation: strField(params.family_situation) } : {}),
+    ...(strField(params.undergraduate) !== undefined ? { undergraduate: strField(params.undergraduate) } : {}),
+    ...(strField(params.graduate) !== undefined ? { graduate: strField(params.graduate) } : {}),
+    ...(strField(params.major) !== undefined ? { major: strField(params.major) } : {}),
+    ...(strField(params.company) !== undefined ? { company: strField(params.company) } : {}),
+    ...(strField(params.job_title) !== undefined ? { jobTitle: strField(params.job_title) } : {}),
+    ...(strField(params.note) !== undefined ? { note: strField(params.note) } : {}),
+  };
+
+  let targetId: string;
+  let action: "created" | "updated";
+
+  if (existing) {
+    await prisma.relationPerson.update({
+      where: { id: existing.id },
+      data: {
+        ...profileData,
+        ...(kinds && kinds.length > 0 ? { kinds: { deleteMany: {}, create: kinds.map((kind) => ({ kind })) } } : {}),
+      },
+    });
+    targetId = existing.id;
+    action = "updated";
+  } else {
+    if (!trimmedName) throw new Error("name is required when creating a new person");
+    const created = await prisma.relationPerson.create({
+      data: {
+        userId,
+        ...profileData,
+        name: trimmedName,
+        kinds: { create: (kinds && kinds.length > 0 ? kinds : ["OTHER"] as const).map((kind) => ({ kind })) },
+      },
+    });
+    targetId = created.id;
+    action = "created";
+  }
+
+  const full = await getRelationPerson(userId, { person_id: targetId });
+  return { action, person: full };
+}
+
 // MARK: 3. Wardrobe Metadata Read (衣橱只读列表，不含大图二进制)
 
 export async function listWardrobeItems(

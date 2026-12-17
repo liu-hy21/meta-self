@@ -63,6 +63,9 @@ private struct HomeTabs: View {
             NavigationStack { TodayScreen(scope: scope) }
                 .tag(5)
                 .tabItem { Label("今天", systemImage: "sun.horizon") }
+            NavigationStack { DotsScreen(scope: scope) }
+                .tag(6)
+                .tabItem { Label("Dots", image: "DotsTabIcon") }
             if showsBoard {
               NavigationStack { AnnualPlanScreen().metaselfSurface() }
                 .tag(0)
@@ -90,20 +93,68 @@ private struct HomeTabs: View {
             }
         }
         .tint(MetaSelfStyle.accent)
+        .onAppear {
+            let telemetry = TelemetryStore.shared(for: scope)
+            telemetry.track(category: "lifecycle", name: "app.launch", module: "app")
+            telemetry.markForeground()
+        }
+        .onChange(of: selectedTab) { _, tab in
+            let tabName: String = switch tab {
+            case 5: "今天"
+            case 6: "Dots"
+            case 10: "高频"
+            case 1: "家庭"
+            case 2: "玩转"
+            case 3: "个人"
+            default: "tab-\(tab)"
+            }
+            TelemetryStore.shared(for: scope).track(category: "navigation", name: "tab.switch", module: tabName)
+        }
         .onChange(of: session.navigationMode) { _, mode in
+            TelemetryStore.shared(for: scope).track(
+                category: "action",
+                name: "mode.navigation_switch",
+                module: "app",
+                props: ["mode": mode == .attention ? "attention" : "domain"]
+            )
             if mode == .attention && [1, 2, 3].contains(selectedTab) {
                 selectedTab = 10
             } else if mode == .domain && selectedTab == 10 {
                 selectedTab = 3
             }
         }
+        .onChange(of: session.isPresentationMode) { _, on in
+            TelemetryStore.shared(for: scope).track(
+                category: "action",
+                name: "mode.presentation_switch",
+                module: "app",
+                props: ["enabled": on ? "true" : "false"]
+            )
+        }
         .task(id: connectivity.isOnline && !offlineMode) {
-            session.isNetworkAvailable = connectivity.isOnline && !offlineMode
+            let online = connectivity.isOnline && !offlineMode
+            session.isNetworkAvailable = online
+            let telemetry = TelemetryStore.shared(for: scope)
+            telemetry.track(category: "network", name: "network.status_change", module: "sync", props: ["online": online ? "true" : "false"])
             await session.refreshOfflineStatus()
-            if session.isNetworkAvailable { await session.synchronize() }
+            if online {
+                await session.synchronize()
+                await telemetry.flush(session: session)
+            }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active && session.isNetworkAvailable { Task { await session.synchronize() } }
+            let telemetry = TelemetryStore.shared(for: scope)
+            if phase == .active {
+                telemetry.markForeground()
+                if session.isNetworkAvailable {
+                    Task {
+                        await session.synchronize()
+                        await telemetry.flush(session: session)
+                    }
+                }
+            } else if phase == .background {
+                telemetry.markBackground()
+            }
         }
         .task { await music.loadLibrary() }
         .onDisappear { music.close() }

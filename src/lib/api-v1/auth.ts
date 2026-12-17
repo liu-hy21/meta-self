@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createSessionToken, hashSessionToken, sessionTokenPattern } from "@/lib/session-token";
 import { ApiError, readJson } from "./response";
+import { bindRequestUserId } from "@/lib/ops-telemetry";
 
 const accessLifetimeMs = 15 * 60 * 1000;
 const refreshLifetimeMs = 30 * 24 * 60 * 60 * 1000;
@@ -148,5 +149,6 @@ export async function requireMobileUser(request: Request) {
     select: { user: { select: profileFields } },
   });
   if (!session) throw new ApiError("UNAUTHORIZED");
+  bindRequestUserId(request, session.user.id);
   return session.user;
 }

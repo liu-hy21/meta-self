@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getRequestUserId, inferModuleFromRoute, normalizeApiRoute, recordOpsEvent } from "@/lib/ops-telemetry";
 
 const errors = {
   INVALID_REQUEST: { status: 400, message: "请求格式无效。" },
@@ -31,25 +32,54 @@ export async function readJson(request: Request): Promise<unknown> {
 
 export function apiRoute<T, Context extends unknown[]>(handle: (request: Request, ...context: Context) => Promise<T>) {
   return async (request: Request, ...context: Context) => {
+    const startedAt = Date.now();
     const requestId = randomUUID();
     const meta = () => ({ requestId, serverTime: new Date().toISOString() });
     const headers = new Headers({ "Cache-Control": "no-store" });
+    let pathname = "/";
+    try { pathname = new URL(request.url).pathname; } catch { pathname = "/"; }
+    const shouldTrack = pathname !== "/api/v1/ops/events/batch";
+    let statusCode = 200;
+    let errorCode: string | null = null;
 
     try {
       const data = await handle(request, ...context);
       if (data instanceof Response) {
+        statusCode = data.status;
         data.headers.set("Cache-Control", "no-store");
         return data;
       }
       return Response.json({ data, error: null, meta: meta() }, { headers });
     } catch (error) {
       const code = error instanceof ApiError ? error.code : "INTERNAL_ERROR";
+      errorCode = code;
       const { status, message } = errors[code];
+      statusCode = status;
       if (code === "INTERNAL_ERROR") {
         console.error("API v1 request failed", { requestId, errorType: error instanceof Error ? error.name : typeof error });
       }
       if (status === 401) headers.set("WWW-Authenticate", "Bearer");
       return Response.json({ data: null, error: { code, message }, meta: meta() }, { status, headers });
+    } finally {
+      if (shouldTrack) {
+        const durationMs = Date.now() - startedAt;
+        const route = normalizeApiRoute(pathname);
+        const level = statusCode >= 500 ? "error" : (statusCode >= 400 || durationMs >= 1500 ? "warn" : "info");
+        recordOpsEvent({
+          userId: getRequestUserId(request),
+          source: "api",
+          category: "network",
+          name: "api.request",
+          level,
+          module: inferModuleFromRoute(route),
+          success: statusCode < 400,
+          durationMs,
+          statusCode,
+          errorCode,
+          requestId,
+          props: { method: request.method, route },
+        });
+      }
     }
   };
 }

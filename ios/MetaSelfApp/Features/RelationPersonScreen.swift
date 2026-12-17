@@ -14,8 +14,10 @@ struct RelationPersonScreen: View {
     @State private var saving = false
     @State private var problem: String?
 
-    private var id: String { person.id }
-    private var showsProfile: Bool { isPrimaryPerson && session.showsPrivateDetails }
+    private var activePerson: RelationPersonRecord { detail ?? person }
+    private var activeId: String { activePerson.id }
+    private var isPlaceholder: Bool { activeId.hasPrefix("local-wall-") }
+    private var showsProfile: Bool { session.showsPrivateDetails }
 
     init(person: RelationPersonRecord, isPrimaryPerson: Bool, localWallName: String? = nil) {
         self.person = person
@@ -43,25 +45,25 @@ struct RelationPersonScreen: View {
         VStack(alignment: .leading, spacing: 26) {
             VStack(alignment: .leading, spacing: 2) {
                 NavigationLink {
-                    RelationChatScreen(personId: id)
+                    RelationChatScreen(personId: person.id)
                 } label: {
                     profileLink("聊天原文", symbol: "bubble.left.and.bubble.right")
                 }
                 Divider().padding(.leading, 54)
                 NavigationLink {
-                    RelationAnalysisScreen(personId: id)
+                    RelationAnalysisScreen(personId: person.id)
                 } label: {
                     profileLink("数据分析", symbol: "chart.bar.xaxis")
                 }
                 Divider().padding(.leading, 54)
                 NavigationLink {
-                    RelationReportScreen(personId: id)
+                    RelationReportScreen(personId: person.id)
                 } label: {
                     profileLink("AI 分析", symbol: "sparkles")
                 }
                 Divider().padding(.leading, 54)
                 NavigationLink {
-                    RelationPersonaScreen(personId: id, personName: person.name)
+                    RelationPersonaScreen(personId: person.id, personName: person.name)
                 } label: {
                     profileLink("角色模拟", symbol: "person.2")
                 }
@@ -150,14 +152,32 @@ struct RelationPersonScreen: View {
         .contentShape(Rectangle())
     }
 
+    private func resolveRemoteId() async throws -> String {
+        if !isPlaceholder { return activeId }
+        let wallName = localWallName ?? person.name
+        let resolved = try await session.authorized {
+            try await $0.openRelationPhotoWall(named: wallName, token: $1)
+        }
+        detail = resolved
+        return resolved.id
+    }
+
     private func load() async {
         do {
-            let updated = try await session.authorized { try await $0.relationPerson(id, token: $1) }
+            if isPlaceholder, !session.isNetworkAvailable { return }
+            let targetId = try await resolveRemoteId()
+            let updated = try await session.authorized { try await $0.relationPerson(targetId, token: $1) }
             try Task.checkCancellation()
             guard showsProfile else { return }
             detail = updated
             problem = nil
-        } catch where !Task.isCancelled { problem = appErrorMessage(error) }
+        } catch where !Task.isCancelled {
+            if isPlaceholder {
+                problem = nil
+            } else {
+                problem = appErrorMessage(error)
+            }
+        }
         catch {}
     }
 
@@ -165,7 +185,8 @@ struct RelationPersonScreen: View {
         saving = true
         defer { saving = false }
         do {
-            _ = try await session.authorized { try await $0.addRelationInteraction(id, note: interaction, feelingScore: score, token: $1) }
+            let targetId = try await resolveRemoteId()
+            _ = try await session.authorized { try await $0.addRelationInteraction(targetId, note: interaction, feelingScore: score, token: $1) }
             interaction = ""
             addingInteraction = false
             await load()
@@ -236,8 +257,19 @@ struct RelationPersonEditor: View {
         saving = true
         defer { saving = false }
         do {
-            let updated = try await session.authorized {
-                try await $0.saveRelationPerson(person?.id, fields: fields, kinds: RelationKind.allCases.filter(kinds.contains), token: $1)
+            let selectedKinds = RelationKind.allCases.filter(kinds.contains)
+            let updated: RelationPersonRecord
+            if let existing = person, existing.id.hasPrefix("local-wall-") {
+                let resolved = try await session.authorized {
+                    try await $0.openRelationPhotoWall(named: existing.name, token: $1)
+                }
+                updated = try await session.authorized {
+                    try await $0.saveRelationPerson(resolved.id, fields: fields, kinds: selectedKinds, token: $1)
+                }
+            } else {
+                updated = try await session.authorized {
+                    try await $0.saveRelationPerson(person?.id, fields: fields, kinds: selectedKinds, token: $1)
+                }
             }
             await saved(updated)
             dismiss()

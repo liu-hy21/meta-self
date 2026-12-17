@@ -156,6 +156,7 @@ export const METASELF_MCP_CATALOG = {
       ],
       write_tools: [
         { name: "add_relation_interaction", purpose: "为指定人物追加一条新互动记录（不修改历史聊天）。" },
+        { name: "upsert_relation_person", purpose: "新增 BC 角色或局部更新指定人物的档案字段（按 person_id 或姓名匹配，不删除）。" },
       ],
     },
     {
@@ -197,6 +198,46 @@ export const METASELF_MCP_CATALOG = {
       write_tools: [
         { name: "upsert_showcase_post", purpose: "新增或更新展示面内容草稿/记录。" },
         { name: "add_experience_idea", purpose: "向体验激励池新增高价值生活体验灵感。" },
+      ],
+    },
+    {
+      domain: "dots",
+      title: "Dots 常驻个人 AI 代理（对标 ChatGPT Dots · 零删除）",
+      read_tools: [
+        { name: "get_dot_workspace", purpose: "读取 Dot 身份形象、近期主线程消息、后台动态、审批队列、记忆与技能。" },
+        { name: "list_dot_memories", purpose: "读取 Dot 跨对话私密记忆笔记（偏好、进行中事项、事实）。" },
+        { name: "list_dot_skills", purpose: "读取可复用技能列表与执行周期。" },
+        { name: "list_dot_approvals", purpose: "读取待审批与已决定的审批请求（检查用户是否批准或拒绝）。" },
+        { name: "list_dot_activities", purpose: "读取后台动态时间线记录。" },
+      ],
+      write_tools: [
+        { name: "post_dot_message", purpose: "向用户常驻 Dot 主线程发送主动消息或汇报卡片。" },
+        { name: "log_dot_activity", purpose: "记录或更新 Dot 后台任务时间线状态。" },
+        { name: "request_dot_approval", purpose: "暂停外部 Agent 敏感操作，向 iOS Dots 发送「批准 / 拒绝」交互卡片。" },
+        { name: "upsert_dot_memory", purpose: "新增、更新、置顶或归档 Dot 私密记忆（不物理删除）。" },
+        { name: "upsert_dot_skill", purpose: "新增或更新可复用 Dot 技能（不物理删除）。" },
+      ],
+    },
+    {
+      domain: "ops",
+      title: "运营中心与全链路埋点（Agent-First · 零删除）",
+      read_tools: [
+        { name: "ops_get_overview", purpose: "获取健康分（0-100）、扣分根因拆解、环比 Delta% 与活跃告警。" },
+        { name: "ops_query_events", purpose: "多条件检索 iOS/API/MCP/LLM/Dots/Sync 脱敏事件流。" },
+        { name: "ops_aggregate_events", purpose: "自由多维聚合（按来源/事件名/模块/状态码/小时/天等 group_by）。" },
+        { name: "ops_get_timeseries", purpose: "获取小时或天级事件量、错误率与平均延迟趋势序列。" },
+        { name: "ops_get_api_metrics", purpose: "按路由查看 API 调用量、错误率、P50/P90/P95/P99 延迟与慢请求样本。" },
+        { name: "ops_get_mcp_metrics", purpose: "按工具查看 MCP 调用量、成功率、P50/P95 延迟与最近失败。" },
+        { name: "ops_get_llm_and_dots_metrics", purpose: "查看模型调用量、Token 消耗、延迟与 Dots 技能/审批率。" },
+        { name: "ops_get_usage_analytics", purpose: "查看模块冷热排行、Tab 分布、会话时长、24h 热力与沉睡模块。" },
+        { name: "ops_get_data_inventory", purpose: "盘点全库各业务表实时记录总量与近 7 天增量。" },
+        { name: "ops_list_alerts_and_notes", purpose: "读取运维告警与历史 Agent 巡检简报。" },
+      ],
+      write_tools: [
+        { name: "ops_track_event", purpose: "外部 Agent 主动上报自定义脱敏运维/采集事件。" },
+        { name: "ops_run_diagnostics", purpose: "运行 24h 自动 SRE 巡检诊断并可选生成告警。" },
+        { name: "ops_upsert_alert", purpose: "按 code 去重创建告警，或更新为 acknowledged/resolved。" },
+        { name: "ops_add_note", purpose: "向运营中心写入巡检简报或优化建议（iOS 设置内可见）。" },
       ],
     },
   ],

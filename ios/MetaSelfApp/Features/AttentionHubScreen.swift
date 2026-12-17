@@ -58,6 +58,7 @@ extension PrivacyCard {
 @MainActor
 struct AttentionHubScreen: View {
     @Environment(AppSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let scope: String
 
     private var visibleCards: [PrivacyCard] {
@@ -66,33 +67,68 @@ struct AttentionHubScreen: View {
 
     var body: some View {
         let cards = visibleCards
-        let pairCount = cards.count / 2
 
-        return MetaSelfHomeCanvas(title: "高频") {
-            if cards.isEmpty {
-                VStack(spacing: 12) {
-                    ContentUnavailableView("暂未选择高频模块", systemImage: "bolt")
-                    NavigationLink("前往设置调整注意力分级") {
-                        AttentionHighFrequencySettingsScreen()
+        return GeometryReader { geometry in
+            let gap = HomeStyle.gap
+            let topPadding: CGFloat = 8
+            let bottomPadding: CGFloat = 16
+            let headerReserve: CGFloat = session.isPresentationMode ? (48 + gap) : 0
+            let totalGap = gap * CGFloat(max(cards.count - 1, 0))
+            let usableHeight = geometry.size.height - topPadding - bottomPadding - headerReserve - totalGap
+            let fittedHeight = cards.isEmpty ? 0 : usableHeight / CGFloat(cards.count)
+            let needsScroll = dynamicTypeSize.isAccessibilitySize || fittedHeight < 72
+            let cardHeight = needsScroll ? 88 : fittedHeight
+
+            Group {
+                if cards.isEmpty {
+                    VStack(spacing: 12) {
+                        ContentUnavailableView("暂未选择高频模块", systemImage: "bolt")
+                        NavigationLink("前往设置") {
+                            AttentionHighFrequencySettingsScreen()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.accent)
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(MetaSelfStyle.accent)
-                }
-                .frame(maxWidth: .infinity, minHeight: 220)
-            } else {
-                ForEach(0..<pairCount, id: \.self) { row in
-                    HomeAdaptiveColumns {
-                        cardEntry(cards[row * 2], asRow: false)
-                    } trailing: {
-                        cardEntry(cards[row * 2 + 1], asRow: false)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, HomeStyle.gutter)
+                } else if needsScroll {
+                    ScrollView {
+                        cardStack(cards: cards, cardHeight: cardHeight, gap: gap)
+                            .padding(.horizontal, HomeStyle.gutter)
+                            .padding(.top, topPadding)
+                            .padding(.bottom, 32)
                     }
-                }
-                if !cards.count.isMultiple(of: 2), let last = cards.last {
-                    cardEntry(last, asRow: true)
+                    .scrollIndicators(.hidden)
+                } else {
+                    cardStack(cards: cards, cardHeight: cardHeight, gap: gap)
+                        .padding(.horizontal, HomeStyle.gutter)
+                        .padding(.top, topPadding)
+                        .padding(.bottom, bottomPadding)
+                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
                 }
             }
         }
+        .background(MetaSelfStyle.background)
+        .foregroundStyle(MetaSelfStyle.ink)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(MetaSelfStyle.background, for: .navigationBar)
         .toolbar {
+            if !session.isPresentationMode {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            session.enterPresentationMode()
+                        }
+                    } label: {
+                        Image(systemName: "eye.slash")
+                            .foregroundStyle(MetaSelfStyle.ink)
+                    }
+                    .accessibilityLabel("进入展示模式")
+                    .accessibilityIdentifier("home-privacy-enter")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -106,30 +142,58 @@ struct AttentionHubScreen: View {
                 .accessibilityLabel("切换回领域分类模式")
                 .accessibilityIdentifier("home-attention-mode-toggle")
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { AccountSettingsScreen() } label: {
-                    Label("设置", systemImage: "gearshape")
-                        .labelStyle(.iconOnly)
+        }
+    }
+
+    private func cardStack(cards: [PrivacyCard], cardHeight: CGFloat, gap: CGFloat) -> some View {
+        VStack(spacing: gap) {
+            if session.isPresentationMode {
+                HStack {
+                    Text("高频")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .contentShape(Rectangle())
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("home-title-高频")
+                        .onLongPressGesture(minimumDuration: 2.0) {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            Task { await session.authenticateAndExitPresentationMode() }
+                        }
+                    Spacer()
                 }
-                .accessibilityIdentifier("home-settings")
+                .padding(.top, 2)
+                .padding(.bottom, 4)
+            }
+
+            ForEach(cards) { card in
+                cardEntry(card, height: cardHeight)
             }
         }
     }
 
-    private func cardEntry(_ card: PrivacyCard, asRow: Bool) -> some View {
+    private func cardEntry(_ card: PrivacyCard, height: CGFloat) -> some View {
         HomePortalLink(title: card.title, hint: card.title) {
             card.destinationView(scope: scope)
         } label: {
-            if asRow {
-                HomeModuleBar(title: card.title, symbol: card.symbol, accent: card.accentColor)
-            } else {
-                HomeModuleCard(
-                    title: card.title,
-                    symbol: card.symbol,
-                    accent: card.accentColor,
-                    height: HomeStyle.tileHeight
-                )
+            HStack(spacing: 16) {
+                HomeGlowIcon(symbol: card.symbol, tint: card.accentColor, size: 28)
+                Text(card.title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(MetaSelfStyle.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+                TactileChevronBadge()
             }
+            .padding(.horizontal, 22)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .tactileSurface(
+                MetaSelfStyle.surface,
+                radius: HomeStyle.canvasRadius,
+                ambientGlow: card.accentColor,
+                isElevated: false
+            )
         }
     }
 }

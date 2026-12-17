@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { recordOpsEvent } from "@/lib/ops-telemetry";
 
 export type LlmReasoningEffort = "auto" | "none" | "low" | "high" | "max";
 export type LlmSettingsInput = { apiKey: string; baseUrl: string; model: string; reasoningEffort?: LlmReasoningEffort };
@@ -120,6 +121,7 @@ export async function requestLlmChat(userId: string, system: string, user: strin
   if (!settings) throw new Error("请先在左下角设置中配置 DeepSeek 模型。");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60_000);
+  const startedAt = Date.now();
   try {
     const response = await fetch(`${settings.baseUrl}/chat/completions`, {
       method: "POST",
@@ -128,9 +130,41 @@ export async function requestLlmChat(userId: string, system: string, user: strin
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`模型请求失败（HTTP ${response.status}）。`);
-    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+    const data = (await response.json()) as {
+      choices?: { message?: { content?: string } }[];
+      usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+    };
     const content = data.choices?.[0]?.message?.content?.trim();
     if (!content) throw new Error("模型没有返回可用内容。");
+    recordOpsEvent({
+      userId,
+      source: "llm",
+      category: "inference",
+      name: "llm.completion",
+      module: "llm",
+      success: true,
+      durationMs: Date.now() - startedAt,
+      props: {
+        model: settings.model,
+        promptTokens: data.usage?.prompt_tokens ?? 0,
+        completionTokens: data.usage?.completion_tokens ?? 0,
+        totalTokens: data.usage?.total_tokens ?? 0,
+      },
+    });
     return { model: settings.model, content };
+  } catch (err) {
+    recordOpsEvent({
+      userId,
+      source: "llm",
+      category: "inference",
+      name: "llm.completion",
+      level: "error",
+      module: "llm",
+      success: false,
+      durationMs: Date.now() - startedAt,
+      errorCode: err instanceof Error ? err.name : "LLM_ERROR",
+      props: { model: settings.model },
+    });
+    throw err;
   } finally { clearTimeout(timeout); }
 }

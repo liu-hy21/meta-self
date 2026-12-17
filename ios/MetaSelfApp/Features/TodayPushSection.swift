@@ -378,11 +378,6 @@ struct TodayAlgorithmSection: View {
         Group {
             if !cards.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("今日提醒")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(MetaSelfStyle.secondary)
-                        .padding(.horizontal, 4)
-
                     ForEach(cards) { item in
                         algorithmCard(item)
                     }
@@ -460,28 +455,12 @@ struct TodayAlgorithmSection: View {
                 tint: item.targetCard.accentColor,
                 size: 18
             )
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(item.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(MetaSelfStyle.ink)
-                        .lineLimit(1)
-                    if let badge = item.badge {
-                        Text(badge)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(item.targetCard.accentColor)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(item.targetCard.accentColor.opacity(0.13), in: Capsule())
-                    }
-                }
-                Text(item.body)
-                    .font(.caption)
-                    .foregroundStyle(MetaSelfStyle.secondary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(item.title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(MetaSelfStyle.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle())
     }
@@ -543,20 +522,12 @@ struct TodayDotsSection: View {
         VStack(alignment: .leading, spacing: 12) {
             if loading && visiblePulses.isEmpty {
                 VStack(spacing: 12) {
-                    ProgressView("正在同步 Dots 洞察")
+                    ProgressView("正在同步 Dots")
                 }
                 .frame(maxWidth: .infinity, minHeight: 220)
             } else if visiblePulses.isEmpty {
                 emptyState
             } else {
-                HStack {
-                    Text("来自后台常驻 Agent 的跨模块判断（最多 3 条）")
-                        .font(.footnote)
-                        .foregroundStyle(MetaSelfStyle.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 4)
-
                 ForEach(visiblePulses) { pulse in
                     pulseCard(pulse)
                 }
@@ -567,21 +538,21 @@ struct TodayDotsSection: View {
 
     private var emptyState: some View {
         VStack(spacing: 14) {
-            HomeGlowIcon(symbol: "sparkles", tint: MetaSelfStyle.violet, size: 22)
-            Text("暂无需要打断你的 Dots 洞察")
+            Image("DotsTabIcon")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 28, height: 28)
+                .foregroundStyle(MetaSelfStyle.violet)
+            Text("暂无 Dots")
                 .font(.headline)
                 .foregroundStyle(MetaSelfStyle.ink)
-            Text("常驻 Agent 会在后台通过 MCP 静默关注跨模块变化；只有在出现足以改变今天决定的事时，才会推送到这里。")
-                .font(.subheadline)
-                .foregroundStyle(MetaSelfStyle.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
 
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onRefresh()
             } label: {
-                Label("检查新洞察", systemImage: "arrow.clockwise")
+                Label("刷新", systemImage: "arrow.clockwise")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(MetaSelfStyle.ink)
                     .padding(.horizontal, 18)
@@ -606,28 +577,18 @@ struct TodayDotsSection: View {
                     .toolbar(.visible, for: .navigationBar)
             } label: {
                 HStack(spacing: 12) {
-                    HomeGlowIcon(
-                        symbol: "sparkles",
-                        tint: target.accentColor,
-                        size: 18
-                    )
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text(pulse.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(MetaSelfStyle.ink)
-                                .lineLimit(2)
-                        }
-                        Text(pulse.body)
-                            .font(.caption)
-                            .foregroundStyle(MetaSelfStyle.secondary)
-                            .lineLimit(3)
-                            .multilineTextAlignment(.leading)
-                        Text("关联 · \(target.title)")
-                            .font(.caption2)
-                            .foregroundStyle(MetaSelfStyle.muted)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image("DotsTabIcon")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 22, height: 22)
+                        .foregroundStyle(target.accentColor)
+                    Text(pulse.title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }

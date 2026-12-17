@@ -115,7 +115,12 @@ struct HomePortalLink<Label: View, Destination: View>: View {
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        NavigationLink(destination: destination) {
+        NavigationLink {
+            destination()
+                .onAppear {
+                    TelemetryStore.active?.track(category: "navigation", name: "card.open", module: title)
+                }
+        } label: {
             label()
         }
         .buttonStyle(MetaSelfHomePressStyle())

@@ -27,6 +27,7 @@ import {
   addGift,
   addHomeDesignExperience,
   addRelationInteraction,
+  upsertRelationPerson,
   getHomeTwin,
   getRelationPerson,
   getShowcaseOverview,
@@ -41,6 +42,15 @@ import {
   upsertShowcasePost,
 } from "@/lib/mcp/p1-domains";
 import { listTodayPulsesForAgent, pushTodayPulse } from "@/lib/today-pulse";
+import { DOT_MCP_TOOL_NAMES, DOT_MCP_TOOLS, handleDotMcpTool } from "@/lib/mcp/dots";
+import {
+  OPS_MCP_RESOURCE_LIST,
+  OPS_MCP_RESOURCES,
+  OPS_MCP_TOOL_NAMES,
+  OPS_MCP_TOOLS,
+  handleOpsMcpTool,
+} from "@/lib/mcp/ops";
+import { recordOpsEvent } from "@/lib/ops-telemetry";
 import {
   aggregateCityEvents,
   batchCreateCityEvents,
@@ -794,6 +804,32 @@ const TOOLS = [
     },
   },
   {
+    name: "upsert_relation_person",
+    description: "Create a new character in BC or partially update (PATCH) an existing character's profile fields (birth_date, zodiac, mbti, height_cm, weight_kg, hometown, family_situation, undergraduate, graduate, major, company, job_title, kinds, note). Matches by person_id or case-insensitive name. Never deletes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        person_id: { type: "string" },
+        name: { type: "string" },
+        kinds: { type: "array", items: { type: "string", enum: ["FRIEND", "ROMANCE", "FAMILY", "OTHER"] } },
+        birth_date: { type: ["string", "null"], description: "YYYY-MM-DD" },
+        zodiac: { type: ["string", "null"] },
+        mbti: { type: ["string", "null"] },
+        height_cm: { type: ["number", "null"] },
+        weight_kg: { type: ["number", "null"] },
+        hometown: { type: ["string", "null"] },
+        family_situation: { type: ["string", "null"] },
+        undergraduate: { type: ["string", "null"] },
+        graduate: { type: ["string", "null"] },
+        major: { type: ["string", "null"] },
+        company: { type: ["string", "null"] },
+        job_title: { type: ["string", "null"] },
+        note: { type: ["string", "null"] },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "list_wardrobe_items",
     description: "List wardrobe garments metadata and structured attributes (no raw image blobs).",
     inputSchema: {
@@ -964,6 +1000,8 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  ...DOT_MCP_TOOLS,
+  ...OPS_MCP_TOOLS,
 ];
 
 const RESOURCES = [
@@ -973,6 +1011,7 @@ const RESOURCES = [
     description: "Complete Agent handbook: all read/write tools, domain map, and strict NO-DELETE safety policy.",
     mimeType: "application/json",
   },
+  ...OPS_MCP_RESOURCE_LIST,
   {
     uri: "metaself://summary",
     name: "MetaSelf Profile Summary",
@@ -1061,6 +1100,40 @@ function toolJson(payload: unknown) {
 }
 
 export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Promise<JsonRpcResponse | null> {
+  const startedAt = Date.now();
+  const res = await dispatchMcpRequest(req, userId);
+  if (res !== null && req.method !== "notifications/initialized" && req.method !== "notifications/cancelled") {
+    const durationMs = Date.now() - startedAt;
+    const isErr = Boolean(res.error) || Boolean((res.result as { isError?: boolean } | undefined)?.isError);
+    let eventName = `mcp.${req.method.replace("/", "_")}`;
+    const props: Record<string, unknown> = { method: req.method };
+    if (req.method === "tools/call") {
+      eventName = "mcp.tool_call";
+      props.tool = typeof req.params?.name === "string" ? req.params.name : "unknown";
+      if (req.params?.arguments && typeof req.params.arguments === "object") {
+        props.argKeys = Object.keys(req.params.arguments as Record<string, unknown>).slice(0, 16);
+      }
+    } else if (req.method === "resources/read") {
+      eventName = "mcp.resource_read";
+      props.uri = typeof req.params?.uri === "string" ? req.params.uri : "unknown";
+    }
+    recordOpsEvent({
+      userId,
+      source: "mcp",
+      category: "tool",
+      name: eventName,
+      level: isErr ? "error" : (durationMs >= 2000 ? "warn" : "info"),
+      module: "mcp",
+      success: !isErr,
+      durationMs,
+      errorCode: res.error ? String(res.error.code) : (isErr ? "TOOL_ERROR" : null),
+      props,
+    });
+  }
+  return res;
+}
+
+async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<JsonRpcResponse | null> {
   const id = req.id ?? null;
 
   if (req.method === "notifications/initialized" || req.method === "notifications/cancelled") {
@@ -1266,6 +1339,8 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
             return ok(id, toolJson(await getRelationPerson(userId, args as never)));
           case "add_relation_interaction":
             return ok(id, toolJson(await addRelationInteraction(userId, args as never)));
+          case "upsert_relation_person":
+            return ok(id, toolJson(await upsertRelationPerson(userId, args as never)));
           case "list_wardrobe_items":
             return ok(id, toolJson(await listWardrobeItems(userId, args as never)));
           case "list_work_assets":
@@ -1289,6 +1364,12 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
           case "list_today_pulses":
             return ok(id, toolJson(await listTodayPulsesForAgent(userId, args as never)));
           default:
+            if (DOT_MCP_TOOL_NAMES.has(name)) {
+              return ok(id, toolJson(await handleDotMcpTool(userId, name, args)));
+            }
+            if (OPS_MCP_TOOL_NAMES.has(name)) {
+              return ok(id, toolJson(await handleOpsMcpTool(userId, name, args)));
+            }
             return err(id, -32601, `Unknown tool: ${name}`);
         }
       } catch (e) {
@@ -1328,6 +1409,8 @@ export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Pro
         payload = await getMetaSelfCard(userId, card);
       } else if (uri in EVENT_MCP_RESOURCES) {
         payload = EVENT_MCP_RESOURCES[uri as keyof typeof EVENT_MCP_RESOURCES];
+      } else if (uri in OPS_MCP_RESOURCES) {
+        payload = OPS_MCP_RESOURCES[uri];
       } else {
         return err(id, -32602, `Unknown resource URI: ${uri}`);
       }

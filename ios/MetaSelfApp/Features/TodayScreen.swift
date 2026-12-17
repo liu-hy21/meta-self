@@ -10,10 +10,6 @@ struct TodayScreen: View {
     @AppStorage("metaself.offlineMode") private var offline = false
     @State private var forecast: TodayForecast
     private let scope: String
-    @State private var selectedTab: TodayEngineTab = .algorithm
-    @State private var remotePulses: [TodayPulseCard] = []
-    @State private var loadingPulses = false
-    @State private var dismissedPulseIDs: Set<String> = TodayDismissStore.load()
     @State private var refreshToken = 0
     @State private var showingLocation = false
     @State private var suggestions: [TodayOutfit] = []
@@ -30,13 +26,6 @@ struct TodayScreen: View {
 
     private var online: Bool { !offline && session.isNetworkAvailable }
     private var visible: Bool { session.isCardVisible(.wardrobe) }
-    private var activePulses: [TodayPulseCard] {
-        remotePulses.filter { pulse in
-            guard !dismissedPulseIDs.contains(pulse.id) else { return false }
-            let target = pulse.targetCard.flatMap(PrivacyCard.init(rawValue:)) ?? .work
-            return session.isCardVisible(target)
-        }
-    }
 
     private struct LoadKey: Equatable {
         let day: TodayDay
@@ -46,40 +35,22 @@ struct TodayScreen: View {
         let visible: Bool
     }
 
-    private struct PulseLoadKey: Equatable {
-        let revision: Int
-        let refreshToken: Int
-    }
-
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 12) {
                     header
-                    engineTabPicker
-                    if selectedTab == .algorithm {
-                        if visible {
-                            if suggestions.indices.contains(page) {
-                                result(height: geometry.size.height)
-                            } else if let emptyMessage {
-                                empty(emptyMessage)
-                            } else {
-                                ProgressView("正在搭配")
-                                    .frame(minHeight: 180)
-                            }
+                    if visible {
+                        if suggestions.indices.contains(page) {
+                            result(height: geometry.size.height)
+                        } else if let emptyMessage {
+                            empty(emptyMessage)
+                        } else {
+                            ProgressView("正在搭配")
+                                .frame(minHeight: 180)
                         }
-                        TodayAlgorithmSection(scope: scope, refreshToken: refreshToken)
-                    } else {
-                        TodayDotsSection(
-                            scope: scope,
-                            pulses: activePulses,
-                            loading: loadingPulses,
-                            onRefresh: { refreshToken += 1 },
-                            onFeedback: { id, status in
-                                handlePulseFeedback(id: id, status: status)
-                            }
-                        )
                     }
+                    TodayAlgorithmSection(scope: scope, refreshToken: refreshToken)
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 16)
@@ -89,7 +60,6 @@ struct TodayScreen: View {
             .refreshable {
                 if visible { forecast.refresh(online: online, explicit: true) }
                 refreshToken += 1
-                await loadPulses()
             }
         }
         .foregroundStyle(MetaSelfStyle.ink)
@@ -104,23 +74,18 @@ struct TodayScreen: View {
         }
         .task(id: visible && online) {
             guard visible else {
-                showingLocation = false
                 forecast.stop()
                 return
             }
-            forecast.refresh(online: online)
+            forecast.refresh(online: online, explicit: forecast.value == nil)
         }
         .onChange(of: phase) { _, phase in
             if phase == .active && visible { forecast.refresh(online: online) }
             if phase == .background { forecast.stop() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-            dismissedPulseIDs = TodayDismissStore.load()
             refreshToken += 1
             if visible && phase == .active { forecast.refresh(online: online) }
-        }
-        .onAppear {
-            dismissedPulseIDs = TodayDismissStore.load()
         }
         .onDisappear { forecast.stop() }
         .task(id: LoadKey(day: forecast.day, weather: forecast.value?.weather, revision: session.dataRevision,
@@ -128,89 +93,31 @@ struct TodayScreen: View {
             guard visible else { suggestions = []; choice = nil; return }
             await load()
         }
-        .task(id: PulseLoadKey(revision: session.dataRevision, refreshToken: refreshToken)) {
-            await loadPulses()
-        }
-    }
-
-    private var engineTabPicker: some View {
-        let pulseCount = min(3, activePulses.count)
-        return TactileSlidingTabs(
-            options: TodayEngineTab.allCases,
-            selection: selectedTab,
-            title: { tab in
-                if tab == .dots && pulseCount > 0 {
-                    return "\(tab.title) · \(pulseCount)"
-                }
-                return tab.title
-            },
-            symbol: { $0.symbol },
-            dotColor: { $0.dotColor },
-            identifier: { "today-tab-\($0.rawValue)" },
-            containerIdentifier: "today-engine-tabs",
-            compact: true,
-            onSelect: { selectedTab = $0 }
-        )
-        .padding(.horizontal, HomeStyle.gutter)
-    }
-
-    private func loadPulses() async {
-        loadingPulses = true
-        defer { loadingPulses = false }
-        let fetched = (try? await session.authorized { api, token in
-            try await api.todayPulses(accessToken: token)
-        }) ?? []
-        guard !Task.isCancelled else { return }
-        remotePulses = fetched
-    }
-
-    private func handlePulseFeedback(id: String, status: String) {
-        dismissedPulseIDs.insert(id)
-        TodayDismissStore.save(dismissedPulseIDs)
-        remotePulses.removeAll { $0.id == id }
-        Task {
-            _ = try? await session.authorized { api, token in
-                try await api.sendTodayPulseFeedback(id: id, status: status, accessToken: token)
-            }
-        }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(Date.now, format: .dateTime.month().day().weekday(.wide))
-                .environment(\.locale, Locale(identifier: "zh_CN"))
-                .environment(\.timeZone, forecast.day.zone)
-                .font(.largeTitle.bold())
-                .accessibilityAddTraits(.isHeader)
-            Button { showingLocation = true } label: {
-                HStack(spacing: 6) {
-                    if let value = forecast.value {
-                        Image(systemName: value.weather.rain ? "cloud.rain" : "thermometer.medium")
-                        let range = "体感 \(value.weather.low)\u{2060}–\u{2060}\(value.weather.high)°"
-                        let cache = forecast.status.isEmpty ? "" : " · 缓存"
-                        ViewThatFits(in: .horizontal) {
-                            Text("\(value.location) · \(range)\(cache)").fixedSize()
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(value.location + cache)
-                                Text(range)
-                            }
-                            .multilineTextAlignment(.leading)
-                        }
-                    } else {
-                        Image(systemName: "location")
-                        Text(forecast.status.isEmpty ? "设置天气" : forecast.status)
-                    }
-                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-                }
-                .font(.subheadline)
-                .foregroundStyle(MetaSelfStyle.secondary)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+        HStack(spacing: 8) {
+            if let value = forecast.value {
+                Image(systemName: value.weather.rain ? "cloud.rain.fill" : "thermometer.medium")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(value.weather.rain ? MetaSelfStyle.info : MetaSelfStyle.amber)
+                Text("\(value.weather.low)\u{2060}–\u{2060}\(value.weather.high)°")
+                    .font(.title2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(MetaSelfStyle.ink)
+            } else {
+                Image(systemName: "thermometer.medium")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                Text("--°")
+                    .font(.title2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(MetaSelfStyle.secondary)
             }
-            .accessibilityIdentifier("today-weather")
+            Spacer()
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("today-weather")
     }
 
     @ViewBuilder
@@ -266,10 +173,6 @@ struct TodayScreen: View {
         .buttonStyle(MetaSelfHomePressStyle())
         .disabled(confirmed)
         .accessibilityIdentifier("today-confirm")
-        if forecast.value != nil {
-            Link("天气 · Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
-                .font(.caption2).foregroundStyle(MetaSelfStyle.secondary)
-        }
     }
 
     private func hint(_ outfit: TodayOutfit, confirmed: Bool) -> String {

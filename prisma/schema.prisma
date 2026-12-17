@@ -144,6 +144,15 @@ model User {
   homeTwin              HomeTwinDocument?
   showcaseWorkspace     ShowcaseDocument?
   todayPulseCards       TodayPulseCard[]
+  dotProfile            DotProfile?
+  dotMessages           DotMessage[]
+  dotActivities         DotActivity[]
+  dotApprovals          DotApproval[]
+  dotMemories           DotMemory[]
+  dotSkills             DotSkill[]
+  opsEvents             OpsEvent[]
+  opsAlerts             OpsAlert[]
+  opsNotes              OpsNote[]
   relationProfile       RelationProfile?
   relationInfoLogs      RelationInfoLog[]
   relationChatArchives  RelationChatArchive[]
@@ -1376,4 +1385,173 @@ model TodayPulseCard {
   updatedAt    DateTime @updatedAt
 
   @@index([userId, status, expiresAt])
+}
+
+model DotProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String   @default("Dot") @db.VarChar(40)
+  handle             String   @default("@metaself-dot") @db.VarChar(60)
+  shape              String   @default("cloud") @db.VarChar(20)
+  color              String   @default("violet") @db.VarChar(20)
+  eyes               String   @default("happy") @db.VarChar(20)
+  accessory          String   @default("none") @db.VarChar(20)
+  instructions       String?  @db.Text
+  writePolicy        String   @default("ask_every_write") @db.VarChar(30)
+  quietHoursJson     Json?
+  allowedDomainsJson Json?
+  status             String   @default("idle") @db.VarChar(20)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model DotMessage {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId      String?  @db.VarChar(64)
+  role          String   @db.VarChar(20)
+  kind          String   @default("chat") @db.VarChar(20)
+  content       String   @db.Text
+  targetCard    String?  @db.VarChar(40)
+  approvalId    String?  @db.VarChar(40)
+  activityId    String?  @db.VarChar(40)
+  toolStepsJson Json?
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, clientId])
+  @@index([userId, createdAt])
+}
+
+model DotActivity {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String    @db.VarChar(120)
+  summary       String    @db.Text
+  status        String    @default("completed") @db.VarChar(24)
+  source        String    @default("builtin_llm") @db.VarChar(24)
+  skillId       String?   @db.VarChar(40)
+  targetCard    String?   @db.VarChar(40)
+  toolStepsJson Json?
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+}
+
+model DotApproval {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String    @db.VarChar(120)
+  summary        String    @db.Text
+  actionTool     String    @db.VarChar(80)
+  actionArgsJson Json
+  riskLevel      String    @default("medium") @db.VarChar(16)
+  status         String    @default("pending") @db.VarChar(20)
+  resultSummary  String?   @db.Text
+  requestedBy    String    @default("builtin_llm") @db.VarChar(24)
+  decidedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([userId, status, createdAt])
+}
+
+model DotMemory {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   String   @db.Text
+  category  String   @default("preference") @db.VarChar(24)
+  source    String   @default("user") @db.VarChar(20)
+  pinned    Boolean  @default(false)
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, archived, pinned, updatedAt])
+}
+
+model DotSkill {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String    @db.VarChar(80)
+  prompt     String    @db.Text
+  schedule   String    @default("manual") @db.VarChar(20)
+  enabled    Boolean   @default(true)
+  builtinKey String?   @db.VarChar(40)
+  lastRunAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([userId, builtinKey])
+  @@index([userId, enabled])
+}
+
+model OpsEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId   String?  @db.VarChar(64)
+  source     String   @db.VarChar(20)
+  category   String   @db.VarChar(24)
+  name       String   @db.VarChar(80)
+  level      String   @default("info") @db.VarChar(12)
+  module     String?  @db.VarChar(40)
+  success    Boolean  @default(true)
+  durationMs Int?
+  statusCode Int?
+  errorCode  String?  @db.VarChar(60)
+  sessionId  String?  @db.VarChar(64)
+  requestId  String?  @db.VarChar(64)
+  propsJson  Json?
+  occurredAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, clientId])
+  @@index([userId, occurredAt])
+  @@index([userId, source, occurredAt])
+  @@index([userId, name, occurredAt])
+  @@index([userId, level, occurredAt])
+}
+
+model OpsAlert {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code            String    @db.VarChar(60)
+  severity        String    @default("warn") @db.VarChar(16)
+  title           String    @db.VarChar(120)
+  detail          String    @db.Text
+  source          String    @default("system") @db.VarChar(24)
+  status          String    @default("open") @db.VarChar(20)
+  occurrenceCount Int       @default(1)
+  firstSeenAt     DateTime  @default(now())
+  lastSeenAt      DateTime  @default(now())
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([userId, status, lastSeenAt])
+  @@index([userId, code, status])
+}
+
+model OpsNote {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String   @db.VarChar(120)
+  content   String   @db.Text
+  tag       String   @default("review") @db.VarChar(24)
+  author    String   @default("agent") @db.VarChar(24)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }

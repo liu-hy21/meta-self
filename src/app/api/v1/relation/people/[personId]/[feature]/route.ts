@@ -49,7 +49,9 @@ export const GET = apiRoute(async (request, { params }: Context) => {
       return archive;
     }
     case "chat": {
-      if (!person.archive) throw new ApiError("NOT_FOUND");
+      if (!person.archive) {
+        return { messages: [], total: 0, nextCursor: null, meta: { available: false, error: "暂未导入聊天记录" } };
+      }
       const query = archiveSearch.safeParse(Object.fromEntries(new URL(request.url).searchParams));
       if (!query.success) throw new ApiError("INVALID_REQUEST");
       const { page, start, end, ...filters } = query.data;

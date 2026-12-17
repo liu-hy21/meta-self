@@ -577,15 +577,27 @@ struct AccountSettingsScreen: View {
                                 }
                             }
 
-                            settingsCardLink(
-                                title: "注意力分级",
-                                subtitle: "已精选 \(session.highFrequencyCards.count) / \(PrivacyCard.maxHighFrequencyCount) 个高频模块",
-                                symbol: "bolt",
-                                accent: MetaSelfStyle.amber
-                            ) {
-                                AttentionHighFrequencySettingsScreen()
+                            HomeAdaptiveColumns {
+                                settingsCardLink(
+                                    title: "注意力分级",
+                                    subtitle: "\(session.highFrequencyCards.count) / \(PrivacyCard.maxHighFrequencyCount) 高频",
+                                    symbol: "bolt",
+                                    accent: MetaSelfStyle.amber
+                                ) {
+                                    AttentionHighFrequencySettingsScreen()
+                                }
+                                .accessibilityIdentifier("settings-attention")
+                            } trailing: {
+                                settingsCardLink(
+                                    title: "运营中心",
+                                    subtitle: "埋点与系统健康",
+                                    symbol: "chart.xyaxis.line",
+                                    accent: MetaSelfStyle.coral
+                                ) {
+                                    OpsCenterScreen()
+                                }
+                                .accessibilityIdentifier("settings-ops")
                             }
-                            .accessibilityIdentifier("settings-attention")
                         } else {
                             HomeAdaptiveColumns {
                                 settingsCardLink(
