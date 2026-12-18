@@ -1,36 +1,98 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MetaSelf
 
-## Getting Started
+> **Attention is all I need.**
 
-First, run the development server:
+MetaSelf 是一个自托管的个人生活系统，由 **数据底座** 与 **全能助手** 两部分组成。当前只维护 **iOS 原生客户端** 及为其服务的 `/api/v1` 与 `/api/mcp` 后端接口（历史 Web 页面不再作为维护重点）。
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+---
+
+## 核心理念：95 / 5 原则
+
+> 95% 与 5% 是用来划分注意力的比喻，并非严格量化指标。
+
+1. **95% · 数据底座（平时不看，只负责维护）**
+   - 沉淀家庭、玩转、个人各维度的真实生活状态（衣橱、厨房、家务、住宅数字孪生、重庆活动、收藏地点、展示面、工作日报与资产、身体、心态、财商、亲密关系、名言等）。
+   - 平时**不需要**打开软件翻看这些数据。
+   - 主要的维护方式是：**不定时给外部 Agent 打语音，由外部 Agent 通过 MCP 把数据静默维护进系统**；在手机上仅做少量高频勾选、拍照或手动确认。
+
+2. **5% · 全能助手（只看最终形态信息）**
+   - 平时只看助手交付的**最终形态信息**——即**对当下做决策和提醒最有效的信息**。
+   - 这些信息背后可以由任何合适的方法加工出来：纯确定性规则/传统算法、统计聚合、间隔重复，或外部 Agent / Dots 的跨模块推理。
+   - 最终形态收敛为两种呈现：**最有效的少量看板 + 最有效的系统主动提醒**。
+
+```text
+  日常输入                      95% 数据底座（平时隐藏）              加工层                       5% 最终形态（平时只看）
+┌──────────────┐   MCP 写入   ┌────────────────────────┐      ┌──────────────────┐          ┌──────────────────────────┐
+│ 给外部 Agent  │ ───────────▶ │ 自托管 MySQL + Storage  │ ───▶ │ 传统确定性算法    │ ───────▶ │ 最有效的少量看板          │
+│ 打语音 / 对话 │  （零删除）   │ （唯一真相源 + 定时备份）│      │ + Dots / Agent   │          │ （今天 · 高频 ≤ 5 项）    │
+└──────────────┘              └────────────────────────┘      │   跨模块推理      │          ├──────────────────────────┤
+┌──────────────┐  优先在线 /   ▲                              └──────────────────┘          │ 最有效的系统主动提醒       │
+│ iOS App      │ ◀───────────┘                                                              │ （Dots 脉冲 · iOS 通知）   │
+│ 高频单点操作  │  离线队列兜底                                                               └──────────────────────────┘
+└──────────────┘
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 核心设计原则
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **把注意力还给人**：克制不是删掉细节，而是让人少费一次心，同时保留足以改变决定的条件。详见 [《把注意力还给人》](docs/ui/attention-and-design.md)。
+- **双导航模式**：
+  - **注意力模式（日常默认）**：彻底隐藏低频入口，底栏仅保留 **「今天」**（天气穿搭 + 确定性提醒：高概率家务、近 15 天重庆活动、补货清单、未填日报直达入口、每月 1 日消费清单提醒）、**「Dots」**（助手对话、审批、技能与不定时名言 iOS 通知）、**「高频」**（硬上限精挑细选 **5 个** 模块，默认：家务、工作、好吃加好玩、厨房、财商）。
+  - **领域模式（深度整理）**：**「家庭 / 玩转 / 个人」**，仅在专门留出整块时间整理档案或复盘时主动切换进入。
+- **离线优先，永不覆盖**：本机离线数据是最高优先级数据源；涉及写入的模块优先在线提交，连不上时自动降级入离线队列，联网后按更新时间合并同步，绝不静默覆盖未同步的本地记录。
+- **MCP 安全红线**：
+  - **严格零删除（STRICT NO-DELETE）**：MCP 不暴露任何物理删除工具；物理删除仅限用户在 iOS App 内手动操作。
+  - **财商写入边界**：财商模块仅支持通过 MCP 写入**消费（`EXPENSE`）**流水（`add_finance_expense`）；收入、转账、持仓、计划、档案等均为严格只读。
+- **数据主权**：外部大模型与 Agent 可以随时更换，但个人生活数据始终掌握在自己的服务器与 iPhone 本机，并通过服务器定时任务每日自动备份数据库与 `storage/`（保留 7 天）。
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## 目录结构
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```text
+├── ios/
+│   ├── MetaSelfApp/          # SwiftUI iOS 主应用（注意力模式、Dots、各领域工作区）
+│   ├── MetaSelfCore/         # Swift Package：API 客户端、模型、离线存储与同步队列
+│   └── MetaSelfWidgets/      # iOS 桌面小组件
+├── src/
+│   ├── app/api/v1/           # 供 iOS 客户端调用的 REST API
+│   ├── app/api/mcp/          # Streamable HTTP MCP 服务端入口（/api/mcp）
+│   └── lib/
+│       ├── mcp/              # MCP 协议、工具手册（catalog.ts）与各域读写实现
+│       ├── dots-agent.ts     # 内置 Dots Agent 编排与审批执行
+│       └── ...               # 业务逻辑、城市活动、Today Pulse、运维遥测
+├── prisma/                   # MySQL Schema 与迁移脚本
+└── docs/                     # 设计随笔、iPhone 界面风格报告与产品文档
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## 外部 Agent 接入（MCP）
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **端点**：`POST /api/mcp`（Streamable HTTP，JSON-RPC 2.0）
+- **鉴权**：`Authorization: Bearer <token>`（在 iOS App「设置 → MCP 服务」生成定时令牌，或使用服务端 `.env` 中的 `METASELF_MCP_TOKEN`）
+- **推荐握手顺序**：
+  1. 读取资源 `metaself://catalog`（或调用 `metaself_catalog`），获取完整工具地图与零删除/财商只写消费规范。
+  2. 调用 `metaself_profile_summary` 快速获取用户画像概览。
+  3. 优先使用分域读写工具，避免全库导出。
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## 后端运行与开发
+
+```bash
+npm install
+npx prisma generate
+npx prisma migrate deploy
+npm run dev          # 本地开发
+npm run build        # 生产构建
+```
+
+---
+
+## 相关文档
+
+- [把注意力还给人](docs/ui/attention-and-design.md) — 产品注意力与克制原则
+- [MetaSelf iPhone 界面风格报告](docs/ui/iphone-style-report-2026-12.md) — iOS 视觉规范与组件尺度
+- [MetaSelf 本地优先存储与同步](docs/product/MetaSelf%20本地优先存储与同步.md) — 离线优先架构说明
