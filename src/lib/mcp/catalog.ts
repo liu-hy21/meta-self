@@ -18,6 +18,7 @@ export const METASELF_MCP_CATALOG = {
   ],
   resources: [
     { uri: "metaself://catalog", purpose: "Complete Agent MCP tool catalog, domain map, and NO-DELETE safety rules." },
+    { uri: "metaself://docs", purpose: "Project AGENTS.md, README.md, and PITFALLS.md documentation." },
     { uri: "metaself://summary", purpose: "Compact (~5 KB) user profile summary across 家庭 / 玩转 / 个人." },
     { uri: "metaself://overview", purpose: "3-hub card hierarchy and live record counts." },
     { uri: "metaself://export/all", purpose: "Full structured export across all hubs." },
@@ -38,6 +39,7 @@ export const METASELF_MCP_CATALOG = {
       title: "全局发现与检索",
       read_tools: [
         { name: "metaself_catalog", purpose: "获取完整 MCP 接口手册、域地图与零删除规范。" },
+        { name: "metaself_get_project_docs", purpose: "读取项目根目录 AGENTS.md、README.md、PITFALLS.md 文档内容。" },
         { name: "metaself_profile_summary", purpose: "快速握手画像（约 5 KB），了解用户全貌。" },
         { name: "metaself_overview", purpose: "查看 家庭/玩转/个人 各卡片实时记录数。" },
         { name: "metaself_search", purpose: "跨全库按关键词搜索记录。" },

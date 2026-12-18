@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { createWardrobeItemFromBase64 } from "@/lib/api-v1/wardrobe";
 import { METASELF_MCP_CATALOG } from "@/lib/mcp/catalog";
 import {
@@ -122,6 +124,37 @@ const PROTOCOL_VERSION = "2025-03-26";
 const CARD_IDS = Object.keys(CARD_REGISTRY) as MetaSelfCardId[];
 const HUB_IDS: MetaSelfHubId[] = ["family", "play", "personal"];
 
+const PROJECT_DOC_FILES = [
+  { key: "agents", filename: "AGENTS.md" },
+  { key: "readme", filename: "README.md" },
+  { key: "pitfalls", filename: "PITFALLS.md" },
+] as const;
+
+type ProjectDocKey = (typeof PROJECT_DOC_FILES)[number]["key"];
+
+async function readProjectDocs(requested?: string) {
+  const filter = typeof requested === "string" ? requested.trim().toLowerCase() : "all";
+  const targets =
+    filter === "" || filter === "all"
+      ? PROJECT_DOC_FILES
+      : PROJECT_DOC_FILES.filter((d) => d.key === (filter as ProjectDocKey));
+  if (targets.length === 0) {
+    throw new Error("doc must be one of: all, agents, readme, pitfalls");
+  }
+  const docs = await Promise.all(
+    targets.map(async (item) => {
+      const filePath = path.join(/*turbopackIgnore: true*/ process.cwd(), item.filename);
+      try {
+        const content = await readFile(/*turbopackIgnore: true*/ filePath, "utf8");
+        return { key: item.key, filename: item.filename, exists: true, length: content.length, content };
+      } catch {
+        return { key: item.key, filename: item.filename, exists: false, length: 0, content: "" };
+      }
+    }),
+  );
+  return { docs };
+}
+
 const TOOLS = [
   {
     name: "metaself_catalog",
@@ -130,6 +163,23 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "metaself_get_project_docs",
+    description:
+      "Read MetaSelf project documentation (AGENTS.md, README.md, PITFALLS.md) directly from the server repository.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        doc: {
+          type: "string",
+          enum: ["all", "agents", "readme", "pitfalls"],
+          default: "all",
+          description: "Which project document to read (defaults to 'all' to return AGENTS.md, README.md, and PITFALLS.md).",
+        },
+      },
       additionalProperties: false,
     },
   },
@@ -1259,6 +1309,12 @@ const RESOURCES = [
     description: "Complete Agent handbook: all read/write tools, domain map, and strict NO-DELETE safety policy.",
     mimeType: "application/json",
   },
+  {
+    uri: "metaself://docs",
+    name: "MetaSelf Project Docs (AGENTS / README / PITFALLS)",
+    description: "Live contents of AGENTS.md, README.md, and PITFALLS.md from the MetaSelf repository.",
+    mimeType: "application/json",
+  },
   ...OPS_MCP_RESOURCE_LIST,
   {
     uri: "metaself://summary",
@@ -1419,6 +1475,10 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
         switch (name) {
           case "metaself_catalog": {
             return ok(id, toolJson(METASELF_MCP_CATALOG));
+          }
+          case "metaself_get_project_docs": {
+            const data = await readProjectDocs(typeof args.doc === "string" ? args.doc : "all");
+            return ok(id, toolJson(data));
           }
           case "metaself_profile_summary": {
             const data = await getMetaSelfProfileSummary(userId);
@@ -1675,6 +1735,8 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
         let payload: unknown;
         if (uri === "metaself://catalog") {
           payload = METASELF_MCP_CATALOG;
+        } else if (uri === "metaself://docs") {
+          payload = await readProjectDocs("all");
         } else if (uri === "metaself://summary") {
           payload = await getMetaSelfProfileSummary(userId);
         } else if (uri === "metaself://overview") {
