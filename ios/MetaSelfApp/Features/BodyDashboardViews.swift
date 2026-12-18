@@ -7,45 +7,31 @@ struct BodyDashboardCard<Content: View>: View {
     var symbol: String? = nil
     var accent: Color = MetaSelfStyle.mint
     var trailingBadge: String? = nil
+    var showGlow: Bool = false
+    var isElevated: Bool = false
+    var showDotGrid: Bool = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        TactileCard(
+            radius: HomeStyle.canvasRadius,
+            padding: 20,
+            spacing: 14,
+            ambientGlow: showGlow ? accent : nil,
+            isElevated: isElevated,
+            showDotGrid: showDotGrid
+        ) {
             if let title, let symbol {
-                HStack(spacing: 10) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(accent)
-                        .frame(width: 34, height: 34)
-                        .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .strokeBorder(accent.opacity(0.28), lineWidth: 0.7)
-                        }
-                        .accessibilityHidden(true)
-
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(MetaSelfStyle.ink)
-                        .accessibilityAddTraits(.isHeader)
-
-                    Spacer(minLength: 6)
-
+                TactileSectionHeader(title: title, symbol: symbol, tint: accent) {
                     if let trailingBadge {
                         Text(trailingBadge)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(accent.opacity(0.12), in: Capsule())
+                            .font(.caption.weight(.medium).monospacedDigit())
+                            .foregroundStyle(MetaSelfStyle.secondary)
                     }
                 }
             }
             content()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(HomeStyle.inset + 2)
-        .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.canvasRadius, ambientGlow: accent)
     }
 }
 
@@ -91,7 +77,7 @@ struct BodyWeightOverview<Records: View>: View {
         }
         let latest = weights.first
 
-        BodyDashboardCard(title: "体重", symbol: "scalemass", accent: MetaSelfStyle.mint, trailingBadge: latest?.day) {
+        BodyDashboardCard(title: "体重", symbol: "scalemass", accent: MetaSelfStyle.mint, trailingBadge: latest?.day, showGlow: true, isElevated: true) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     BodyMetricValue(value: latest?.value, unit: "kg", prominent: true)
@@ -99,11 +85,8 @@ struct BodyWeightOverview<Records: View>: View {
                         let change = ((latest.value - weights[1].value) * 10).rounded() / 10
                         let deltaTint = change == 0 ? MetaSelfStyle.secondary : (change < 0 ? MetaSelfStyle.mint : MetaSelfStyle.amber)
                         Text("较前次 " + (change > 0 ? "+" : "") + bodyMetricText(change, unit: " kg"))
-                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .font(.caption.monospacedDigit().weight(.medium))
                             .foregroundStyle(deltaTint)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(deltaTint.opacity(0.12), in: Capsule())
                     }
                 }
                 if latest == nil {
@@ -113,12 +96,22 @@ struct BodyWeightOverview<Records: View>: View {
             if weights.count > 1 {
                 BodyHistoryChart(samples: Array(weights.prefix(20).reversed()), kind: .weight)
             }
+            TactileDashedDivider()
             NavigationLink {
                 records()
             } label: {
-                bodyActionLabel("身体记录", symbol: "square.and.pencil", trailing: "chevron.right")
+                HStack(spacing: 10) {
+                    HomeGlowIcon(symbol: "square.and.pencil", tint: MetaSelfStyle.mint, size: 16)
+                    Text("身体记录")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                    Spacer(minLength: 0)
+                    TactileChevronBadge()
+                }
+                .frame(minHeight: 40)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MetaSelfHomePressStyle())
         }
     }
 }
@@ -135,11 +128,9 @@ struct BodyReadingCards: View {
             }
         }
         let fat = snapshot.measures.first { $0.bodyFatPct != nil }
-        let layout = dynamicTypeSize >= .xxxLarge
-            ? AnyLayout(VStackLayout(spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        layout {
+        HomeAdaptiveColumns(spacing: 12) {
             reading("BMI", value: bmi, detail: bmiLabel(bmi), accent: MetaSelfStyle.info)
+        } trailing: {
             reading("体脂率", value: fat?.bodyFatPct, unit: "%", detail: fat?.logDate ?? "暂无体脂记录", accent: MetaSelfStyle.amber)
         }
     }
@@ -158,13 +149,10 @@ struct BodyReadingCards: View {
                 }
                 BodyMetricValue(value: value, unit: unit)
                 Text(detail)
-                    .font(.caption.monospacedDigit().weight(.medium))
-                    .foregroundStyle(accent)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(accent.opacity(0.10), in: Capsule())
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(MetaSelfStyle.secondary)
             }
-            .frame(minHeight: dynamicTypeSize >= .xxxLarge ? nil : 92, alignment: .topLeading)
+            .frame(minHeight: dynamicTypeSize >= .xxxLarge ? nil : 84, alignment: .topLeading)
         }
     }
 
@@ -267,57 +255,49 @@ struct BodyRecentRecords<Item: Identifiable, Row: View>: View {
             Text(emptyMessage).font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
         } else {
             ForEach(records.prefix(2)) { item in
-                Divider()
+                TactileDashedDivider()
                 row(item)
             }
             if records.count > 2 {
+                TactileDashedDivider()
                 NavigationLink {
-                    List(records) { item in row(item).metaselfRowSurface() }
-                        .metaselfSurface()
-                        .navigationTitle(title)
-                        .navigationBarTitleDisplayMode(.inline)
+                    ScrollView {
+                        TactileCard(padding: 20, spacing: 12) {
+                            ForEach(Array(records.enumerated()), id: \.element.id) { index, item in
+                                if index > 0 { TactileDashedDivider() }
+                                row(item)
+                            }
+                        }
+                        .padding(.horizontal, HomeStyle.gutter)
+                        .padding(.top, 10)
+                        .padding(.bottom, 36)
+                    }
+                    .scrollIndicators(.hidden)
+                    .metaselfSurface()
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
                 } label: {
-                    bodyActionLabel("全部" + title, symbol: "list.bullet", trailing: "chevron.right")
+                    HStack(spacing: 10) {
+                        Image(systemName: "list.bullet")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(MetaSelfStyle.secondary)
+                            .accessibilityHidden(true)
+                        Text("全部" + title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(MetaSelfStyle.ink)
+                        Spacer(minLength: 0)
+                        TactileChevronBadge()
+                    }
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MetaSelfHomePressStyle())
             }
         }
-    }
-}
-
-struct BodySubSurfaceModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-    let tint: Color
-    let radius: CGFloat
-
-    func body(content: Content) -> some View {
-        if colorScheme == .dark {
-            content.tactileRecessed(radius: radius)
-        } else {
-            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-            content
-                .background(
-                    ZStack {
-                        Color.white
-                        tint.opacity(0.055)
-                    }
-                    .clipShape(shape)
-                )
-                .overlay {
-                    shape.strokeBorder(tint.opacity(0.16), lineWidth: 0.9)
-                }
-        }
-    }
-}
-
-extension View {
-    func bodySubSurface(tint: Color = MetaSelfStyle.mint, radius: CGFloat = 13) -> some View {
-        modifier(BodySubSurfaceModifier(tint: tint, radius: radius))
     }
 }
 
 private struct BodyActionLabelView: View {
-    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let symbol: String
     let trailing: String?
@@ -326,25 +306,35 @@ private struct BodyActionLabelView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
-                .foregroundStyle(colorScheme == .dark ? MetaSelfStyle.accent : tint)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(MetaSelfStyle.ink)
                 .accessibilityHidden(true)
             Text(title)
-                .foregroundStyle(colorScheme == .dark ? MetaSelfStyle.accent : MetaSelfStyle.ink)
+                .foregroundStyle(MetaSelfStyle.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let trailing {
-                Image(systemName: trailing)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(colorScheme == .dark ? MetaSelfStyle.accent : tint.opacity(0.8))
-                    .accessibilityHidden(true)
+            if trailing != nil {
+                TactileChevronBadge()
             }
         }
         .font(.subheadline.weight(.semibold))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(minHeight: 44)
-        .bodySubSurface(tint: tint, radius: 13)
-        .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(minHeight: 46)
+        .background {
+            if trailing == nil {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(MetaSelfStyle.surfaceElevated)
+            } else {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(MetaSelfStyle.surfaceRecessed)
+            }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(MetaSelfStyle.border.opacity(trailing == nil ? 0.9 : 0.45), lineWidth: 0.75)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

@@ -20,7 +20,7 @@ struct ShowcaseManagementView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: HomeStyle.gap) {
+        VStack(alignment: .leading, spacing: 16) {
             ratioHealthCard
             platformFilterAndProfileCard
             postsSectionCard
@@ -54,8 +54,8 @@ struct ShowcaseManagementView: View {
         let healthy = store.isRatioHealthy
 
         return TactileCard(
-            padding: 16,
-            spacing: 12,
+            padding: 20,
+            spacing: 14,
             ambientGlow: healthy ? MetaSelfStyle.violet : MetaSelfStyle.amber,
             isElevated: true
         ) {
@@ -66,11 +66,8 @@ struct ShowcaseManagementView: View {
                         .frame(width: 6, height: 6)
                     Text(healthy ? "配比健康" : "建议补发空镜")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(healthy ? MetaSelfStyle.mint : MetaSelfStyle.amber)
+                        .foregroundStyle(healthy ? MetaSelfStyle.secondary : MetaSelfStyle.amber)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background((healthy ? MetaSelfStyle.mint : MetaSelfStyle.amber).opacity(0.14), in: Capsule())
                 .accessibilityIdentifier("showcase-ratio-status")
             }
 
@@ -89,17 +86,24 @@ struct ShowcaseManagementView: View {
                     }
                 }
             }
-            .frame(height: 10)
+            .frame(height: 8)
+            .background(MetaSelfStyle.surfaceRecessed, in: Capsule())
             .clipShape(Capsule())
 
             HStack {
                 HStack(spacing: 12) {
-                    Label("空镜 \(scenery)%", systemImage: "circle.fill")
-                        .font(.caption.weight(.medium).monospacedDigit())
-                        .foregroundStyle(MetaSelfStyle.mint)
-                    Label("半脸出镜 \(portrait)%", systemImage: "circle.fill")
-                        .font(.caption.weight(.medium).monospacedDigit())
-                        .foregroundStyle(MetaSelfStyle.coral)
+                    HStack(spacing: 5) {
+                        Circle().fill(MetaSelfStyle.mint).frame(width: 6, height: 6)
+                        Text("空镜 \(scenery)%")
+                            .font(.caption.weight(.medium).monospacedDigit())
+                            .foregroundStyle(MetaSelfStyle.secondary)
+                    }
+                    HStack(spacing: 5) {
+                        Circle().fill(MetaSelfStyle.coral).frame(width: 6, height: 6)
+                        Text("半脸出镜 \(portrait)%")
+                            .font(.caption.weight(.medium).monospacedDigit())
+                            .foregroundStyle(MetaSelfStyle.secondary)
+                    }
                 }
                 Spacer()
                 Text("累计引流私信 \(store.totalDMCount)")
@@ -107,29 +111,29 @@ struct ShowcaseManagementView: View {
                     .foregroundStyle(MetaSelfStyle.secondary)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Button {
                     showingGridPreview = true
                 } label: {
                     Label("主页网格预览", systemImage: "square.grid.3x3")
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MetaSelfStyle.ink)
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .bodySubSurface(tint: MetaSelfStyle.violet, radius: 12)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .tactileRecessed(radius: 14)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MetaSelfHomePressStyle())
                 .accessibilityIdentifier("showcase-grid-preview-btn")
 
                 Button {
                     showingNewPost = true
                 } label: {
                     Label("新建展示面", systemImage: "plus")
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MetaSelfStyle.onAccent)
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .background(MetaSelfStyle.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(MetaSelfStyle.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MetaSelfHomePressStyle())
                 .accessibilityIdentifier("showcase-new-post-btn")
             }
         }
@@ -138,7 +142,7 @@ struct ShowcaseManagementView: View {
     // MARK: - 2. Three-Platform Account Packaging
 
     private var platformFilterAndProfileCard: some View {
-        TactileCard(padding: 16, spacing: 10) {
+        TactileCard(padding: 20, spacing: 14) {
             TactileSectionHeader(title: "三平台账号包装", symbol: "person.crop.rectangle.stack", tint: MetaSelfStyle.info) {
                 EmptyView()
             }
@@ -198,10 +202,10 @@ struct ShowcaseManagementView: View {
                             Spacer()
                             TactileChevronBadge()
                         }
-                        .padding(10)
-                        .bodySubSurface(tint: MetaSelfStyle.violet, radius: 12)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MetaSelfHomePressStyle())
                 }
             }
         }
@@ -210,7 +214,7 @@ struct ShowcaseManagementView: View {
     // MARK: - 3. Content Stream & DM Tracking
 
     private var postsSectionCard: some View {
-        TactileCard(padding: 16, spacing: 10) {
+        TactileCard(padding: 20, spacing: 14) {
             TactileSectionHeader(title: "内容流与引流追踪", symbol: "square.stack.3d.up", tint: MetaSelfStyle.coral) {
                 Text("\(filteredPosts.count) 条")
                     .font(.caption.monospacedDigit())
@@ -222,8 +226,11 @@ struct ShowcaseManagementView: View {
                     .font(.footnote)
                     .foregroundStyle(MetaSelfStyle.secondary)
             } else {
-                ForEach(filteredPosts) { post in
-                    postRow(post)
+                VStack(spacing: 0) {
+                    ForEach(Array(filteredPosts.enumerated()), id: \.element.id) { index, post in
+                        if index > 0 { TactileDashedDivider() }
+                        postRow(post)
+                    }
                 }
             }
         }
@@ -253,24 +260,22 @@ struct ShowcaseManagementView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text(post.platform.title)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(post.platform.tint)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(post.platform.tint.opacity(0.14), in: Capsule())
-
-                            Text(post.contentType.title)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(post.contentType.tint)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(post.contentType.tint.opacity(0.14), in: Capsule())
-
-                            if post.status == .draft {
-                                Text("草稿")
+                            HStack(spacing: 4) {
+                                Circle().fill(post.platform.tint).frame(width: 6, height: 6)
+                                Text(post.platform.title)
                                     .font(.caption2.weight(.medium))
                                     .foregroundStyle(MetaSelfStyle.secondary)
+                            }
+                            Text("·")
+                                .font(.caption2)
+                                .foregroundStyle(MetaSelfStyle.muted)
+                            Text(post.contentType.title)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(MetaSelfStyle.secondary)
+                            if post.status == .draft {
+                                Text("· 草稿")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(MetaSelfStyle.muted)
                             }
                             Spacer()
                         }
@@ -304,34 +309,33 @@ struct ShowcaseManagementView: View {
                         Text("私信 +1")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(MetaSelfStyle.ink)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(MetaSelfStyle.surfaceElevated, in: Capsule())
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .frame(minHeight: 30)
+                            .tactileRecessed(radius: 12)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MetaSelfHomePressStyle())
                     .accessibilityIdentifier("showcase-dm-plus-\(post.id)")
                 }
             }
         }
-        .padding(12)
-        .bodySubSurface(tint: MetaSelfStyle.violet, radius: 14)
+        .padding(.vertical, 12)
     }
 
     // MARK: - 4. Creative Toolbox (Copy & BGM)
 
     private var creativeToolboxCard: some View {
-        TactileCard(padding: 16, spacing: 10) {
+        TactileCard(padding: 20, spacing: 14) {
             TactileSectionHeader(title: "创作素材库", symbol: "text.quote", tint: MetaSelfStyle.violet) {
                 EmptyView()
             }
-            HStack(spacing: 10) {
+            HomeAdaptiveColumns(spacing: 12) {
                 Button {
                     showingCopyLibrary = true
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Image(systemName: "doc.on.doc")
-                                .foregroundStyle(MetaSelfStyle.violet)
+                            HomeGlowIcon(symbol: "doc.on.doc", tint: MetaSelfStyle.violet, size: 17)
                             Spacer()
                             Text("\(store.workspace.copies.count)")
                                 .font(.caption.monospacedDigit())
@@ -344,20 +348,19 @@ struct ShowcaseManagementView: View {
                             .font(.caption2)
                             .foregroundStyle(MetaSelfStyle.secondary)
                     }
-                    .padding(12)
+                    .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .bodySubSurface(tint: MetaSelfStyle.violet, radius: 14)
+                    .tactileRecessed(radius: 16)
                 }
                 .buttonStyle(MetaSelfHomePressStyle())
                 .accessibilityIdentifier("showcase-open-copies")
-
+            } trailing: {
                 Button {
                     showingMusicLibrary = true
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Image(systemName: "music.note")
-                                .foregroundStyle(MetaSelfStyle.info)
+                            HomeGlowIcon(symbol: "music.note", tint: MetaSelfStyle.info, size: 17)
                             Spacer()
                             Text("\(store.workspace.music.count)")
                                 .font(.caption.monospacedDigit())
@@ -370,9 +373,9 @@ struct ShowcaseManagementView: View {
                             .font(.caption2)
                             .foregroundStyle(MetaSelfStyle.secondary)
                     }
-                    .padding(12)
+                    .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .bodySubSurface(tint: MetaSelfStyle.violet, radius: 14)
+                    .tactileRecessed(radius: 16)
                 }
                 .buttonStyle(MetaSelfHomePressStyle())
                 .accessibilityIdentifier("showcase-open-music")
@@ -417,7 +420,7 @@ private struct ShowcaseProfileEditorSheet: View {
                     Text(draft.platform.positioning)
                         .font(.caption)
                         .foregroundStyle(MetaSelfStyle.secondary)
-                }
+                }.metaselfRowSurface()
                 Section("头像与包装") {
                     if let img = store.loadImage(named: draft.avatarFilename) {
                         Image(uiImage: img)
@@ -430,8 +433,9 @@ private struct ShowcaseProfileEditorSheet: View {
                     TextField("昵称（干净简短、去网名感）", text: $draft.nickname)
                     TextField("个性签名 / 简介（克制留白）", text: $draft.bio, axis: .vertical).lineLimit(2...4)
                     TextField("调性备注", text: $draft.toneNotes, axis: .vertical).lineLimit(2...4)
-                }
+                }.metaselfRowSurface()
             }
+            .metaselfSurface()
             .navigationTitle("\(draft.platform.title)账号包装")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -516,14 +520,14 @@ private struct ShowcasePostEditorSheet: View {
                     Picker("状态", selection: $draft.status) {
                         ForEach(ShowcasePostStatus.allCases) { Text($0.title).tag($0) }
                     }
-                }
+                }.metaselfRowSurface()
                 Section("文案与互动设计") {
                     TextField("标题 / 画面主题（必填）", text: $draft.title)
                     TextField("文案正文", text: $draft.caption, axis: .vertical).lineLimit(2...5)
                     TextField("隐性单身信号（如：独自看展 / 单人手冲）", text: $draft.singleSignal)
                     TextField("可得性互动钩子（留一个轻松私信切入点）", text: $draft.availabilityHook)
                     TextField("AI / 精修参数备注", text: $draft.retouchNotes)
-                }
+                }.metaselfRowSurface()
                 Section("发前护栏自检（发布必检）") {
                     if draft.contentType == .portrait {
                         Toggle("非全脸曝光（仅半脸 / 口罩 / 侧颜氛围）", isOn: $draft.isMaskedConfirmed)
@@ -535,16 +539,17 @@ private struct ShowcasePostEditorSheet: View {
                             .font(.caption)
                             .foregroundStyle(MetaSelfStyle.hardwareRed)
                     }
-                }
+                }.metaselfRowSurface()
                 if !isNew {
                     Section {
                         Button("删除此内容", role: .destructive) {
                             store.deletePost(id: draft.id)
                             dismiss()
                         }
-                    }
+                    }.metaselfRowSurface()
                 }
             }
+            .metaselfSurface()
             .navigationTitle(isNew ? "新建展示面内容" : "编辑展示面内容")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -631,7 +636,7 @@ private struct ShowcaseGridPreviewSheet: View {
                                     } else {
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                                             .fill(post.contentType == .scenery
-                                                  ? Color(homeHex: "#D9D1C5").opacity(0.45)
+                                                  ? MetaSelfStyle.surfaceRecessed
                                                   : MetaSelfStyle.coral.opacity(0.24))
                                             .frame(height: platform == .xiaohongshu ? 168 : 112)
                                             .overlay {
@@ -704,7 +709,7 @@ private struct ShowcaseCopyLibrarySheet: View {
                         .pickerStyle(.segmented)
                         TextField("输入新文案 / 钩子 / 单身信号", text: $newText, axis: .vertical)
                             .padding(10)
-                            .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
+                            .tactileRecessed(radius: 12)
                         Button("加入文案库") {
                             let clean = newText.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !clean.isEmpty else { return }
@@ -745,7 +750,7 @@ private struct ShowcaseCopyLibrarySheet: View {
                                         .foregroundStyle(MetaSelfStyle.ink)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 5)
-                                        .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
+                                        .tactileRecessed(radius: 12)
                                 }
                                 .buttonStyle(.plain)
                                 Spacer()
@@ -786,11 +791,11 @@ private struct ShowcaseMusicLibrarySheet: View {
                     TactileCard(padding: 14, spacing: 8) {
                         TextField("曲名", text: $title)
                             .padding(10)
-                            .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
+                            .tactileRecessed(radius: 12)
                         HStack {
                             TextField("氛围标签", text: $mood)
                                 .padding(10)
-                                .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
+                                .tactileRecessed(radius: 12)
                             Picker("平台", selection: $platform) {
                                 Text("抖音").tag(ShowcasePlatform.douyin)
                                 Text("小红书").tag(ShowcasePlatform.xiaohongshu)
@@ -798,7 +803,7 @@ private struct ShowcaseMusicLibrarySheet: View {
                         }
                         TextField("高潮卡点备注（如 0:36 副歌切空镜）", text: $beatNote)
                             .padding(10)
-                            .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
+                            .tactileRecessed(radius: 12)
                         Button("加入 BGM 库") {
                             let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !clean.isEmpty else { return }

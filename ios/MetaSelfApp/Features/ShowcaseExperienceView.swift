@@ -15,20 +15,20 @@ struct ShowcaseIssuesView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: HomeStyle.gap) {
-            TactileCard(padding: 16, spacing: 12, ambientGlow: MetaSelfStyle.coral) {
+        VStack(alignment: .leading, spacing: 16) {
+            TactileCard(padding: 20, spacing: 14) {
                 TactileSectionHeader(title: "待解决", symbol: "exclamationmark.bubble", tint: MetaSelfStyle.coral) {
                     Button {
                         showingNewIssue = true
                     } label: {
                         Label("记录问题", systemImage: "plus")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(MetaSelfStyle.coral, in: Capsule())
+                            .foregroundStyle(MetaSelfStyle.onAccent)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 34)
+                            .background(MetaSelfStyle.accent, in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MetaSelfHomePressStyle())
                 }
 
                 if openIssues.isEmpty {
@@ -38,8 +38,9 @@ struct ShowcaseIssuesView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 6)
                 } else {
-                    VStack(spacing: 8) {
-                        ForEach(openIssues) { issue in
+                    VStack(spacing: 0) {
+                        ForEach(Array(openIssues.enumerated()), id: \.element.id) { index, issue in
+                            if index > 0 { TactileDashedDivider() }
                             issueRow(issue)
                         }
                     }
@@ -47,18 +48,16 @@ struct ShowcaseIssuesView: View {
             }
 
             if !resolvedIssues.isEmpty {
-                TactileCard(padding: 16, spacing: 12, ambientGlow: MetaSelfStyle.mint) {
+                TactileCard(padding: 20, spacing: 14) {
                     TactileSectionHeader(title: "已解决", symbol: "checkmark.circle", tint: MetaSelfStyle.mint) {
-                        Text("\(resolvedIssues.count)")
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(MetaSelfStyle.mint)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(MetaSelfStyle.mint.opacity(0.12), in: Capsule())
+                        Text("\(resolvedIssues.count) 条")
+                            .font(.caption.weight(.medium).monospacedDigit())
+                            .foregroundStyle(MetaSelfStyle.secondary)
                     }
 
-                    VStack(spacing: 8) {
-                        ForEach(resolvedIssues) { issue in
+                    VStack(spacing: 0) {
+                        ForEach(Array(resolvedIssues.enumerated()), id: \.element.id) { index, issue in
+                            if index > 0 { TactileDashedDivider() }
                             issueRow(issue)
                         }
                     }
@@ -75,7 +74,6 @@ struct ShowcaseIssuesView: View {
 
     private func issueRow(_ issue: ShowcaseIssue) -> some View {
         let resolved = issue.status == .resolved
-        let tint = resolved ? MetaSelfStyle.mint : (issue.platform?.tint ?? MetaSelfStyle.coral)
 
         return HStack(alignment: .top, spacing: 10) {
             Button {
@@ -105,12 +103,12 @@ struct ShowcaseIssuesView: View {
                         Spacer(minLength: 4)
 
                         if let platform = issue.platform {
-                            Text(platform.title)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(platform.tint)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(platform.tint.opacity(0.12), in: Capsule())
+                            HStack(spacing: 4) {
+                                Circle().fill(platform.tint).frame(width: 6, height: 6)
+                                Text(platform.title)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(MetaSelfStyle.secondary)
+                            }
                         }
                     }
 
@@ -127,9 +125,7 @@ struct ShowcaseIssuesView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .bodySubSurface(tint: tint, radius: 13)
+        .padding(.vertical, 12)
     }
 }
 

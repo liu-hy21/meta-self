@@ -225,9 +225,7 @@ struct BodyScreen: View {
         Button { editor = kind } label: {
             bodyActionLabel(title, symbol: "plus")
         }
-        .buttonStyle(.plain)
-        .disabled(!connectivity.isOnline)
-        .opacity(connectivity.isOnline ? 1 : 0.5)
+        .buttonStyle(MetaSelfHomePressStyle())
     }
 
     private var weight: Double? {

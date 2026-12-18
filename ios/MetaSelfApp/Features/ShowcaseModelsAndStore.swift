@@ -372,9 +372,13 @@ final class ShowcaseStore {
             attributes: [.posixPermissions: 0o700]
         )
 
-        if let data = try? Data(contentsOf: fileURL),
-           let decoded = try? Self.decoder.decode(ShowcaseWorkspace.self, from: data) {
-            self.workspace = decoded
+        if let data = try? Data(contentsOf: fileURL), !data.isEmpty {
+            if let decoded = try? Self.decoder.decode(ShowcaseWorkspace.self, from: data) {
+                self.workspace = decoded
+            } else {
+                // Never overwrite an existing local file on decode failure (preserves offline data & avoids wiping server).
+                self.workspace = ShowcaseWorkspace.initialSeed()
+            }
         } else {
             self.workspace = ShowcaseWorkspace.initialSeed()
             persist()
@@ -390,7 +394,17 @@ final class ShowcaseStore {
 
     private static var decoder: JSONDecoder {
         let dec = JSONDecoder()
-        dec.dateDecodingStrategy = .iso8601
+        dec.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let raw = try container.decode(String.self)
+            let withFrac = ISO8601DateFormatter()
+            withFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let d = withFrac.date(from: raw) { return d }
+            let plain = ISO8601DateFormatter()
+            plain.formatOptions = [.withInternetDateTime]
+            if let d = plain.date(from: raw) { return d }
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid ISO8601 date: \(raw)")
+        }
         return dec
     }
 

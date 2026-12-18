@@ -37,7 +37,7 @@ struct KitchenWorkspaceScreen: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(MetaSelfStyle.background)
+                .metaselfSurface()
                 .navigationTitle(dishID == nil ? "厨房" : "菜品")
                 .navigationBarTitleDisplayMode(.inline)
             }
@@ -67,7 +67,6 @@ struct KitchenWorkspaceScreen: View {
     }
 
     private func openEditor(_ target: KitchenEditorTarget) {
-        guard online else { return }
         editor = target
     }
 

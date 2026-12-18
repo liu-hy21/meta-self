@@ -151,10 +151,16 @@ export async function updateBodyProfile(
 ) {
   const existing = await prisma.bodyProfile.findUnique({ where: { userId } });
   const heightCm = params.height_cm !== undefined ? params.height_cm : (existing?.heightCm ?? null);
-  const birthDate =
-    params.birth_date !== undefined
-      ? (params.birth_date ? parseIsoDate(params.birth_date) : null)
-      : (existing?.birthDate ?? null);
+  let birthDate: Date | null = existing?.birthDate ?? null;
+  if (params.birth_date !== undefined) {
+    if (params.birth_date === null || params.birth_date.trim() === "") {
+      birthDate = null;
+    } else {
+      const parsed = parseIsoDate(params.birth_date);
+      if (!parsed) throw new Error("birth_date must be a valid ISO date string (YYYY-MM-DD)");
+      birthDate = parsed;
+    }
+  }
   const gender = params.gender !== undefined ? cleanText(params.gender, 191) : (existing?.gender ?? null);
   const bloodType = params.blood_type !== undefined ? cleanText(params.blood_type, 191) : (existing?.bloodType ?? null);
   await saveBodyIdentity(userId, { heightCm, birthDate, gender, bloodType });
@@ -271,13 +277,14 @@ export async function upsertSupportContact(
 ) {
   const device = params.device?.trim();
   if (!device) throw new Error("device is required");
-  const contact = cleanText(params.contact, 4000);
+  const hasContact = params.contact !== undefined;
+  const contact = hasContact ? cleanText(params.contact, 4000) : undefined;
   if (params.id) {
     const existing = await prisma.familySupportContact.findFirst({ where: { id: params.id, userId } });
     if (!existing) throw new Error("Support contact not found");
     const updated = await prisma.familySupportContact.update({
       where: { id: existing.id },
-      data: { device, contact },
+      data: { device, ...(hasContact ? { contact } : {}) },
     });
     return { status: "updated", item: updated };
   }
@@ -285,12 +292,12 @@ export async function upsertSupportContact(
   if (byDevice) {
     const updated = await prisma.familySupportContact.update({
       where: { id: byDevice.id },
-      data: { contact },
+      data: { ...(hasContact ? { contact } : {}) },
     });
     return { status: "updated", item: updated };
   }
   const created = await prisma.familySupportContact.create({
-    data: { userId, device, contact },
+    data: { userId, device, contact: contact ?? null },
   });
   return { status: "created", item: created };
 }
@@ -348,12 +355,22 @@ export async function upsertTechStackItem(
 
 // MARK: 5. Wardrobe Item Metadata Update (衣橱 — 仅局部更新名称/分类/属性，不改图片)
 
+const ALLOWED_WARDROBE_CATEGORIES = new Set(["outerwear", "top", "trousers", "shoes", "hat", "accessories", "other"]);
+
 export async function updateWardrobeItem(
   userId: string,
   params: { id: string; name?: string | null; category?: string; attributes?: Record<string, unknown> },
 ) {
   const existing = await prisma.wardrobeItem.findUnique({ where: { userId_id: { userId, id: params.id } } });
   if (!existing) throw new Error("Wardrobe item not found");
+  let nextCategory: string | undefined;
+  if (params.category !== undefined) {
+    const normalized = params.category.trim().toLowerCase();
+    if (!ALLOWED_WARDROBE_CATEGORIES.has(normalized)) {
+      throw new Error(`category must be one of: ${Array.from(ALLOWED_WARDROBE_CATEGORIES).join(", ")}`);
+    }
+    nextCategory = normalized;
+  }
   const mergedAttrs =
     params.attributes !== undefined
       ? {
@@ -365,7 +382,7 @@ export async function updateWardrobeItem(
     where: { userId_id: { userId, id: params.id } },
     data: {
       ...(params.name !== undefined ? { name: cleanText(params.name, 60) } : {}),
-      ...(params.category !== undefined ? { category: params.category.trim().slice(0, 16) } : {}),
+      ...(nextCategory !== undefined ? { category: nextCategory } : {}),
       ...(mergedAttrs !== undefined ? { attributes: mergedAttrs as unknown as Prisma.InputJsonValue } : {}),
     },
     select: { id: true, name: true, category: true, attributes: true, createdAt: true },

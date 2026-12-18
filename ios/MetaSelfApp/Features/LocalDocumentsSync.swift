@@ -74,29 +74,43 @@ enum LocalDocumentsSync {
         return value
     }
 
+    private static func parseISODate(_ raw: String) -> Date? {
+        let withFrac = ISO8601DateFormatter()
+        withFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = withFrac.date(from: raw) { return d }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: raw)
+    }
+
     private static func syncFile(key: String, url: URL, scopeDigest: String, session: AppSession) async {
         let cacheKey = "\(scopeDigest):\(key)"
         if let data = try? Data(contentsOf: url), !data.isEmpty,
            (try? JSONSerialization.jsonObject(with: data)) != nil {
-            // For MCP-writable documents, check if server has a strictly newer updatedAt (never overwrite newer local offline edits)
+            let localHash = sha256Hex(data)
+            let localHasUnsyncedEdits = lastUploadedHash[cacheKey] != nil && lastUploadedHash[cacheKey] != localHash
+            // For MCP-writable documents, only pull remote when local has NO unsynced offline edits AND remote is strictly newer by real Date.
             if mcpWritableFileKeys.contains(key),
+               !localHasUnsyncedEdits,
                let remoteData = try? await session.authorized({ try await $0.fetchSyncDocument(key: key, accessToken: $1) }),
                !remoteData.isEmpty,
-               let remoteUpdated = jsonUpdatedAt(remoteData),
-               let localUpdated = jsonUpdatedAt(data),
-               remoteUpdated > localUpdated {
+               (try? JSONSerialization.jsonObject(with: remoteData)) != nil,
+               let remoteStr = jsonUpdatedAt(remoteData),
+               let localStr = jsonUpdatedAt(data),
+               let remoteDate = parseISODate(remoteStr),
+               let localDate = parseISODate(localStr),
+               remoteDate > localDate {
                 try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? remoteData.write(to: url, options: .atomic)
                 lastUploadedHash[cacheKey] = sha256Hex(remoteData)
                 return
             }
-            let hash = sha256Hex(data)
-            guard lastUploadedHash[cacheKey] != hash else { return }
+            guard lastUploadedHash[cacheKey] != localHash else { return }
             do {
                 try await session.authorized { api, token in
                     try await api.putSyncDocument(key: key, rawJSONPayload: data, accessToken: token)
                 }
-                lastUploadedHash[cacheKey] = hash
+                lastUploadedHash[cacheKey] = localHash
             } catch {
                 // Retry on next online pass; never mutate local file
             }

@@ -22,35 +22,44 @@ struct PlayWorkflowScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: HomeStyle.gap) {
-                sectionPicker
+        VStack(spacing: 0) {
+            sectionPicker
+                .padding(.horizontal, HomeStyle.gutter)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
 
-                switch section {
-                case .aiShowcase:
-                    showcaseSubModePicker
-                    if showcaseMode == .management {
-                        ShowcaseManagementView(store: showcaseStore)
-                    } else {
-                        ShowcaseIssuesView(store: showcaseStore)
-                    }
-                case .offline:
-                    offlineEntry
-                case .onlineChat:
-                    Text("暂无内容")
-                        .font(.subheadline)
-                        .foregroundStyle(MetaSelfStyle.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 148)
-                        .background(MetaSelfStyle.surface, in: HomeStyle.card)
+            ScrollView {
+                VStack(spacing: 16) {
+                    switch section {
+                    case .aiShowcase:
+                        showcaseSubModePicker
+                        if showcaseMode == .management {
+                            ShowcaseManagementView(store: showcaseStore)
+                        } else {
+                            ShowcaseIssuesView(store: showcaseStore)
+                        }
+                    case .offline:
+                        offlineEntry
+                    case .onlineChat:
+                        TactileCard(radius: HomeStyle.canvasRadius, padding: 28, spacing: 10) {
+                            HomeGlowIcon(symbol: "message", tint: MetaSelfStyle.info, size: 22)
+                            Text("暂无内容")
+                                .font(.subheadline)
+                                .foregroundStyle(MetaSelfStyle.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("play-workflow-section-" + section.rawValue)
+                    }
                 }
+                .padding(.horizontal, HomeStyle.gutter)
+                .padding(.top, 6)
+                .padding(.bottom, 36)
             }
-            .padding(.horizontal, HomeStyle.gutter)
-            .padding(.top, 12)
-            .padding(.bottom, 36)
+            .id(section)
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .transaction { $0.animation = nil }
         }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
         .metaselfSurface()
         .navigationTitle("全流程")
         .navigationBarTitleDisplayMode(.inline)

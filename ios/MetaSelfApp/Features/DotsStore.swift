@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import MetaSelfCore
 import Observation
+import UserNotifications
 
 @MainActor
 @Observable
@@ -112,6 +113,16 @@ final class DotsStore {
                 schedule: "daily",
                 enabled: true,
                 builtinKey: "daily_work_review",
+                createdAt: now,
+                updatedAt: now
+            ),
+            DotSkill(
+                id: "builtin-quote-serendipity",
+                name: "名言闪念推送",
+                prompt: "从我的名言卡片中挑选一条与当前状态最契合、且近期未回顾过的名言，附上一句简短启发。",
+                schedule: "manual",
+                enabled: true,
+                builtinKey: "quote_serendipity",
                 createdAt: now,
                 updatedAt: now
             ),
@@ -437,6 +448,351 @@ final class DotsStore {
             try? await session.authorized {
                 try await $0.sendTodayPulseFeedback(id: pulse.id, status: status, accessToken: $1)
             }
+        }
+    }
+}
+
+// MARK: - Dot Quote Recommendation Algorithm (Spaced Repetition + Context + Privacy)
+
+struct DotQuotePushRecord: Codable {
+    var lastPushedAt: Date
+    var pushCount: Int
+}
+
+enum DotQuoteRecommender {
+    static let cooldownDays: Double = 14
+
+    static func categoryLabel(_ category: PlayQuoteCategory) -> String {
+        switch category {
+        case .wangChuan: "王川"
+        case .other: "他人名言"
+        case .own: "自己的话"
+        case .judgment: "个人判断"
+        }
+    }
+
+    static func recommend(
+        from quotes: [PlayQuote],
+        targetHour: Int,
+        history: [String: DotQuotePushRecord],
+        excludingIDs: Set<String> = [],
+        isPresentationMode: Bool,
+        now: Date = Date()
+    ) -> PlayQuote? {
+        let eligible = quotes.filter { q in
+            let trimmed = q.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !excludingIDs.contains(q.id) else { return false }
+            if isPresentationMode && (q.category == .own || q.category == .judgment) {
+                return false
+            }
+            return true
+        }
+        guard !eligible.isEmpty else { return nil }
+
+        let cooldownSeconds = cooldownDays * 24 * 3600
+        let cooled = eligible.filter { q in
+            guard let rec = history[q.id] else { return true }
+            return now.timeIntervalSince(rec.lastPushedAt) >= cooldownSeconds
+        }
+        let pool = cooled.isEmpty ? eligible : cooled
+
+        let scored = pool.map { quote -> (PlayQuote, Double) in
+            var score: Double = 0
+            if let rec = history[quote.id] {
+                let days = max(0, now.timeIntervalSince(rec.lastPushedAt) / 86400)
+                score += min(26, days)
+                score -= Double(min(18, rec.pushCount * 4))
+            } else {
+                score += 32
+            }
+
+            // Context weighting by target delivery hour
+            switch targetHour {
+            case 8...11:
+                if quote.category == .wangChuan { score += 20 }
+                else if quote.category == .judgment { score += 16 }
+                else if quote.category == .other { score += 10 }
+            case 12...17:
+                if quote.category == .other { score += 16 }
+                else if quote.category == .own { score += 14 }
+                else if quote.category == .wangChuan { score += 10 }
+            case 18...22:
+                if quote.category == .own { score += 20 }
+                else if quote.category == .judgment { score += 18 }
+                else if quote.category == .wangChuan { score += 8 }
+            default:
+                break
+            }
+
+            // Lock-screen readability weighting
+            let len = quote.text.trimmingCharacters(in: .whitespacesAndNewlines).count
+            if (12...140).contains(len) { score += 15 }
+            else if (141...260).contains(len) { score += 5 }
+
+            // Mild jitter so top ties feel organic
+            score += Double.random(in: 0..<6)
+            return (quote, score)
+        }
+
+        return scored.max(by: { $0.1 < $1.1 })?.0
+    }
+
+    static func notificationBody(for quote: PlayQuote) -> String {
+        let cleaned = quote.text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\n", with: " ")
+        guard cleaned.count > 140 else { return cleaned }
+        return String(cleaned.prefix(138)) + "…"
+    }
+
+    static func notificationSubtitle(for quote: PlayQuote) -> String {
+        if quote.category == .other, let author = quote.author?.trimmingCharacters(in: .whitespacesAndNewlines), !author.isEmpty {
+            return author
+        }
+        return categoryLabel(quote.category)
+    }
+}
+
+// MARK: - Foreground Notification Delegate & Local Notification Scheduler
+
+final class DotNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = DotNotificationDelegate()
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+}
+
+@MainActor
+@Observable
+final class DotQuoteNotificationScheduler {
+    static let shared = DotQuoteNotificationScheduler()
+    private static let idPrefix = "metaself.dot.quote."
+
+    var isEnabled = false
+    var dailyCount = 1
+    var scheduledCount = 0
+    var statusMessage: String?
+
+    private var currentScope = "default"
+
+    private func scopeHash(_ scope: String) -> String {
+        SHA256.hash(data: Data(scope.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func enabledKey(_ scope: String) -> String { "metaself.dots.quotePush.enabled.v1.\(scopeHash(scope))" }
+    private func countKey(_ scope: String) -> String { "metaself.dots.quotePush.count.v1.\(scopeHash(scope))" }
+    private func historyKey(_ scope: String) -> String { "metaself.dots.quotePush.history.v1.\(scopeHash(scope))" }
+
+    func loadPreferences(scope: String) {
+        currentScope = scope
+        isEnabled = UserDefaults.standard.bool(forKey: enabledKey(scope))
+        let stored = UserDefaults.standard.integer(forKey: countKey(scope))
+        dailyCount = (1...2).contains(stored) ? stored : 1
+    }
+
+    func setEnabled(_ enabled: Bool, scope: String, session: AppSession) async {
+        loadPreferences(scope: scope)
+        if !enabled {
+            isEnabled = false
+            UserDefaults.standard.set(false, forKey: enabledKey(scope))
+            await clearPendingQuoteNotifications()
+            scheduledCount = 0
+            statusMessage = "已关闭不定时名言推送"
+            return
+        }
+
+        let center = UNUserNotificationCenter.current()
+        center.delegate = DotNotificationDelegate.shared
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        guard granted else {
+            isEnabled = false
+            UserDefaults.standard.set(false, forKey: enabledKey(scope))
+            statusMessage = "未获得通知权限，请在系统设置中开启"
+            return
+        }
+
+        isEnabled = true
+        UserDefaults.standard.set(true, forKey: enabledKey(scope))
+        await reschedule(scope: scope, session: session)
+    }
+
+    func setDailyCount(_ count: Int, scope: String, session: AppSession) async {
+        loadPreferences(scope: scope)
+        let clamped = max(1, min(2, count))
+        dailyCount = clamped
+        UserDefaults.standard.set(clamped, forKey: countKey(scope))
+        if isEnabled {
+            await reschedule(scope: scope, session: session)
+        }
+    }
+
+    func refreshIfEnabled(scope: String, session: AppSession) async {
+        loadPreferences(scope: scope)
+        guard isEnabled else { return }
+        await reschedule(scope: scope, session: session)
+    }
+
+    func sendTestQuoteNow(scope: String, session: AppSession) async {
+        loadPreferences(scope: scope)
+        let center = UNUserNotificationCenter.current()
+        center.delegate = DotNotificationDelegate.shared
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        guard granted else {
+            statusMessage = "未获得通知权限，请在系统设置中开启"
+            return
+        }
+        let quotes = await fetchQuotes(session: session)
+        var history = loadHistory(scope: scope)
+        let hour = Calendar.current.component(.hour, from: Date())
+        guard let quote = DotQuoteRecommender.recommend(
+            from: quotes,
+            targetHour: hour,
+            history: history,
+            isPresentationMode: session.isPresentationMode
+        ) else {
+            statusMessage = "名言库暂无可推送的内容"
+            return
+        }
+        let dotName = DotsStore.shared(for: scope).workspace.profile.name
+        let content = makeContent(dotName: dotName, quote: quote)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
+        let request = UNNotificationRequest(identifier: Self.idPrefix + "test.\(UUID().uuidString)", content: content, trigger: trigger)
+        try? await center.add(request)
+
+        var rec = history[quote.id] ?? DotQuotePushRecord(lastPushedAt: Date(), pushCount: 0)
+        rec.lastPushedAt = Date()
+        rec.pushCount += 1
+        history[quote.id] = rec
+        saveHistory(history, scope: scope)
+        statusMessage = "已安排 5 秒后试推：\(DotQuoteRecommender.notificationSubtitle(for: quote))"
+    }
+
+    func reschedule(scope: String, session: AppSession) async {
+        let quotes = await fetchQuotes(session: session)
+        await clearPendingQuoteNotifications()
+        guard !quotes.isEmpty else {
+            scheduledCount = 0
+            statusMessage = "名言库暂无可推送的内容"
+            return
+        }
+
+        let center = UNUserNotificationCenter.current()
+        center.delegate = DotNotificationDelegate.shared
+        let store = DotsStore.shared(for: scope)
+        let quiet = store.workspace.profile.quietHours
+        let dotName = store.workspace.profile.name
+
+        let allowedHours = (0..<24).filter { hour in
+            if quiet.enabled {
+                if quiet.startHour <= quiet.endHour {
+                    return !(hour >= quiet.startHour && hour < quiet.endHour)
+                } else {
+                    return !(hour >= quiet.startHour || hour < quiet.endHour)
+                }
+            }
+            return (9...21).contains(hour)
+        }
+        guard !allowedHours.isEmpty else {
+            scheduledCount = 0
+            statusMessage = "免打扰时段覆盖全天，无法排程"
+            return
+        }
+
+        let cal = Calendar.current
+        let now = Date()
+        var history = loadHistory(scope: scope)
+        var usedIDs: Set<String> = []
+        var total = 0
+
+        for dayOffset in 0..<3 {
+            guard let baseDay = cal.date(byAdding: .day, value: dayOffset, to: now) else { continue }
+            var daySlots: [Int] = []
+            var candidateHours = allowedHours.shuffled()
+            if dayOffset == 0 {
+                let currentHour = cal.component(.hour, from: now)
+                candidateHours = candidateHours.filter { $0 > currentHour }
+            }
+            for h in candidateHours {
+                if daySlots.allSatisfy({ abs($0 - h) >= 4 }) {
+                    daySlots.append(h)
+                    if daySlots.count >= dailyCount { break }
+                }
+            }
+            daySlots.sort()
+
+            for hour in daySlots {
+                guard let quote = DotQuoteRecommender.recommend(
+                    from: quotes,
+                    targetHour: hour,
+                    history: history,
+                    excludingIDs: usedIDs,
+                    isPresentationMode: session.isPresentationMode,
+                    now: now
+                ) else { continue }
+
+                usedIDs.insert(quote.id)
+                var comps = cal.dateComponents([.year, .month, .day], from: baseDay)
+                comps.hour = hour
+                comps.minute = Int.random(in: 5...54)
+
+                let content = makeContent(dotName: dotName, quote: quote)
+                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                let reqID = Self.idPrefix + "\(dayOffset).\(hour).\(quote.id)"
+                if (try? await center.add(UNNotificationRequest(identifier: reqID, content: content, trigger: trigger))) != nil {
+                    total += 1
+                    var rec = history[quote.id] ?? DotQuotePushRecord(lastPushedAt: now, pushCount: 0)
+                    rec.lastPushedAt = cal.date(from: comps) ?? now
+                    rec.pushCount += 1
+                    history[quote.id] = rec
+                }
+            }
+        }
+
+        saveHistory(history, scope: scope)
+        scheduledCount = total
+        statusMessage = total > 0 ? "已为未来 3 天预排 \(total) 条 · 自动避开免打扰时段" : "今日剩余时段已过，明天将自动推送"
+    }
+
+    private func makeContent(dotName: String, quote: PlayQuote) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "\(dotName) · 名言闪念"
+        content.subtitle = DotQuoteRecommender.notificationSubtitle(for: quote)
+        content.body = DotQuoteRecommender.notificationBody(for: quote)
+        content.sound = .default
+        content.userInfo = ["quoteId": quote.id, "source": "dot_quote_serendipity"]
+        return content
+    }
+
+    private func fetchQuotes(session: AppSession) async -> [PlayQuote] {
+        (try? await session.authorized { api, token in
+            try await api.playQuotes(accessToken: token)
+        }) ?? []
+    }
+
+    private func clearPendingQuoteNotifications() async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests()
+        let ids = pending.map(\.identifier).filter { $0.hasPrefix(Self.idPrefix) }
+        if !ids.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: ids)
+        }
+    }
+
+    private func loadHistory(scope: String) -> [String: DotQuotePushRecord] {
+        guard let data = UserDefaults.standard.data(forKey: historyKey(scope)),
+              let decoded = try? JSONDecoder().decode([String: DotQuotePushRecord].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private func saveHistory(_ history: [String: DotQuotePushRecord], scope: String) {
+        if let data = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(data, forKey: historyKey(scope))
         }
     }
 }

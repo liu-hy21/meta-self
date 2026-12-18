@@ -116,34 +116,45 @@ final class WorkDailyLogStore {
 
     private var isSyncing = false
 
-    /// Offline-first merge sync: pushes all local daily logs up to server, then pulls remote-only logs.
-    /// Never overwrites or deletes local logs.
+    /// Offline-first merge sync: compares updatedAt with server so newer MCP edits are preserved
+    /// while local-only or newer local offline logs are pushed up without losing data.
     func sync(session: AppSession) async {
         guard !isSyncing, session.isNetworkAvailable else { return }
         isSyncing = true
         defer { isSyncing = false }
 
-        // 1. Push every local log up to server (upsert by dateKey)
+        let remote = (try? await session.authorized({ try await $0.workDailyLogs(accessToken: $1) })) ?? []
+        let remoteByDate = Dictionary(uniqueKeysWithValues: remote.map { ($0.dateKey, $0) })
+
+        // 1. Push local-only or strictly newer local logs up to server
         for item in logs {
+            if let existingRemote = remoteByDate[item.dateKey], existingRemote.updatedAt >= item.updatedAt {
+                continue
+            }
             try? await session.authorized { api, token in
                 try await api.upsertWorkDailyLog(dateKey: item.dateKey, content: item.content, accessToken: token)
             }
         }
 
-        // 2. Pull remote logs and merge any dateKeys not present locally
-        if let remote = try? await session.authorized({ try await $0.workDailyLogs(accessToken: $1) }) {
-            let localKeys = Set(logs.map(\.dateKey))
-            var changed = false
-            for r in remote where !localKeys.contains(r.dateKey) {
+        // 2. Merge remote logs that are missing locally or strictly newer than local
+        var changed = false
+        for r in remote {
+            if let idx = logs.firstIndex(where: { $0.dateKey == r.dateKey }) {
+                if r.updatedAt > logs[idx].updatedAt && r.content != logs[idx].content {
+                    logs[idx].content = r.content
+                    logs[idx].updatedAt = r.updatedAt
+                    changed = true
+                }
+            } else {
                 logs.append(WorkDailyLog(id: r.id, dateKey: r.dateKey, content: r.content, createdAt: r.createdAt, updatedAt: r.updatedAt))
                 changed = true
             }
-            if changed {
-                logs = Self.sorted(logs)
-                if let data = try? Self.encoder.encode(logs) {
-                    try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try? data.write(to: fileURL, options: .atomic)
-                }
+        }
+        if changed {
+            logs = Self.sorted(logs)
+            if let data = try? Self.encoder.encode(logs) {
+                try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: fileURL, options: .atomic)
             }
         }
     }

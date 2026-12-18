@@ -10,16 +10,20 @@ export interface PushTodayPulseInput {
 }
 
 export async function pushTodayPulse(userId: string, input: PushTodayPulseInput) {
-  const title = input.title?.trim();
-  const body = input.body?.trim();
+  const title = input.title?.trim().slice(0, 80);
+  const body = input.body?.trim().slice(0, 280);
   if (!title || !body) throw new Error("title and body are required");
 
-  const priority = Math.min(100, Math.max(1, Math.round(input.priority ?? 60)));
-  const ttlHours = Math.min(168, Math.max(1, Math.round(input.ttl_hours ?? 36)));
+  const rawPriority = typeof input.priority === "number" && Number.isFinite(input.priority) ? input.priority : 60;
+  const rawTtl = typeof input.ttl_hours === "number" && Number.isFinite(input.ttl_hours) ? input.ttl_hours : 36;
+  const priority = Math.min(100, Math.max(1, Math.round(rawPriority)));
+  const ttlHours = Math.min(168, Math.max(1, Math.round(rawTtl)));
   const now = new Date();
   const expiresAt = new Date(now.getTime() + ttlHours * 60 * 60 * 1000);
+  const targetCard = input.target_card?.trim().slice(0, 40) || null;
+  const sourceAgent = (input.source_agent?.trim() || "agent").slice(0, 60);
 
-  // Dedupe active card with same title
+  // Dedupe active card with same truncated title
   const existing = await prisma.todayPulseCard.findFirst({
     where: {
       userId,
@@ -34,10 +38,10 @@ export async function pushTodayPulse(userId: string, input: PushTodayPulseInput)
       where: { id: existing.id },
       data: {
         body,
-        targetCard: input.target_card?.trim() || existing.targetCard,
+        targetCard: targetCard ?? existing.targetCard,
         priority,
         expiresAt,
-        sourceAgent: input.source_agent?.trim() || existing.sourceAgent,
+        sourceAgent: input.source_agent?.trim() ? sourceAgent : existing.sourceAgent,
       },
     });
     return { status: "updated", card: serializePulse(updated) };
@@ -46,11 +50,11 @@ export async function pushTodayPulse(userId: string, input: PushTodayPulseInput)
   const created = await prisma.todayPulseCard.create({
     data: {
       userId,
-      title: title.slice(0, 80),
-      body: body.slice(0, 280),
-      targetCard: input.target_card?.trim() || null,
+      title,
+      body,
+      targetCard,
       priority,
-      sourceAgent: (input.source_agent?.trim() || "agent").slice(0, 60),
+      sourceAgent,
       status: "active",
       expiresAt,
     },

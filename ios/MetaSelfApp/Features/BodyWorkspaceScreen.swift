@@ -51,31 +51,23 @@ struct BodyWorkspaceScreen: View {
                 containerIdentifier: "body-workspace-tabs",
                 compact: true
             ) { next in
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                    activeTab = next
-                }
+                activeTab = next
             }
             .padding(.horizontal, HomeStyle.gutter)
             .padding(.top, 10)
             .padding(.bottom, 8)
 
             ScrollView {
-                LazyVStack(spacing: 14) {
-                    if !connectivity.isOnline || errorMessage != nil {
-                        BodyDashboardCard {
-                            if !connectivity.isOnline {
-                                Label("离线 · 可查看已下载的记录", systemImage: "wifi.slash")
-                            }
-                            if let errorMessage {
-                                Text(errorMessage).foregroundStyle(MetaSelfStyle.secondary)
-                                if connectivity.isOnline {
-                                    Button("重试") { Task { await load() } }
-                                        .buttonStyle(.bordered)
-                                        .disabled(loading)
-                                }
-                            }
-                        }
-                        .font(.subheadline)
+                LazyVStack(spacing: 16) {
+                    let isOnline = connectivity.isOnline && session.isNetworkAvailable
+                    if !isOnline || errorMessage != nil {
+                        TactileStatusBanner(
+                            offlineText: !isOnline ? "离线 · 可查看已下载的记录" : nil,
+                            errorText: errorMessage,
+                            canRetry: isOnline,
+                            busy: loading,
+                            onRetry: { Task { await load() } }
+                        )
                     }
                     if let snapshot {
                         switch activeTab {
@@ -100,8 +92,11 @@ struct BodyWorkspaceScreen: View {
                 }
                 .padding(.horizontal, HomeStyle.gutter)
                 .padding(.top, 6)
-                .padding(.bottom, 32)
+                .padding(.bottom, 36)
             }
+            .id(activeTab)
+            .scrollIndicators(.hidden)
+            .transaction { $0.animation = nil }
         }
         .metaselfSurface()
         .navigationTitle("身体")
@@ -167,43 +162,6 @@ struct BodyWorkspaceScreen: View {
         }
     }
 
-    private func identitySection(_ identity: BodyIdentity?) -> some View {
-        Section("基本信息") {
-            if let identity {
-                LabeledContent("身高", value: number(identity.heightCm, unit: " cm"))
-                LabeledContent("生日", value: identity.birthDate ?? "未填")
-                LabeledContent("年龄", value: age(identity.birthDate))
-                LabeledContent("性别", value: identity.gender ?? "未填")
-                LabeledContent("血型", value: identity.bloodType ?? "未填")
-            } else {
-                Text("暂无基本信息").foregroundStyle(.secondary)
-            }
-            editButton("修改基本信息", .identity)
-        }.metaselfRowSurface()
-    }
-
-    private func archiveSection(_ snapshot: BodyWorkspaceSnapshot) -> some View {
-        BodyDashboardCard(title: "健康档案", symbol: "folder", accent: MetaSelfStyle.amber) {
-            NavigationLink {
-                ScrollView {
-                    VStack(spacing: HomeStyle.gap) {
-                        identityCard(snapshot.identity)
-                        dietCard(snapshot.diet)
-                    }
-                    .padding(.horizontal, HomeStyle.gutter)
-                    .padding(.top, 10)
-                    .padding(.bottom, 32)
-                }
-                .metaselfSurface()
-                .navigationTitle("健康档案")
-                .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                bodyActionLabel("基本信息与饮食习惯", symbol: "person.text.rectangle", trailing: "chevron.right")
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
     private func identityCard(_ identity: BodyIdentity?) -> some View {
         BodyDashboardCard(title: "基本信息", symbol: "person.text.rectangle", accent: MetaSelfStyle.amber) {
             if let identity {
@@ -250,9 +208,9 @@ struct BodyWorkspaceScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .bodySubSurface(tint: tint, radius: 12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .tactileRecessed(radius: 14)
     }
 
     private func hospitalSection(_ visits: [BodyMedicalVisit]) -> some View {
@@ -313,15 +271,12 @@ struct BodyWorkspaceScreen: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.right")
-                            .font(.caption)
-                            .foregroundStyle(MetaSelfStyle.secondary)
-                            .accessibilityHidden(true)
+                        TactileChevronBadge()
                     }
                     .frame(minHeight: 44, alignment: .topLeading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MetaSelfHomePressStyle())
                 .accessibilityIdentifier("body-visit-" + item.id)
             }
         }
@@ -332,7 +287,7 @@ struct BodyWorkspaceScreen: View {
         let average = recent.isEmpty ? nil : recent.map(\.durationHours).reduce(0, +) / Double(recent.count)
         let inRange = average.map { (7...9).contains(rounded($0)) } ?? false
         let badge = average.map { _ in inRange ? "在 7–9 h 区间" : "偏离 7–9 h" }
-        return BodyDashboardCard(title: "睡眠", symbol: "moon.stars", accent: MetaSelfStyle.violet, trailingBadge: badge) {
+        return BodyDashboardCard(title: "睡眠", symbol: "moon.stars", accent: MetaSelfStyle.info, trailingBadge: badge, showGlow: true) {
             if let average {
                 VStack(alignment: .leading, spacing: 5) {
                     BodyMetricValue(value: average, unit: "h", prominent: true)
@@ -376,8 +331,7 @@ struct BodyWorkspaceScreen: View {
                 } label: {
                     HStack {
                         LabeledContent(report.logDate, value: "\(report.images.count) 张")
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(MetaSelfStyle.secondary)
-                            .accessibilityHidden(true)
+                        TactileChevronBadge()
                     }
                     .font(.subheadline)
                     .frame(minHeight: 44)
@@ -387,26 +341,11 @@ struct BodyWorkspaceScreen: View {
         }
     }
 
-    private func dietSection(_ diet: BodyDietDetails?) -> some View {
-        Section("饮食习惯") {
-            LabeledContent("蛋白质", value: diet?.proteinFoods ?? "未填")
-            LabeledContent("脂肪", value: diet?.fatFoods ?? "未填")
-            LabeledContent("碳水", value: diet?.carbFoods ?? "未填")
-            LabeledContent("维生素", value: diet?.vitaminFoods ?? "未填")
-            editButton("修改饮食习惯", .diet)
-        }.metaselfRowSurface()
-    }
-
-    private func editButton(_ title: String, _ kind: BodyEditorKind) -> some View {
-        Button(title) { editor = kind }
-    }
-
     private func dashboardEditButton(_ title: String, _ kind: BodyEditorKind) -> some View {
         Button { editor = kind } label: {
             bodyActionLabel(title, symbol: "plus")
         }
-        .buttonStyle(.plain)
-        .opacity(connectivity.isOnline ? 1 : 0.5)
+        .buttonStyle(MetaSelfHomePressStyle())
     }
 
     private func number(_ value: Double?, unit: String = "") -> String {

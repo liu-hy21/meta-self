@@ -465,12 +465,17 @@ function defaultHomeTwinJson(): HomeTwinJson {
   };
 }
 
+function isoNowSeconds(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
 async function readHomeTwinPayload(userId: string): Promise<HomeTwinJson> {
   const doc = await prisma.homeTwinDocument.findUnique({ where: { userId } });
   if (!doc || !doc.payload || typeof doc.payload !== "object") return defaultHomeTwinJson();
   const base = defaultHomeTwinJson();
   const raw = doc.payload as Record<string, unknown>;
   return {
+    ...raw,
     profile: (raw.profile as Record<string, unknown>) ?? base.profile,
     rooms: Array.isArray(raw.rooms) ? (raw.rooms as Array<Record<string, unknown>>) : [],
     assets: Array.isArray(raw.assets) ? (raw.assets as Array<Record<string, unknown>>) : [],
@@ -523,7 +528,7 @@ export async function upsertHomeAsset(
       ...(params.reuse_verdict !== undefined ? { reuseVerdict: params.reuse_verdict } : {}),
     };
     doc.assets[idx] = updated;
-    doc.updatedAt = new Date().toISOString();
+    doc.updatedAt = isoNowSeconds();
     await prisma.homeTwinDocument.upsert({
       where: { userId },
       create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
@@ -547,9 +552,13 @@ export async function upsertHomeAsset(
     experience: params.experience ?? "",
     relocationReuse: params.relocation_reuse ?? "",
     reuseVerdict: params.reuse_verdict ?? "pending",
+    dataState: "pending",
+    purchaseChannel: "",
+    linkedDesignIDs: [],
+    photoFilenames: [],
   };
   doc.assets.unshift(created);
-  doc.updatedAt = new Date().toISOString();
+  doc.updatedAt = isoNowSeconds();
   await prisma.homeTwinDocument.upsert({
     where: { userId },
     create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
@@ -583,9 +592,12 @@ export async function addHomeDesignExperience(
     pros: params.pros?.trim() ?? "",
     cons: params.cons?.trim() ?? "",
     reuseIntent: params.reuse_intent ?? "keepUsing",
+    linkedRoomIDs: [],
+    linkedAssetIDs: [],
+    photoFilenames: [],
   };
   doc.designPrinciples.unshift(created);
-  doc.updatedAt = new Date().toISOString();
+  doc.updatedAt = isoNowSeconds();
   await prisma.homeTwinDocument.upsert({
     where: { userId },
     create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
@@ -612,6 +624,7 @@ async function readShowcasePayload(userId: string): Promise<ShowcaseJson> {
   const doc = await prisma.showcaseDocument.findUnique({ where: { userId } });
   const raw = (doc?.payload && typeof doc.payload === "object" ? doc.payload : {}) as Record<string, unknown>;
   return {
+    ...raw,
     version: typeof raw.version === "number" ? raw.version : 1,
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : undefined,
     profiles: Array.isArray(raw.profiles) ? (raw.profiles as Array<Record<string, unknown>>) : [],
@@ -625,7 +638,7 @@ async function readShowcasePayload(userId: string): Promise<ShowcaseJson> {
 }
 
 async function saveShowcasePayload(userId: string, doc: ShowcaseJson) {
-  doc.updatedAt = new Date().toISOString();
+  doc.updatedAt = isoNowSeconds();
   await prisma.showcaseDocument.upsert({
     where: { userId },
     create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
@@ -696,7 +709,10 @@ export async function upsertShowcasePost(
     availabilityHook: params.availability_hook ?? "",
     retouchNotes: params.retouch_notes ?? "",
     dmCount: 0,
-    createdAt: new Date().toISOString(),
+    isMaskedConfirmed: false,
+    isRetouchedConfirmed: false,
+    isNonCommercialConfirmed: false,
+    createdAt: isoNowSeconds(),
   };
   doc.posts.unshift(created);
   await saveShowcasePayload(userId, doc);
@@ -714,7 +730,7 @@ export async function upsertShowcaseIssue(
   },
 ) {
   const doc = await readShowcasePayload(userId);
-  const now = new Date().toISOString();
+  const now = isoNowSeconds();
   const idx = params.id ? doc.issues.findIndex((i) => i.id === params.id) : -1;
 
   if (idx >= 0) {

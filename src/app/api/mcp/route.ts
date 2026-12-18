@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireMobileUser } from "@/lib/api-v1/auth";
 import { prisma } from "@/lib/db";
@@ -29,8 +30,12 @@ async function resolveMcpUserId(request: Request): Promise<string | null> {
   }
 
   const configuredToken = process.env.METASELF_MCP_TOKEN?.trim();
-  if (configuredToken && bearer === configuredToken && defaultUser) {
-    return defaultUser.id;
+  if (configuredToken && defaultUser) {
+    const a = Buffer.from(bearer);
+    const b = Buffer.from(configuredToken);
+    if (a.length === b.length && timingSafeEqual(a, b)) {
+      return defaultUser.id;
+    }
   }
 
   try {
@@ -72,10 +77,26 @@ export async function POST(request: Request) {
   }
 
   if (Array.isArray(body)) {
+    if (body.length === 0 || body.length > 50) {
+      return NextResponse.json(
+        { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Batch size must be between 1 and 50" } },
+        { status: 400 },
+      );
+    }
     const results = (await Promise.all(body.map((item) => handleMcpRequest(item as JsonRpcRequest, userId)))).filter(
       (r) => r !== null,
     );
+    if (results.length === 0) {
+      return new NextResponse(null, { status: 202 });
+    }
     return NextResponse.json(results);
+  }
+
+  if (!body || typeof body !== "object") {
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } },
+      { status: 400 },
+    );
   }
 
   const response = await handleMcpRequest(body as JsonRpcRequest, userId);

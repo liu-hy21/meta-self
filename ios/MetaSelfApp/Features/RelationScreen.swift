@@ -268,7 +268,7 @@ struct RelationScreen<Profile: View>: View {
         .accessibilityIdentifier(featured ? "relation-featured-photo" : "relation-photo-" + photo.id)
         .contextMenu {
             Button("移除照片", systemImage: "trash", role: .destructive) { deleting = photo }
-                .disabled(syncing || (photo.date != nil && !session.isNetworkAvailable))
+                .disabled(syncing)
         }
     }
 

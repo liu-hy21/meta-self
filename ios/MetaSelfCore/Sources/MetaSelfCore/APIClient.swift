@@ -252,8 +252,27 @@ public struct APIClient: Sendable {
         switch first {
         case "body", "mind", "kitchen", "family", "play", "relation",
              "work", "wardrobe", "today", "dots", "ops",
-             "shopping", "chores", "gifts", "events", "household-assets":
+             "finance", "digital-assets", "library", "annual-plan", "dashboard":
             return path != ["work", "assets"]
+        default:
+            return false
+        }
+    }
+
+    private static func isUnauthorized(_ error: Error) -> Bool {
+        switch error {
+        case APIError.httpStatus(401), APIError.server(401, _, _, _):
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func isTransientNetworkFailure(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        switch error {
+        case APIError.httpStatus(let code), APIError.server(let code, _, _, _):
+            return code == 502 || code == 503 || code == 504
         default:
             return false
         }
@@ -266,7 +285,8 @@ public struct APIClient: Sendable {
     ) async throws -> Value {
         let key = OfflineStore.key(path, query: query)
         let persist = method == "GET" && path.first != "auth" && path.first != "sync" && path != ["me"]
-        let tryNetworkFirst = persist && !offlineOnly && (networkOnly || Self.prefersNetworkFirst(path))
+        let isOfflineWritable = method != "GET" && OfflineStore.supports(path, method: method) && body != nil
+        let tryNetworkFirst = !offlineOnly && (networkOnly || (persist && Self.prefersNetworkFirst(path)) || isOfflineWritable)
         if let offlineStore, !tryNetworkFirst, !networkOnly {
             if persist, let cached = await offlineStore.read(key) {
                 return try decode(cached)
@@ -278,6 +298,10 @@ public struct APIClient: Sendable {
         }
         if offlineOnly {
             if persist, let cached = await offlineStore?.read(key) { return try decode(cached) }
+            if let offlineStore, isOfflineWritable, let body {
+                let local = try await offlineStore.enqueue(path: path, method: method, body: body)
+                return try decode(local)
+            }
             throw OfflineError.unavailable
         }
         let bytes: Data
@@ -288,8 +312,13 @@ public struct APIClient: Sendable {
             )
             bytes = fetched
         } catch {
+            if Self.isUnauthorized(error) { throw error }
             if persist, !networkOnly, let cached = await offlineStore?.read(key) {
                 return try decode(cached)
+            }
+            if let offlineStore, isOfflineWritable, !networkOnly, let body, Self.isTransientNetworkFailure(error) {
+                let local = try await offlineStore.enqueue(path: path, method: method, body: body)
+                return try decode(local)
             }
             throw error
         }

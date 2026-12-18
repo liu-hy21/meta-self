@@ -197,10 +197,25 @@ extension APIClient {
         guard !offlineOnly, let offlineStore else { throw OfflineError.unavailable }
         let pending = try JSONDecoder().decode(PendingBodyExamUpload.self, from: operation.body)
         var files: [URL] = []
+        let candidateExts = ["jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "image"]
         for id in pending.imageIDs {
-            guard let url = try await offlineStore.assetURL(key: "body-exam/" + id, ext: "image") else {
-                throw OfflineError.unavailable
+            var found: URL?
+            for ext in candidateExts {
+                if let url = try await offlineStore.assetURL(key: "body-exam/" + id, ext: ext) {
+                    if ext == "image" {
+                        let renamed = url.deletingPathExtension().appendingPathExtension("jpg")
+                        if (try? FileManager.default.copyItem(at: url, to: renamed)) != nil || FileManager.default.fileExists(atPath: renamed.path) {
+                            found = renamed
+                        } else {
+                            found = url
+                        }
+                    } else {
+                        found = url
+                    }
+                    break
+                }
             }
+            guard let url = found else { throw OfflineError.unavailable }
             files.append(url)
         }
         _ = try await performBodyExamUpload(day: pending.day, files: files, accessToken: token)
@@ -208,6 +223,7 @@ extension APIClient {
 
     private func enqueueOfflineBodyExam(day: String, files: [URL]) async throws -> BodyExamReport {
         guard let offlineStore else { throw OfflineError.unavailable }
+        let allowedExts: Set<String> = ["png", "jpg", "jpeg", "webp", "gif", "heic", "heif"]
         let reportID = "local-\(UUID().uuidString.lowercased())"
         var images: [BodyExamImage] = []
         var imageIDs: [String] = []
@@ -216,10 +232,11 @@ extension APIClient {
             defer { if scoped { file.stopAccessingSecurityScopedResource() } }
             let data = try Data(contentsOf: file, options: .mappedIfSafe)
             let imgID = "\(reportID)-\(index)"
-            try await offlineStore.saveAsset(data: data, key: "body-exam/" + imgID, ext: "image")
+            let rawExt = file.pathExtension.lowercased()
+            let safeExt = allowedExts.contains(rawExt) ? rawExt : "jpg"
+            try await offlineStore.saveAsset(data: data, key: "body-exam/" + imgID, ext: safeExt)
             imageIDs.append(imgID)
-            let ext = file.pathExtension.lowercased()
-            let mime = ext == "png" ? "image/png" : "image/jpeg"
+            let mime = safeExt == "png" ? "image/png" : "image/jpeg"
             images.append(BodyExamImage(id: imgID, originalName: file.lastPathComponent, mime: mime, sizeBytes: data.count))
         }
         let payload = try JSONEncoder().encode(PendingBodyExamUpload(reportID: reportID, day: day, imageIDs: imageIDs))

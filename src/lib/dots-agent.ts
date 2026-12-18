@@ -285,22 +285,21 @@ const DOT_TOOLS: ToolSpec[] = [
   },
   {
     name: "add_finance_entry",
-    label: "记录账本流水",
+    label: "记录消费流水",
     domain: "finance",
     mode: "write",
     risk: "high",
     targetCard: "finance",
-    description: "记录一笔收入、支出或转账流水。",
+    description: "记录一笔消费（EXPENSE）账本流水。财商模块仅支持消费写入，收入/转账/持仓为只读。",
     parameters: {
       type: "object",
       properties: {
-        type: { type: "string", enum: ["INCOME", "EXPENSE", "TRANSFER"] },
         amount_yuan: { type: "number" },
         category: { type: "string", enum: ["LIVING", "FOOD", "SHOPPING", "CLOTHING"] },
         day: { type: "string" },
         remark: { type: "string" },
       },
-      required: ["type", "amount_yuan", "remark"],
+      required: ["amount_yuan", "category", "remark"],
       additionalProperties: false,
     },
   },
@@ -401,11 +400,18 @@ export async function runRawDotTool(userId: string, name: string, args: Record<s
     case "upsert_work_daily_log":
       return upsertWorkDailyLog(userId, args as never);
     case "add_finance_entry":
-      return addFinanceEntry(userId, args as never);
-    case "add_mind_log":
-      return addMindLog(userId, args as never);
+      return addFinanceEntry(userId, { ...(args as Record<string, unknown>), type: "EXPENSE" } as never);
+    case "add_mind_log": {
+      const content = String(args.content ?? "").trim();
+      const mood = typeof args.mood === "number" ? `情绪评分 ${args.mood}/5` : undefined;
+      return addMindLog(userId, { emotion: mood, psyche: content } as never);
+    }
     case "add_quote":
-      return addQuote(userId, args as never);
+      return addQuote(userId, {
+        category: "OTHER",
+        text: String(args.content ?? args.text ?? ""),
+        author: typeof args.author === "string" ? args.author : undefined,
+      });
     case "create_city_event":
       return createCityEvent(userId, args as never);
     case "push_today_pulse":
@@ -813,7 +819,10 @@ export async function decideDotApproval(
   let finalStatus: "executed" | "failed" | "approved" = "approved";
   let resultSummary = "已批准";
 
-  if (TOOL_MAP.has(approval.actionTool) || approval.actionTool === "create_city_event") {
+  if (
+    (TOOL_MAP.has(approval.actionTool) || approval.actionTool === "create_city_event") &&
+    approval.requestedBy === "builtin_llm"
+  ) {
     try {
       await runRawDotTool(userId, approval.actionTool, args);
       finalStatus = "executed";

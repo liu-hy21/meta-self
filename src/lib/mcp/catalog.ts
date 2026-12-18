@@ -20,11 +20,17 @@ export const METASELF_MCP_CATALOG = {
     { uri: "metaself://catalog", purpose: "Complete Agent MCP tool catalog, domain map, and NO-DELETE safety rules." },
     { uri: "metaself://summary", purpose: "Compact (~5 KB) user profile summary across 家庭 / 玩转 / 个人." },
     { uri: "metaself://overview", purpose: "3-hub card hierarchy and live record counts." },
+    { uri: "metaself://export/all", purpose: "Full structured export across all hubs." },
+    { uri: "metaself://hub/family", purpose: "Full structured export for 家庭 hub." },
+    { uri: "metaself://hub/play", purpose: "Full structured export for 玩转 hub." },
+    { uri: "metaself://hub/personal", purpose: "Full structured export for 个人 hub." },
     { uri: "event://schema", purpose: "Chongqing Events required/optional fields and source schema." },
     { uri: "event://categories", purpose: "Canonical 9 Chongqing event categories." },
     { uri: "event://districts", purpose: "Canonical 9 Chongqing central districts." },
     { uri: "event://data-dictionary", purpose: "Field semantics, enums, and automatic lifecycle rules." },
     { uri: "event://quality-rules", purpose: "Event collection, verification, exclusion, and deduplication rules." },
+    { uri: "ops://schema", purpose: "Ops telemetry event and alert schema." },
+    { uri: "ops://taxonomy", purpose: "Ops telemetry event category taxonomy." },
   ],
   domains: [
     {
@@ -36,6 +42,8 @@ export const METASELF_MCP_CATALOG = {
         { name: "metaself_overview", purpose: "查看 家庭/玩转/个人 各卡片实时记录数。" },
         { name: "metaself_search", purpose: "跨全库按关键词搜索记录。" },
         { name: "metaself_get_card", purpose: "读取单张卡片的完整结构化数据。" },
+        { name: "metaself_get_hub", purpose: "读取 家庭/玩转/个人 单个分区全部数据。" },
+        { name: "metaself_export_all", purpose: "导出全库结构化数据（慎用，优先用分域工具）。" },
       ],
       write_tools: [],
     },
@@ -131,12 +139,14 @@ export const METASELF_MCP_CATALOG = {
     },
     {
       domain: "finance",
-      title: "财商与账本（玩转 · 严格只读）",
+      title: "财商与账本（玩转 · 仅消费支持 MCP 写入，其余只读）",
       read_tools: [
         { name: "get_finance_overview", purpose: "读取财商档案、当前持仓与账本概览。" },
         { name: "list_finance_ledger", purpose: "按日期、收支类型（INCOME/EXPENSE/TRANSFER）与分类筛选账本流水。" },
       ],
-      write_tools: [],
+      write_tools: [
+        { name: "add_finance_expense", purpose: "仅新增一笔消费（EXPENSE）账本流水（需指定分类与金额）。收入/转账/持仓/计划/档案严格只读。" },
+      ],
     },
     {
       domain: "wardrobe",

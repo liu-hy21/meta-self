@@ -49,9 +49,6 @@ private struct HomeTabs: View {
     @State private var selectedTab = 5
     @State private var music: MusicPlayer
     let scope: String
-    // Keep the board implementation available while hiding its tab entry.
-    private let showsBoard = false
-    private let showsLibrary = false
 
     init(scope: String) {
         self.scope = scope
@@ -80,11 +77,6 @@ private struct HomeTabs: View {
                 NavigationStack { AccountScreen(music: music) }
                     .tag(3)
                     .tabItem { Label("个人", systemImage: "person.crop.circle") }
-            }
-            if showsLibrary {
-              NavigationStack { LibraryScreen().metaselfSurface() }
-                .tag(4)
-                .tabItem { Label("资料库", systemImage: "archivebox") }
             }
         }
         .tint(MetaSelfStyle.accent)
@@ -143,6 +135,7 @@ private struct HomeTabs: View {
                 await WorkDailyLogStore.shared(for: scope).sync(session: session)
                 await LocalDocumentsSync.syncAll(scope: scope, session: session)
             }
+            await DotQuoteNotificationScheduler.shared.refreshIfEnabled(scope: scope, session: session)
         }
         .onChange(of: scenePhase) { _, phase in
             let telemetry = TelemetryStore.shared(for: scope)
@@ -154,6 +147,7 @@ private struct HomeTabs: View {
                         await telemetry.flush(session: session)
                         await WorkDailyLogStore.shared(for: scope).sync(session: session)
                         await LocalDocumentsSync.syncAll(scope: scope, session: session)
+                        await DotQuoteNotificationScheduler.shared.refreshIfEnabled(scope: scope, session: session)
                     }
                 }
             } else if phase == .background {

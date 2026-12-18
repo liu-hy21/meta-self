@@ -1110,7 +1110,37 @@ private struct DotSkillsListView: View {
     @State private var newSchedule = "manual"
 
     var body: some View {
+        let scheduler = DotQuoteNotificationScheduler.shared
         List {
+            Section("名言闪念 · iOS 通知") {
+                Toggle("不定时推送名言", isOn: Binding(
+                    get: { scheduler.isEnabled },
+                    set: { on in
+                        Task { await scheduler.setEnabled(on, scope: store.scope, session: session) }
+                    }
+                ))
+                if scheduler.isEnabled {
+                    Stepper("每天 \(scheduler.dailyCount) 条", value: Binding(
+                        get: { scheduler.dailyCount },
+                        set: { count in
+                            Task { await scheduler.setDailyCount(count, scope: store.scope, session: session) }
+                        }
+                    ), in: 1...2)
+                }
+                Button("5 秒后试推一条") {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    Task { await scheduler.sendTestQuoteNow(scope: store.scope, session: session) }
+                }
+                .foregroundStyle(MetaSelfStyle.accent)
+                if let msg = scheduler.statusMessage {
+                    Text(msg)
+                        .font(.caption)
+                        .foregroundStyle(MetaSelfStyle.secondary)
+                }
+            }
+            .metaselfRowSurface()
+
+            Section("技能列表") {
             ForEach(store.workspace.skills) { skill in
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -1144,10 +1174,14 @@ private struct DotSkillsListView: View {
                 .padding(.vertical, 4)
                 .metaselfRowSurface()
             }
+            }
         }
         .metaselfSurface()
         .navigationTitle("技能")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            DotQuoteNotificationScheduler.shared.loadPreferences(scope: store.scope)
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showAdd = true } label: { Image(systemName: "plus") }

@@ -232,31 +232,43 @@ export async function handleDotMcpTool(
       const actionTool = String(args.action_tool ?? "").trim();
       if (!title || !summary || !actionTool) throw new Error("title, summary, and action_tool are required");
       const riskLevel = ["low", "medium", "high"].includes(String(args.risk_level)) ? String(args.risk_level) : "medium";
-      const actionArgs =
+      const rawActionArgs =
         args.action_args && typeof args.action_args === "object" && !Array.isArray(args.action_args)
-          ? (args.action_args as Prisma.InputJsonValue)
-          : ({} as Prisma.InputJsonValue);
-      const approval = await prisma.dotApproval.create({
-        data: {
-          userId,
-          title: title.slice(0, 120),
-          summary,
-          actionTool: actionTool.slice(0, 80),
-          actionArgsJson: actionArgs,
-          riskLevel,
-          status: "pending",
-          requestedBy: "mcp",
-        },
-      });
-      await prisma.dotMessage.create({
-        data: {
-          userId,
-          role: "assistant",
-          kind: "approval",
-          content: title,
-          approvalId: approval.id,
-          targetCard: typeof args.target_card === "string" ? args.target_card.slice(0, 40) : null,
-        },
+          ? (args.action_args as Record<string, unknown>)
+          : {};
+      if (actionTool === "add_finance_entry" || actionTool === "add_finance_expense") {
+        const entryType = rawActionArgs.type;
+        if (entryType !== undefined && entryType !== "EXPENSE") {
+          throw new Error("External MCP approval is restricted to EXPENSE (消费) only for finance.");
+        }
+      }
+      const actionArgs = rawActionArgs as Prisma.InputJsonValue;
+      const argsPreview = JSON.stringify(rawActionArgs).slice(0, 300);
+      const safeSummary = `${summary}\n\n[工具: ${actionTool.slice(0, 80)}] 参数: ${argsPreview}`;
+      const approval = await prisma.$transaction(async (tx) => {
+        const created = await tx.dotApproval.create({
+          data: {
+            userId,
+            title: title.slice(0, 120),
+            summary: safeSummary,
+            actionTool: actionTool.slice(0, 80),
+            actionArgsJson: actionArgs,
+            riskLevel,
+            status: "pending",
+            requestedBy: "mcp",
+          },
+        });
+        await tx.dotMessage.create({
+          data: {
+            userId,
+            role: "assistant",
+            kind: "approval",
+            content: title,
+            approvalId: created.id,
+            targetCard: typeof args.target_card === "string" ? args.target_card.slice(0, 40) : null,
+          },
+        });
+        return created;
       });
       return serializeApproval(approval);
     }

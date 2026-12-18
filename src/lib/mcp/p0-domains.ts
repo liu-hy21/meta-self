@@ -30,6 +30,11 @@ function isValidDateKey(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
+function todayDateKeyCN(): string {
+  const cn = new Date(Date.now() + 8 * 60 * 60 * 1000);
+  return cn.toISOString().slice(0, 10);
+}
+
 // MARK: 1. Work Daily Logs (工作日报 — max 1 per day, never deleted)
 
 export async function listWorkDailyLogs(
@@ -62,7 +67,7 @@ export async function listWorkDailyLogs(
 export async function upsertWorkDailyLog(userId: string, params: { date_key?: string; content: string }) {
   const content = params.content?.trim();
   if (!content) throw new Error("content is required");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayDateKeyCN();
   const dateKey = params.date_key?.trim() || today;
   if (!isValidDateKey(dateKey)) throw new Error("date_key must be YYYY-MM-DD");
 
@@ -173,6 +178,9 @@ export async function upsertSavedPlace(
       },
     });
     return { status: "created", kind: "dining", item: created };
+  }
+  if (params.kind !== "outing") {
+    throw new Error("kind must be 'dining' or 'outing'");
   }
 
   if (params.id) {
@@ -319,6 +327,9 @@ export async function upsertKitchenEntry(
     }
     if (!createFields.name) throw new Error("name is required");
     return prisma.kitchenVegetable.create({ data: createFields });
+  }
+  if (params.kind !== "meat") {
+    throw new Error("kind must be one of dish, seasoning, vegetable, meat, cleaning");
   }
 
   if (params.id) {
@@ -581,42 +592,57 @@ export async function listFinanceLedger(
   };
 }
 
+const ALLOWED_EXPENSE_CATEGORIES = new Set(["LIVING", "FOOD", "SHOPPING", "CLOTHING"]);
+const MAX_AMOUNT_MINOR = BigInt("99999999999");
+
 export async function addFinanceEntry(
   userId: string,
   params: {
-    type: "INCOME" | "EXPENSE" | "TRANSFER";
+    type?: "INCOME" | "EXPENSE" | "TRANSFER";
     amount_yuan: number;
     category?: "LIVING" | "FOOD" | "SHOPPING" | "CLOTHING" | null;
     day?: string;
-    remark: string;
+    remark?: string;
     is_salary?: boolean;
   },
 ) {
+  if (params.type !== undefined && params.type !== "EXPENSE") {
+    throw new Error("Finance MCP write is restricted to EXPENSE (消费) only; INCOME and TRANSFER are read-only.");
+  }
   if (typeof params.amount_yuan !== "number" || !Number.isFinite(params.amount_yuan) || params.amount_yuan <= 0) {
     throw new Error("amount_yuan must be a positive number");
   }
-  const day = params.day?.trim() || new Date().toISOString().slice(0, 10);
-  if (!isValidDateKey(day)) throw new Error("day must be YYYY-MM-DD");
-  const remark = params.remark?.trim() ?? "";
-
-  await prisma.financeLedgerBook.upsert({
-    where: { userId },
-    create: { userId, revision: 1 },
-    update: { revision: { increment: 1 } },
-  });
-
   const amountMinor = BigInt(Math.round(params.amount_yuan * 100));
-  const created = await prisma.financeLedgerEntry.create({
-    data: {
-      userId,
-      id: randomUUID(),
-      type: params.type as FinanceLedgerKind,
-      amountMinor,
-      category: (params.category as FinanceLedgerCategory) ?? null,
-      isSalary: Boolean(params.is_salary),
-      day,
-      remark,
-    },
+  if (amountMinor < BigInt(1) || amountMinor > MAX_AMOUNT_MINOR) {
+    throw new Error("amount_yuan must be between 0.01 and 999999999.99");
+  }
+  const category = typeof params.category === "string" ? params.category.trim().toUpperCase() : "";
+  if (!ALLOWED_EXPENSE_CATEGORIES.has(category)) {
+    throw new Error("category is required for EXPENSE and must be one of LIVING, FOOD, SHOPPING, CLOTHING");
+  }
+  const day = params.day?.trim() || todayDateKeyCN();
+  if (!isValidDateKey(day)) throw new Error("day must be YYYY-MM-DD");
+  const remark = (params.remark?.trim() ?? "").slice(0, 240);
+
+  const created = await prisma.$transaction(async (tx) => {
+    await tx.financeLedgerBook.upsert({
+      where: { userId },
+      create: { userId, revision: 1 },
+      update: { revision: { increment: 1 } },
+    });
+
+    return tx.financeLedgerEntry.create({
+      data: {
+        userId,
+        id: randomUUID().toUpperCase(),
+        type: "EXPENSE" as FinanceLedgerKind,
+        amountMinor,
+        category: category as FinanceLedgerCategory,
+        isSalary: false,
+        day,
+        remark,
+      },
+    });
   });
 
   return {

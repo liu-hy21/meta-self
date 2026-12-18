@@ -3,6 +3,7 @@ import { METASELF_MCP_CATALOG } from "@/lib/mcp/catalog";
 import {
   addBodyMeasureLog,
   addChoreLog,
+  addFinanceEntry,
   addMindLog,
   addQuote,
   addShoppingItem,
@@ -232,13 +233,13 @@ const TOOLS = [
         },
         imageBase64: {
           type: "string",
-          description: "Base64-encoded image bytes (JPEG, PNG, WebP, or HEIC, max 15 MB).",
+          description: "Base64-encoded image bytes (JPEG or PNG, max 15 MB).",
         },
         mime: {
           type: "string",
-          enum: ["image/jpeg", "image/png", "image/webp", "image/heic"],
+          enum: ["image/jpeg", "image/png"],
           default: "image/jpeg",
-          description: "Image MIME type.",
+          description: "Image MIME type (only JPEG and PNG are supported by iOS).",
         },
         id: {
           type: "string",
@@ -830,7 +831,27 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
-  // Finance is strictly READ-ONLY for external Agents (no write or delete tools exposed).
+  // Finance MCP write is strictly restricted to EXPENSE (消费) only. Income, transfer, holdings, plans, and profile remain READ-ONLY.
+  {
+    name: "add_finance_expense",
+    description:
+      "Record a single EXPENSE (消费) entry in the finance ledger. Only EXPENSE writes are permitted via MCP; income, transfer, holdings, and all other finance records are strictly read-only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        amount_yuan: { type: "number", minimum: 0.01, maximum: 999999999.99, description: "Expense amount in RMB yuan." },
+        category: {
+          type: "string",
+          enum: ["LIVING", "FOOD", "SHOPPING", "CLOTHING"],
+          description: "Required expense category.",
+        },
+        day: { type: "string", description: "Expense date in YYYY-MM-DD (defaults to Beijing today)." },
+        remark: { type: "string", maxLength: 240, description: "Expense description/remark." },
+      },
+      required: ["amount_yuan", "category"],
+      additionalProperties: false,
+    },
+  },
   // --- P1 Assets & Deep Archive Domains (READ + WRITE, NO DELETE; Large Files Metadata-Only) ---
   {
     name: "list_household_assets",
@@ -1327,6 +1348,9 @@ function toolJson(payload: unknown) {
 }
 
 export async function handleMcpRequest(req: JsonRpcRequest, userId: string): Promise<JsonRpcResponse | null> {
+  if (!req || typeof req !== "object" || Array.isArray(req) || typeof req.method !== "string") {
+    return err(null, -32600, "Invalid Request: expected JSON-RPC object with string method");
+  }
   const startedAt = Date.now();
   const res = await dispatchMcpRequest(req, userId);
   if (res !== null && req.method !== "notifications/initialized" && req.method !== "notifications/cancelled") {
@@ -1568,6 +1592,8 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
             return ok(id, toolJson(await getFinanceOverview(userId)));
           case "list_finance_ledger":
             return ok(id, toolJson(await listFinanceLedger(userId, args as never)));
+          case "add_finance_expense":
+            return ok(id, toolJson(await addFinanceEntry(userId, { ...(args as Record<string, unknown>), type: "EXPENSE" } as never)));
           case "list_household_assets":
             return ok(id, toolJson(await listHouseholdAssets(userId, args as never)));
           case "upsert_household_asset":
@@ -1645,44 +1671,49 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
 
     case "resources/read": {
       const uri = typeof req.params?.uri === "string" ? req.params.uri : "";
-      let payload: unknown;
-      if (uri === "metaself://catalog") {
-        payload = METASELF_MCP_CATALOG;
-      } else if (uri === "metaself://summary") {
-        payload = await getMetaSelfProfileSummary(userId);
-      } else if (uri === "metaself://overview") {
-        payload = await getMetaSelfOverview(userId);
-      } else if (uri === "metaself://export/all") {
-        payload = await exportMetaSelfAll(userId);
-      } else if (uri === "metaself://hub/family") {
-        payload = await getMetaSelfHub(userId, "family");
-      } else if (uri === "metaself://hub/play") {
-        payload = await getMetaSelfHub(userId, "play");
-      } else if (uri === "metaself://hub/personal") {
-        payload = await getMetaSelfHub(userId, "personal");
-      } else if (uri.startsWith("metaself://card/")) {
-        const card = uri.slice("metaself://card/".length) as MetaSelfCardId;
-        if (!CARD_IDS.includes(card)) {
-          return err(id, -32602, `Unknown card resource: ${uri}`);
+      try {
+        let payload: unknown;
+        if (uri === "metaself://catalog") {
+          payload = METASELF_MCP_CATALOG;
+        } else if (uri === "metaself://summary") {
+          payload = await getMetaSelfProfileSummary(userId);
+        } else if (uri === "metaself://overview") {
+          payload = await getMetaSelfOverview(userId);
+        } else if (uri === "metaself://export/all") {
+          payload = await exportMetaSelfAll(userId);
+        } else if (uri === "metaself://hub/family") {
+          payload = await getMetaSelfHub(userId, "family");
+        } else if (uri === "metaself://hub/play") {
+          payload = await getMetaSelfHub(userId, "play");
+        } else if (uri === "metaself://hub/personal") {
+          payload = await getMetaSelfHub(userId, "personal");
+        } else if (uri.startsWith("metaself://card/")) {
+          const card = uri.slice("metaself://card/".length) as MetaSelfCardId;
+          if (!CARD_IDS.includes(card)) {
+            return err(id, -32602, `Unknown card resource: ${uri}`);
+          }
+          payload = await getMetaSelfCard(userId, card);
+        } else if (uri in EVENT_MCP_RESOURCES) {
+          payload = EVENT_MCP_RESOURCES[uri as keyof typeof EVENT_MCP_RESOURCES];
+        } else if (uri in OPS_MCP_RESOURCES) {
+          payload = OPS_MCP_RESOURCES[uri];
+        } else {
+          return err(id, -32602, `Unknown resource URI: ${uri}`);
         }
-        payload = await getMetaSelfCard(userId, card);
-      } else if (uri in EVENT_MCP_RESOURCES) {
-        payload = EVENT_MCP_RESOURCES[uri as keyof typeof EVENT_MCP_RESOURCES];
-      } else if (uri in OPS_MCP_RESOURCES) {
-        payload = OPS_MCP_RESOURCES[uri];
-      } else {
-        return err(id, -32602, `Unknown resource URI: ${uri}`);
-      }
 
-      return ok(id, {
-        contents: [
-          {
-            uri,
-            mimeType: "application/json",
-            text: safeJsonStringify(payload, 2),
-          },
-        ],
-      });
+        return ok(id, {
+          contents: [
+            {
+              uri,
+              mimeType: "application/json",
+              text: safeJsonStringify(payload, 2),
+            },
+          ],
+        });
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "Failed to read resource";
+        return err(id, -32603, message);
+      }
     }
 
     default:

@@ -28,18 +28,13 @@
 		A20000000000000000000004 /* AppCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000004 /* AppCache.swift */; };
 		A20000000000000000000005 /* Connectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000005 /* Connectivity.swift */; };
 		A20000000000000000000006 /* AccountScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000006 /* AccountScreens.swift */; };
-		A20000000000000000000007 /* AnnualPlanScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000007 /* AnnualPlanScreen.swift */; };
 		A20000000000000000000008 /* MetaSelfCore in Frameworks */ = {isa = PBXBuildFile; productRef = A80000000000000000000002 /* MetaSelfCore */; };
 		B20000000000000000000001 /* MetaSelfAppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001; };
 		A20000000000000000000009 /* FamilyScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000A; };
 		A2000000000000000000000A /* BodyScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000B; };
 		A2000000000000000000000B /* RelationScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000C; };
-		A2000000000000000000000C /* PlayPlacesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000D; };
 		A20000000000000000000010 /* PlayHubScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000010; };
 		A20000000000000000000011 /* EnglishTravelScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000011; };
-		A20000000000000000000012 /* PlayCommerceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000012; };
-		A20000000000000000000013 /* PlayEditors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000013; };
-		A20000000000000000000014 /* PlayVideoScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000014; };
 		A20000000000000000000015 /* FinanceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000015; };
 		A20000000000000000000020 /* MindWorkspaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000020; };
 		A20000000000000000000021 /* BodyWorkspaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000021; };
@@ -65,7 +60,6 @@
 		A20000000000000000000024 /* RelationPersonScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000024; };
 		A20000000000000000000025 /* RelationAnalysisScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000025; };
 		A20000000000000000000026 /* RelationPersonaScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000026; };
-		A20000000000000000000028 /* LibraryScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000028; };
 		A20000000000000000000029 /* KitchenWorkspaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000029; };
 		D20000000000000000000007 /* KitchenDashboardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000007; };
 		A2000000000000000000002A /* FamilyChoresSupportScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000002A; };
@@ -100,10 +94,7 @@
 		F2000000000000000000002C /* OpsCenterScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002C; };
 		F2000000000000000000002D /* DotMarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002D; };
 		F2000000000000000000002E /* LocalDocumentsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002E; };
-		D2000000000000000000001D /* OutfitGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000001D; };
-		D2000000000000000000001E /* OutfitGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000001E; };
 		D2000000000000000000001F /* WardrobeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000001F; };
-		D20000000000000000000020 /* WardrobeImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000020; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -145,7 +136,6 @@
 		A30000000000000000000004 /* AppCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCache.swift; sourceTree = "<group>"; };
 		A30000000000000000000005 /* Connectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connectivity.swift; sourceTree = "<group>"; };
 		A30000000000000000000006 /* AccountScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountScreens.swift; sourceTree = "<group>"; };
-		A30000000000000000000007 /* AnnualPlanScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnualPlanScreen.swift; sourceTree = "<group>"; };
 		A30000000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A30000000000000000000009 /* MetaSelfApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MetaSelfApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B30000000000000000000001 /* MetaSelfAppUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfAppUITests.swift; sourceTree = "<group>"; };
@@ -153,12 +143,8 @@
 		A3000000000000000000000A /* FamilyScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyScreen.swift; sourceTree = "<group>"; };
 		A3000000000000000000000B /* BodyScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyScreen.swift; sourceTree = "<group>"; };
 		A3000000000000000000000C /* RelationScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationScreen.swift; sourceTree = "<group>"; };
-		A3000000000000000000000D /* PlayPlacesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayPlacesScreen.swift; sourceTree = "<group>"; };
 		A30000000000000000000010 /* PlayHubScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayHubScreen.swift; sourceTree = "<group>"; };
 		A30000000000000000000011 /* EnglishTravelScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnglishTravelScreen.swift; sourceTree = "<group>"; };
-		A30000000000000000000012 /* PlayCommerceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayCommerceScreen.swift; sourceTree = "<group>"; };
-		A30000000000000000000013 /* PlayEditors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayEditors.swift; sourceTree = "<group>"; };
-		A30000000000000000000014 /* PlayVideoScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayVideoScreen.swift; sourceTree = "<group>"; };
 		A30000000000000000000015 /* FinanceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceScreen.swift; sourceTree = "<group>"; };
 		A30000000000000000000020 /* MindWorkspaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MindWorkspaceScreen.swift; sourceTree = "<group>"; };
 		A30000000000000000000021 /* BodyWorkspaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyWorkspaceScreen.swift; sourceTree = "<group>"; };
@@ -184,7 +170,6 @@
 		A30000000000000000000024 /* RelationPersonScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationPersonScreen.swift; sourceTree = "<group>"; };
 		A30000000000000000000025 /* RelationAnalysisScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationAnalysisScreens.swift; sourceTree = "<group>"; };
 		A30000000000000000000026 /* RelationPersonaScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationPersonaScreen.swift; sourceTree = "<group>"; };
-		A30000000000000000000028 /* LibraryScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreen.swift; sourceTree = "<group>"; };
 		A30000000000000000000029 /* KitchenWorkspaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitchenWorkspaceScreen.swift; sourceTree = "<group>"; };
 		D30000000000000000000007 /* KitchenDashboardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitchenDashboardViews.swift; sourceTree = "<group>"; };
 		A3000000000000000000002A /* FamilyChoresSupportScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyChoresSupportScreens.swift; sourceTree = "<group>"; };
@@ -219,10 +204,7 @@
 		F3000000000000000000002C /* OpsCenterScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpsCenterScreen.swift; sourceTree = "<group>"; };
 		F3000000000000000000002D /* DotMarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotMarkdownView.swift; sourceTree = "<group>"; };
 		F3000000000000000000002E /* LocalDocumentsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalDocumentsSync.swift; sourceTree = "<group>"; };
-		D3000000000000000000001D /* OutfitGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitGuideView.swift; sourceTree = "<group>"; };
-		D3000000000000000000001E /* OutfitGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitGuide.swift; sourceTree = "<group>"; };
 		D3000000000000000000001F /* WardrobeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WardrobeScreen.swift; sourceTree = "<group>"; };
-		D30000000000000000000020 /* WardrobeImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WardrobeImportSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -288,7 +270,6 @@
 		};
 		A50000000000000000000005 /* Features */ = {
 			isa = PBXGroup;
-			children = (F30000000000000000000001 /* TodayScreen.swift */, F30000000000000000000002 /* TodayForecast.swift */, F30000000000000000000003 /* TodayEngine.swift */, F30000000000000000000004 /* TodaySimulatorChecks.swift */, A30000000000000000000006 /* AccountScreens.swift */, A30000000000000000000007 /* AnnualPlanScreen.swift */, A3000000000000000000000A /* FamilyScreen.swift */, A3000000000000000000000B /* BodyScreen.swift */, A3000000000000000000000C /* RelationScreen.swift */, A3000000000000000000000D /* PlayPlacesScreen.swift */, A30000000000000000000015 /* FinanceScreen.swift */, D30000000000000000000010 /* FinanceDetailViews.swift */, D30000000000000000000016 /* FinanceLedgerAnalytics.swift */, D30000000000000000000015 /* FinanceLedgerEditor.swift */, D30000000000000000000014 /* FinanceLedgerScreen.swift */, A30000000000000000000014 /* PlayVideoScreen.swift */, A30000000000000000000013 /* PlayEditors.swift */, A30000000000000000000012 /* PlayCommerceScreen.swift */, A30000000000000000000011 /* EnglishTravelScreen.swift */, A30000000000000000000010 /* PlayHubScreen.swift */, D30000000000000000000013 /* PlayWorkflowScreen.swift */, D3000000000000000000001D /* OutfitGuideView.swift */, D3000000000000000000001F /* WardrobeScreen.swift */, D30000000000000000000020 /* WardrobeImportSheet.swift */, D3000000000000000000001E /* OutfitGuide.swift */, D3000000000000000000000C /* PlayQuotesScreen.swift */, D30000000000000000000012 /* PlaySavedPlaceEditor.swift */, D30000000000000000000011 /* PlaySavedPlacesScreen.swift */, D3000000000000000000000D /* BodyReimbursementsScreen.swift */, D3000000000000000000000E /* HouseholdAssetsScreen.swift */, A30000000000000000000026 /* RelationPersonaScreen.swift */, A3000000000000000000002A /* FamilyChoresSupportScreens.swift */, D30000000000000000000008 /* ChoresDashboardViews.swift */, A30000000000000000000029 /* KitchenWorkspaceScreen.swift */, D30000000000000000000007 /* KitchenDashboardViews.swift */, A30000000000000000000028 /* LibraryScreen.swift */, A30000000000000000000025 /* RelationAnalysisScreens.swift */, A30000000000000000000024 /* RelationPersonScreen.swift */, A30000000000000000000023 /* RelationWorkspaceScreen.swift */, A30000000000000000000022 /* WorkWorkspaceScreen.swift */, D30000000000000000000009 /* WorkAssetsScreen.swift */, D3000000000000000000002A /* DigitalAssetsScreen.swift */, D3000000000000000000002B /* WardrobeStudioModels.swift */, D3000000000000000000002C /* WardrobeColorHarmony.swift */, D3000000000000000000002D /* WardrobeFittingEngine.swift */, D3000000000000000000002E /* WardrobeReferenceSeed.swift */, D3000000000000000000002F /* WardrobeItemEditorSheet.swift */, D30000000000000000000030 /* WardrobeFittingView.swift */, D30000000000000000000031 /* WardrobeOutfitsView.swift */, D30000000000000000000032 /* WardrobeStyleNotesView.swift */, D3000000000000000000000A /* ImportedPhotoFile.swift */, D3000000000000000000000F /* PhotoViewer.swift */, D3000000000000000000000B /* WorkCredentialGallery.swift */, D30000000000000000000018 /* IdeaAssetEditor.swift */, D3000000000000000000001A /* GiftCover.swift */, F30000000000000000000011 /* HomeTwinModels.swift */, F30000000000000000000012 /* HomeTwinStore.swift */, F30000000000000000000013 /* HomeTwinFloorPlanView.swift */, F30000000000000000000014 /* HomeTwin3DView.swift */, F30000000000000000000015 /* HomeTwinDetailSheets.swift */, F30000000000000000000016 /* MyHomeScreen.swift */, F30000000000000000000021 /* ShowcaseModelsAndStore.swift */, F30000000000000000000022 /* ShowcaseManagementView.swift */, F30000000000000000000023 /* ShowcaseExperienceView.swift */, F30000000000000000000024 /* WorkDailyLogView.swift */, F30000000000000000000025 /* PlayEventsView.swift */, F30000000000000000000026 /* AttentionHubScreen.swift */, F30000000000000000000027 /* TodayPushSection.swift */, F30000000000000000000028 /* DotsStore.swift */, F30000000000000000000029 /* DotAvatarView.swift */, F3000000000000000000002A /* DotsScreen.swift */, F3000000000000000000002B /* TelemetryStore.swift */, F3000000000000000000002C /* OpsCenterScreen.swift */, F3000000000000000000002D /* DotMarkdownView.swift */, F3000000000000000000002E /* LocalDocumentsSync.swift */, D30000000000000000000019 /* FamilyGiftsScreen.swift */, D30000000000000000000017 /* IdeaAssetsScreen.swift */, A30000000000000000000021 /* BodyWorkspaceScreen.swift */, D30000000000000000000006 /* BodyDashboardViews.swift */, A30000000000000000000020 /* MindWorkspaceScreen.swift */, );
 			path = Features;
 			sourceTree = "<group>";
 		};
@@ -409,20 +390,13 @@
 				A20000000000000000000004 /* AppCache.swift in Sources */,
 				A20000000000000000000005 /* Connectivity.swift in Sources */,
 				A20000000000000000000006 /* AccountScreens.swift in Sources */,
-				A20000000000000000000007 /* AnnualPlanScreen.swift in Sources */,
 				A20000000000000000000009 /* FamilyScreen.swift in Sources */,
 				A2000000000000000000000A /* BodyScreen.swift in Sources */,
 				A2000000000000000000000B /* RelationScreen.swift in Sources */,
-				A2000000000000000000000C /* PlayPlacesScreen.swift in Sources */,
 				A20000000000000000000015 /* FinanceScreen.swift in Sources */,
-				A20000000000000000000014 /* PlayVideoScreen.swift in Sources */,
-				A20000000000000000000013 /* PlayEditors.swift in Sources */,
-				A20000000000000000000012 /* PlayCommerceScreen.swift in Sources */,
 				A20000000000000000000011 /* EnglishTravelScreen.swift in Sources */,
 				D20000000000000000000013 /* PlayWorkflowScreen.swift in Sources */,
-				D2000000000000000000001E /* OutfitGuide.swift in Sources */,
 				D2000000000000000000001F /* WardrobeScreen.swift in Sources */,
-				D20000000000000000000020 /* WardrobeImportSheet.swift in Sources */,
 				A20000000000000000000010 /* PlayHubScreen.swift in Sources */,
 				D2000000000000000000000C /* PlayQuotesScreen.swift in Sources */,
 				D20000000000000000000012 /* PlaySavedPlaceEditor.swift in Sources */,
@@ -458,7 +432,6 @@
 				D20000000000000000000019 /* FamilyGiftsScreen.swift in Sources */,
 				D20000000000000000000017 /* IdeaAssetsScreen.swift in Sources */,
 				D20000000000000000000007 /* KitchenDashboardViews.swift in Sources */,
-				A20000000000000000000028 /* LibraryScreen.swift in Sources */,
 				A20000000000000000000025 /* RelationAnalysisScreens.swift in Sources */,
 				A20000000000000000000024 /* RelationPersonScreen.swift in Sources */,
 				A20000000000000000000023 /* RelationWorkspaceScreen.swift in Sources */,

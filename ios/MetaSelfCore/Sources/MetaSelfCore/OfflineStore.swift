@@ -783,8 +783,8 @@ public actor OfflineStore {
         if path.hasPrefix("/relation/photo/") { return "/relation/photos" }
         if path.hasPrefix("/work/credentials/upload/") { return "/work/workspace" }
         if path.hasPrefix("/body/reimbursements/upload/") { return "/body/reimbursements" }
-        if path.hasPrefix("/body/exams/upload/") { return "/body/workspace" }
-        if path.hasPrefix("/play/videos/upload/") { return "/play/videos" }
+        if path.hasPrefix("/body/exams/upload/") { return "/body/workspace?offline=1" }
+        if path.hasPrefix("/play/videos/upload/") { return "/library/videos?page=1" }
         if path.hasPrefix("/relation/photos/upload/") { return "/relation/photos" }
         if path == APIClient.ledgerKey { return path }
         if path == "/play/quotes" || path.hasPrefix("/play/quotes/") { return "/play/quotes" }
@@ -793,7 +793,8 @@ public actor OfflineStore {
         if path.hasPrefix("/mind/") { return "/mind?page=1" }
         if path.hasPrefix("/work/") { return "/work/workspace" }
         if path.hasPrefix("/family/support") { return "/family/support" }
-        return "/family/chores"
+        if path == "/family/chores" || path.hasPrefix("/family/chores/") { return "/family/chores" }
+        return path
     }
 
     private func commit(_ next: State) throws {

@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api-v1/response";
 import { prisma } from "@/lib/db";
 
 const categorySchema = z.enum(["outerwear", "top", "trousers", "shoes", "hat", "accessories", "other"]);
-const mimeSchema = z.enum(["image/jpeg", "image/png", "image/webp", "image/heic"]);
+const mimeSchema = z.enum(["image/jpeg", "image/png"]);
 const fields = { id: true, name: true, category: true, mime: true, sizeBytes: true, sha256: true, attributes: true, createdAt: true } as const;
 
 export function listWardrobe(userId: string) {
