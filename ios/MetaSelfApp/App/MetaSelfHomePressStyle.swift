@@ -1,6 +1,26 @@
 import SwiftUI
 import UIKit
 
+@MainActor
+enum MetaSelfHaptics {
+    private static let lightGenerator: UIImpactFeedbackGenerator = {
+        let gen = UIImpactFeedbackGenerator(style: .light)
+        gen.prepare()
+        return gen
+    }()
+
+    private static var lastLightFiredAt: TimeInterval = 0
+
+    static func lightImpact(debounce: TimeInterval = 0.14) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastLightFiredAt >= debounce else { return }
+        lastLightFiredAt = now
+        lightGenerator.prepare()
+        lightGenerator.impactOccurred()
+        lightGenerator.prepare()
+    }
+}
+
 struct MetaSelfHomePressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -14,8 +34,13 @@ struct MetaSelfHomePressStyle: ButtonStyle {
             )
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    MetaSelfHaptics.lightImpact()
                 }
             }
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    MetaSelfHaptics.lightImpact()
+                }
+            )
     }
 }
