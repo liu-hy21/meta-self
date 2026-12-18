@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { uploadDigitalAsset, uploadDigitalAssetTool } from "@/lib/mcp/digital-assets";
 import { createWardrobeItemFromBase64 } from "@/lib/api-v1/wardrobe";
 import { METASELF_MCP_CATALOG } from "@/lib/mcp/catalog";
 import {
@@ -1050,9 +1051,10 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  uploadDigitalAssetTool,
   {
     name: "list_digital_assets",
-    description: "READ-ONLY metadata list of digital assets (数字资产: 3D models, HTML, large files). Upload is App-only.",
+    description: "READ-ONLY metadata list of digital assets (数字资产: 3D models, HTML, large files). Use upload_digital_asset to add files up to 10 MiB.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1674,6 +1676,8 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
             return ok(id, toolJson(await listWardrobeItems(userId, args as never)));
           case "list_work_assets":
             return ok(id, toolJson(await listWorkAssetsMetadata(userId, args as never)));
+          case "upload_digital_asset":
+            return ok(id, toolJson(await uploadDigitalAsset(userId, args)));
           case "list_digital_assets":
             return ok(id, toolJson(await listDigitalAssetsMetadata(userId, args as never)));
           case "get_home_twin":

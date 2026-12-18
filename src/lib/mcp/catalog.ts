@@ -187,10 +187,11 @@ export const METASELF_MCP_CATALOG = {
     },
     {
       domain: "file_and_digital_assets",
-      title: "工作文件库与数字资产（只读元数据 · 大文件仅 App 上传）",
+      title: "工作文件库（只读）与数字资产（查询和新增）",
       read_tools: [
         { name: "list_work_assets", purpose: "只读工作文件库文件名、大小、SHA-256 与上传时间。" },
-        { name: "list_digital_assets", purpose: "只读数字资产库（3D模型/HTML/大文件）元数据，不传二进制、不开放上传。" },
+        { name: "list_digital_assets", purpose: "查询数字资产元数据。" },
+        { name: "upload_digital_asset", purpose: "新增数字资产，提供文件名与 UTF-8 文本或 Base64，限 10 MiB，可用 operation_id 防重复。" },
       ],
       write_tools: [],
     },

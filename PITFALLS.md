@@ -109,7 +109,7 @@
 - **规范**：
   - 全站 MCP **严格零删除**（仅 App 内手动删除）。
   - 财商模块曾一度开放 `add_finance_entry`，现按 [README.md](README.md) 严格收敛为**仅允许写入消费流水**（`add_finance_expense` / `EXPENSE`），收入、转账、持仓、计划、档案均为只读。
-  - `IdeaAsset`（强依赖截图二进制 `MediumBlob`）、`WorkAsset`、`DigitalAsset`、`WorkCredential` 等大文件与凭证只读元数据。
+  - `IdeaAsset`、`WorkAsset`、`WorkCredential` 只读元数据。数字资产允许新增文件，MCP 单文件上限 10 MiB。
 
 ### 20. Cloudflare 拦截 Python 默认 `User-Agent`
 - **现象**：用 Python `urllib` 直接请求 `https://metaself.bond/api/mcp` 返回 `HTTP 403 Forbidden`；偶发单次 `_ssl.c: The handshake operation timed out`。
@@ -143,7 +143,7 @@
 - **说明**：`MetaSelfWidgets` 为 `1.0`，主 App 为 `0.1.0`，编译时会有 1 条 warning，不影响 Debug 构建与安装（发布前统一即可）。
 
 ### 26. 局域网服务器（`192.168.1.192`）部署注意事项
-- `/home/hangyu/文档/meta-self` **不是 Git 仓库**，更新后端需打包上传（如通过 OxideTerm MCP）后手动构建。
+- `/home/hangyu/文档/meta-self` 已使用 Git，部署分支是 `codex/ios-native-api`。先核对未提交改动，再快进同步并构建。
 - PM2 同时运行着 `meta-self` 与 `Blysch`，重启时**只能执行 `pm2 restart meta-self`**，严禁 `pm2 restart all`。
 - 非登录 SSH 的 `$PATH` 极简，执行命令前必须先加载：
   ```bash

@@ -61,3 +61,8 @@ next-env.d.ts
 
 # Xcode per-user state
 xcuserdata/
+
+# macOS metadata and local iOS build products
+._*
+/.codex-build/device/
+/.codex-build/sim/

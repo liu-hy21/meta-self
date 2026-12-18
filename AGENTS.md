@@ -35,7 +35,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - **严格零删除（STRICT NO-DELETE）**：MCP 永不暴露任何物理删除工具；物理删除仅限用户在 iOS App 内手动操作。
 - **财商写入边界**：财商模块仅允许通过 MCP 写入**消费（`EXPENSE`）**流水（`add_finance_expense`）；收入、转账、持仓、大额消费、QQQ/黄金计划、档案与快照均为严格只读。
-- **大文件只读元数据**：`IdeaAsset`、`WorkAsset`、`DigitalAsset`、`WorkCredential` 仅暴露只读元数据，不开放二进制写入。
+- **文件写入边界**：`DigitalAsset` 支持通过 `upload_digital_asset` 新增不超过 10 MiB 的文本或二进制文件。更大文件用 App 上传。`IdeaAsset`、`WorkAsset`、`WorkCredential` 仅暴露只读元数据。
 - **同表同格式**：MCP 写入必须与 iOS 读取保持同表、同枚举、同日期格式（如衣橱仅允许 `image/jpeg`、`image/png`；`HomeTwin` / `Showcase` JSON 写入必须保留未知顶层字段与必填默认值；`upsertTechStackItem` 同步写回 `WorkProfile`）。
 
 ## iPhone 离线优先与同步规范

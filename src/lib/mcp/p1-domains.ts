@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 
 // ============================================================================
 // P1 Assets & Deep Archive Domains — STRICTLY READ + WRITE (NO DELETE)
-// Large binary files (WorkAsset / DigitalAsset) are READ-ONLY metadata in MCP.
+// Digital asset uploads are handled in digital-assets.ts.
 // ============================================================================
 
 function clampLimit(limit?: number, fallback = 50, max = 200): number {
@@ -394,7 +394,7 @@ export async function listWardrobeItems(
   };
 }
 
-// MARK: 4. Large File Assets — STRICTLY READ-ONLY METADATA (App Upload Only)
+// MARK: 4. File metadata
 
 export async function listWorkAssetsMetadata(userId: string, params: { query?: string; limit?: number } = {}) {
   const rows = await prisma.workAsset.findMany({
@@ -429,7 +429,7 @@ export async function listDigitalAssetsMetadata(userId: string, params: { query?
   const q = params.query?.trim().toLowerCase() ?? "";
   const matched = q ? rows.filter((r) => r.originalName.toLowerCase().includes(q)) : rows;
   return {
-    read_only_note: "Large digital assets (up to 500 MB) can only be uploaded inside the MetaSelf App; MCP provides metadata read only.",
+    upload_note: "Use upload_digital_asset up to 10 MiB, or the App up to 500 MiB.",
     total: matched.length,
     total_bytes: matched.reduce((sum, r) => sum + r.sizeBytes, 0),
     items: matched.map((r) => ({
