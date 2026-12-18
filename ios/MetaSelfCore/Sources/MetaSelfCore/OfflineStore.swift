@@ -292,9 +292,9 @@ public actor OfflineStore {
         var response = bytes
         if key == IdeaAsset.key, let previous = state.responses[key] {
             let incoming = try IdeaEnvelope<[IdeaAsset]>.read(bytes)
-            let ids = Set(incoming.map(\.id))
             let local = try IdeaEnvelope<[IdeaAsset]>.read(previous)
-            response = try IdeaEnvelope(data: (incoming + local.filter { !ids.contains($0.id) })
+            let ids = Set(local.map(\.id))
+            response = try IdeaEnvelope(data: (local + incoming.filter { !ids.contains($0.id) })
                 .sorted(by: IdeaAsset.newestFirst)).encoded()
         } else if key == WardrobeItem.key, let previous = state.responses[key] {
             let pendingDeletedIDs = Set(
@@ -702,9 +702,9 @@ public actor OfflineStore {
         return updated
     }
 
-    func enqueueIdea(text: String, image: Data, format: IdeaAsset.Format) throws -> IdeaAsset {
+    func enqueueIdea(text: String, image: Data?, format: IdeaAsset.Format?) throws -> IdeaAsset {
         let idea = IdeaAsset(id: UUID().uuidString.lowercased(), text: text, mime: format,
-                             sizeBytes: image.count, sha256: Self.digest(image), createdAt: .now)
+                             sizeBytes: image?.count ?? 0, sha256: Self.digest(image ?? Data()), createdAt: .now)
         let current = try state.responses[IdeaAsset.key].map(IdeaEnvelope<[IdeaAsset]>.read) ?? []
         let record = try IdeaEnvelope(data: idea).encoded()
         var next = state
@@ -712,7 +712,9 @@ public actor OfflineStore {
         next.pending.append(OfflineOperation(id: idea.id, path: idea.assetKey, method: "PUT",
                                              body: record, base: nil, result: record, createdAt: idea.createdAt))
         // Keep the outbox and metadata small. The referenced image is durable before the record becomes visible.
-        try saveAsset(data: image, key: idea.assetKey, ext: format.fileExtension)
+        if let image, let format {
+            try saveAsset(data: image, key: idea.assetKey, ext: format.fileExtension)
+        }
         try commit(next)
         remoteMutationCount += 1
         return idea

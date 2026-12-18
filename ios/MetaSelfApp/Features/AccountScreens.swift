@@ -409,7 +409,7 @@ struct AccountScreen: View {
                 }
             }
         case .ideas:
-            HomePortalLink(title: "想法资产", hint: "用图片记录一个想法") {
+            HomePortalLink(title: "想法资产", hint: "记下一句想法，也可以配图") {
                 IdeaAssetsScreen()
             } label: {
                 if asRow {
@@ -590,6 +590,14 @@ struct AccountSettingsScreen: View {
                                     OpsCenterScreen()
                                 }
                                 .accessibilityIdentifier("settings-ops")
+                            }
+
+                            settingsCardLink(
+                                title: "Agent 审批与动态",
+                                symbol: "checkmark.shield",
+                                accent: MetaSelfStyle.info
+                            ) {
+                                AgentOperationsScreen(scope: active.scope)
                             }
                         } else {
                             HomeAdaptiveColumns {

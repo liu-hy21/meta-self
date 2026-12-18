@@ -1,12 +1,17 @@
 import AVFoundation
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 @main @MainActor
 struct MetaSelfApp: App {
     @State private var session = AppSession()
     @State private var connectivity = Connectivity()
     private let cache = try? ModelContainer(for: CachedPlanWorkspace.self)
+
+    init() {
+        UNUserNotificationCenter.current().delegate = InboxNotificationDelegate.shared
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -47,6 +52,7 @@ private struct HomeTabs: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("metaself.offlineMode") private var offlineMode = false
     @State private var selectedTab = 5
+    @State private var openedInboxItem: InboxItem?
     @State private var music: MusicPlayer
     let scope: String
 
@@ -55,13 +61,19 @@ private struct HomeTabs: View {
         _music = State(initialValue: MusicPlayer(scope: scope))
     }
 
+    private func openInboxRoute() {
+        guard let item = InboxScheduler.shared.takeRoute(scope: scope, presentationMode: session.isPresentationMode) else { return }
+        if session.navigationMode == .attention { selectedTab = 6 }
+        openedInboxItem = item
+    }
+
     var body: some View {
         TabView(selection: $selectedTab) {
             if session.navigationMode == .attention {
                 NavigationStack { TodayScreen(scope: scope) }
                     .tag(5)
                     .tabItem { Label("今天", systemImage: "sun.horizon") }
-                NavigationStack { DotsScreen(scope: scope) }
+                NavigationStack { InboxScreen(scope: scope) }
                     .tag(6)
                     .tabItem { Label("Dots", image: "DotsTabIcon") }
                 NavigationStack { AttentionHubScreen(scope: scope) }
@@ -89,6 +101,7 @@ private struct HomeTabs: View {
             let telemetry = TelemetryStore.shared(for: scope)
             telemetry.track(category: "lifecycle", name: "app.launch", module: "app")
             telemetry.markForeground()
+            openInboxRoute()
         }
         .onChange(of: selectedTab) { _, tab in
             let tabName: String = switch tab {
@@ -116,6 +129,8 @@ private struct HomeTabs: View {
             }
         }
         .onChange(of: session.isPresentationMode) { _, on in
+            if on, openedInboxItem?.isPrivate == true { openedInboxItem = nil }
+            Task { await InboxScheduler.shared.refresh(scope: scope, session: session) }
             TelemetryStore.shared(for: scope).track(
                 category: "action",
                 name: "mode.presentation_switch",
@@ -131,11 +146,21 @@ private struct HomeTabs: View {
             await session.refreshOfflineStatus()
             if online {
                 await session.synchronize()
+                await DotsStore.shared(for: scope).syncProfile(session: session)
                 await telemetry.flush(session: session)
                 await WorkDailyLogStore.shared(for: scope).sync(session: session)
                 await LocalDocumentsSync.syncAll(scope: scope, session: session)
             }
-            await DotQuoteNotificationScheduler.shared.refreshIfEnabled(scope: scope, session: session)
+            await InboxScheduler.shared.refresh(scope: scope, session: session)
+        }
+        .onChange(of: InboxScheduler.shared.route) { _, _ in openInboxRoute() }
+        .sheet(item: $openedInboxItem) { item in
+            NavigationStack {
+                InboxDetail(item: item)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("完成") { openedInboxItem = nil } }
+                    }
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             let telemetry = TelemetryStore.shared(for: scope)
@@ -144,12 +169,13 @@ private struct HomeTabs: View {
                 if session.isNetworkAvailable {
                     Task {
                         await session.synchronize()
+                        await DotsStore.shared(for: scope).syncProfile(session: session)
                         await telemetry.flush(session: session)
                         await WorkDailyLogStore.shared(for: scope).sync(session: session)
                         await LocalDocumentsSync.syncAll(scope: scope, session: session)
-                        await DotQuoteNotificationScheduler.shared.refreshIfEnabled(scope: scope, session: session)
                     }
                 }
+                Task { await InboxScheduler.shared.refresh(scope: scope, session: session) }
             } else if phase == .background {
                 telemetry.markBackground()
                 if session.isNetworkAvailable {

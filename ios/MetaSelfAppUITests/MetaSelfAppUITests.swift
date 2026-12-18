@@ -45,6 +45,58 @@ final class MetaSelfAppUITests: XCTestCase {
             XCTAssertTrue(confirm.isHittable)
         }
     }
+    func testInboxAndTextOnlyIdeaOffline() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let base = ["-today-fixture", "-inbox-fixture", "-metaself.offlineMode", "YES",
+                    "-metaself.nav.mode.v1", "attention", "-metaself.privacy.presentationMode.v1", "NO",
+                    "-AppleLanguages", "(zh-Hans)"]
+        for appearance in ["light", "dark", "large"] {
+            app.launchArguments = base + (appearance == "light" ? [] : ["-today-" + appearance])
+            app.launch()
+            tapWhenReady(app.tabBars.buttons["Dots"], in: app)
+            XCTAssertTrue(app.buttons["dot-header-profile"].exists)
+            XCTAssertTrue(app.staticTexts["把想到的第一句话留住。"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["有些答案是在路上找到的。"].exists)
+            XCTAssertFalse(app.textFields.firstMatch.exists)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "Inbox-" + appearance
+            shot.lifetime = .keepAlways
+            add(shot)
+            app.staticTexts["把想到的第一句话留住。"].tap()
+            XCTAssertTrue(app.navigationBars["想法资产"].waitForExistence(timeout: 5))
+            app.terminate()
+        }
+
+        app.launchArguments = base.filter { $0 != "-inbox-fixture" }
+        app.launch()
+        tapWhenReady(app.tabBars.buttons["Dots"], in: app)
+        XCTAssertTrue(app.staticTexts["暂无收到的内容"].exists)
+        XCTAssertFalse(app.staticTexts["接收你收藏的名言和记录的想法。"].exists)
+        tapWhenReady(app.buttons["dot-header-profile"], in: app)
+        XCTAssertTrue(app.navigationBars["形象定制"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["外形"].exists)
+        tapWhenReady(app.buttons["星星"], in: app)
+        tapWhenReady(app.buttons["完成"], in: app)
+        XCTAssertEqual(app.buttons["dot-header-profile"].value as? String, "星星")
+        app.terminate()
+
+        app.launchArguments = base.map { $0 == "attention" ? "domain" : $0 }
+        app.launch()
+        tapWhenReady(app.tabBars.buttons["个人"], in: app)
+        tapWhenReady(app.buttons["home-entry-想法资产"], in: app)
+        tapWhenReady(app.buttons["idea-asset-add"], in: app)
+        let field = app.descendants(matching: .any).matching(identifier: "idea-asset-text").firstMatch
+        tapWhenReady(field, in: app)
+        let text = "Offline text " + UUID().uuidString.prefix(6)
+        field.typeText(String(text))
+        tapWhenReady(app.buttons["idea-asset-save"], in: app)
+        let saved = app.buttons.matching(NSPredicate(format: "label == %@", String(text))).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 8))
+        saved.tap()
+        XCTAssertTrue(app.staticTexts[String(text)].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["idea-photo-viewer"].exists)
+    }
     #endif
 
     func testRedesignedHomeScreensNavigationAndIdentifiers() {

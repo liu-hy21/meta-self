@@ -88,6 +88,7 @@
 		F20000000000000000000026 /* AttentionHubScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000026; };
 		F20000000000000000000027 /* TodayPushSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000027; };
 		F20000000000000000000028 /* DotsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000028; };
+		8DA471803C71499D80637701 /* InboxScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA471803C71499D80637702; };
 		F20000000000000000000029 /* DotAvatarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000029; };
 		F2000000000000000000002A /* DotsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002A; };
 		F2000000000000000000002B /* TelemetryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002B; };
@@ -198,6 +199,7 @@
 		F30000000000000000000026 /* AttentionHubScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttentionHubScreen.swift; sourceTree = "<group>"; };
 		F30000000000000000000027 /* TodayPushSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayPushSection.swift; sourceTree = "<group>"; };
 		F30000000000000000000028 /* DotsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotsStore.swift; sourceTree = "<group>"; };
+		8DA471803C71499D80637702 /* InboxScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxScreen.swift; sourceTree = "<group>"; };
 		F30000000000000000000029 /* DotAvatarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotAvatarView.swift; sourceTree = "<group>"; };
 		F3000000000000000000002A /* DotsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotsScreen.swift; sourceTree = "<group>"; };
 		F3000000000000000000002B /* TelemetryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryStore.swift; sourceTree = "<group>"; };
@@ -335,6 +337,7 @@
 				F30000000000000000000026 /* AttentionHubScreen.swift */,
 				F30000000000000000000027 /* TodayPushSection.swift */,
 				F30000000000000000000028 /* DotsStore.swift */,
+				8DA471803C71499D80637702 /* InboxScreen.swift */,
 				F30000000000000000000029 /* DotAvatarView.swift */,
 				F3000000000000000000002A /* DotsScreen.swift */,
 				F3000000000000000000002B /* TelemetryStore.swift */,
@@ -496,6 +499,7 @@
 				F20000000000000000000026 /* AttentionHubScreen.swift in Sources */,
 				F20000000000000000000027 /* TodayPushSection.swift in Sources */,
 				F20000000000000000000028 /* DotsStore.swift in Sources */,
+				8DA471803C71499D80637701 /* InboxScreen.swift in Sources */,
 				F20000000000000000000029 /* DotAvatarView.swift in Sources */,
 				F2000000000000000000002A /* DotsScreen.swift in Sources */,
 				F2000000000000000000002B /* TelemetryStore.swift in Sources */,

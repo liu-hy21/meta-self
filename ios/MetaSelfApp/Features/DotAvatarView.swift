@@ -1,6 +1,40 @@
 import MetaSelfCore
 import SwiftUI
 
+struct DotProfileHeader: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let profile: DotProfile
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            MetaSelfHaptics.lightImpact()
+            action()
+        } label: {
+            VStack(spacing: -10) {
+                DotAvatarView(profile: profile, size: 54, showStatus: true, animateIdle: true)
+                    .zIndex(1)
+                Text(profile.name)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(MetaSelfStyle.ink)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 5)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .stroke(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 0.6)
+                    }
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.08), radius: 8, y: 3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 2)
+        .accessibilityValue(DotAppearanceCatalog.shapes.first { $0.id == profile.shape }?.label ?? "")
+        .accessibilityIdentifier("dot-header-profile")
+    }
+}
+
 enum DotAppearanceCatalog {
     static let shapes: [(id: String, label: String)] = [
         ("cloud", "云朵"),

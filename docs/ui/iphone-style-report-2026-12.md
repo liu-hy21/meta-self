@@ -89,7 +89,14 @@
 | 好吃加好玩 | 先选吃什么或去哪里，只有进入地点后才需要选择「重庆周边」或「出远门」 | 两层选择依次回答两个真实问题。用户做出第一个决定后再给第二层，入口页可以只留一个定位符号。[好吃加好玩](../../ios/MetaSelfApp/Features/PlaySavedPlacesScreen.swift) |
 | 名言 | 先选分类，再读引文。引文本体用系统衬线正文，作者、日期和操作仍用常规系统字体 | 允许字体随阅读任务变化。私密显示还影响「自己」「判断」的可见性；显隐后分类选择仍要落在可见项上。[名言](../../ios/MetaSelfApp/Features/PlayQuotesScreen.swift) |
 | 衣橱 | 默认浏览全部衣物，按品类筛选。搭配指南独立展示春秋、夏、冬的整套造型和单品 | 收藏图保持原比例，由衣物本身提供色彩。筛选和添加各占一个入口，大字号时照片网格转成单列。[衣橱](../../ios/MetaSelfApp/Features/WardrobeScreen.swift) |
-| 想法资产 | 最新一条先展示，图片保留原比例，配上本人写的想法；点开可继续看原图 | 截图里可能有字。预览保住截图内容比铺满图片框更重要；自己的文字提供理解这张图的线索。[想法资产](../../ios/MetaSelfApp/Features/IdeaAssetsScreen.swift) |
+| 想法资产 | 最新一条先展示。录入先写文字，可另选一张图；纯文字卡点开读全文，图文卡可以继续看原图 | 文字卡无需预留图位；图文卡保留截图的完整比例。[想法资产](../../ios/MetaSelfApp/Features/IdeaAssetsScreen.swift) |
+| Dots | 注意力模式沿用原有底栏徽标、顶部形象与名字胶囊。点形象可调整名称、外形、配色、眼神和配饰 | 内容区显示名言与单条想法，整卡可点开看原文。空态只显示「暂无收到的内容」。[Dots](../../ios/MetaSelfApp/Features/InboxScreen.swift) |
+
+| Dots · 浅色 | Dots · 深色 | Dots · 辅助功能字号 |
+| --- | --- | --- |
+| ![接收浅色](assets/metaself-style-2026-12/inbox-light.png) | ![接收深色](assets/metaself-style-2026-12/inbox-dark.png) | ![接收大字号](assets/metaself-style-2026-12/inbox-large.png) |
+
+三张图均为 iPhone 13 Pro 模拟器同一组样例。卡片顺序一致，正文和来源在大字号下随行高展开。
 
 ### 礼物与音乐为什么可以有自己的样子
 

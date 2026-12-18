@@ -83,19 +83,31 @@ struct IdeaAssetsScreen: View {
 
     private func ideaLink(_ idea: IdeaAsset, featured: Bool) -> some View {
         NavigationLink {
-            PhotoPager(photos: ideas, initial: idea, title: { _ in "想法" }) { item in
-                PhotoViewer(title: "想法图片", imageIdentifier: "idea-photo-viewer", caption: item.text, captionIsNote: true) {
-                    let file = try await session.authorized { api, token in
-                        try await api.ideaImageFile(item, accessToken: token)
+            if idea.hasImage {
+                PhotoPager(photos: ideas.filter(\.hasImage), initial: idea, title: { _ in "想法" }) { item in
+                    PhotoViewer(title: "想法图片", imageIdentifier: "idea-photo-viewer", caption: item.text, captionIsNote: true) {
+                        let file = try await session.authorized { api, token in
+                            try await api.ideaImageFile(item, accessToken: token)
+                        }
+                        return .file(file)
                     }
-                    return .file(file)
                 }
+                .toolbarColorScheme(.dark, for: .navigationBar)
+                .toolbarBackground(PhotoViewer.background, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .metaselfZoomDestination(id: idea.id, namespace: galleryTransition, enabled: !reduceMotion)
+            } else {
+                ScrollView {
+                    Text(idea.text)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(HomeStyle.gutter)
+                }
+                .metaselfSurface()
+                .navigationTitle("想法")
+                .navigationBarTitleDisplayMode(.inline)
             }
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbarBackground(PhotoViewer.background, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar(.hidden, for: .tabBar)
-            .metaselfZoomDestination(id: idea.id, namespace: galleryTransition, enabled: !reduceMotion)
         } label: {
             IdeaAssetCard(idea: idea, featured: featured)
                 .id(idea.id)
@@ -103,7 +115,7 @@ struct IdeaAssetsScreen: View {
         }
         .buttonStyle(MetaSelfHomePressStyle())
         .accessibilityLabel(idea.text)
-        .accessibilityHint("查看原图与完整想法")
+        .accessibilityHint("查看完整想法")
         .accessibilityIdentifier("idea-asset-card-" + idea.id)
     }
 
@@ -146,7 +158,9 @@ private struct IdeaAssetCard: View {
 
     var body: some View {
         Group {
-            if featured, ratio < 0.82, !typeSize.isAccessibilitySize {
+            if !idea.hasImage {
+                caption
+            } else if featured, ratio < 0.82, !typeSize.isAccessibilitySize {
                 HStack(alignment: .center, spacing: 0) {
                     artwork(aspect: max(ratio, 0.58))
                         .frame(width: 140)
@@ -164,7 +178,7 @@ private struct IdeaAssetCard: View {
         .overlay { HomeStyle.card.strokeBorder(MetaSelfStyle.border).allowsHitTesting(false) }
         .contentShape(HomeStyle.card)
         .task(id: session.isNetworkAvailable) {
-            guard preview == nil else { return }
+            guard idea.hasImage, preview == nil else { return }
             loading = true
             defer { if !Task.isCancelled { loading = false } }
             guard let file = try? await session.authorized({ api, token in

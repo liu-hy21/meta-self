@@ -408,6 +408,7 @@ final class AppSession {
 
         let previousClient = self.client
         let token = active?.credentials.refreshToken
+        let previousScope = active?.scope
         try? vault.clear()
 
         sessionID = nil
@@ -416,6 +417,10 @@ final class AppSession {
         offlineStore = nil
         offlineStatus = nil
         needsAuthentication = false
+
+        if let previousScope {
+            Task { await InboxScheduler.shared.cancelNotifications(scope: previousScope) }
+        }
 
         if let previousClient, let token {
             Task.detached {
@@ -523,7 +528,7 @@ final class AppSession {
             var placeSyncAvailability: [PlayPlaceCategory: PlayPlaceSyncSupport] = [:]
             var quoteSyncSupport: PlayQuoteSyncSupport?
             var ledgerAvailable: Bool?
-            var ideasAvailable: Bool?
+            var ideaSyncSupport: IdeaAssetSyncSupport?
             var wardrobeAvailable: Bool?
             var giftsAvailable: Bool?
             var blockedModules: Set<String> = []
@@ -542,10 +547,10 @@ final class AppSession {
                 }
                 if isIdeaUpload {
                     if operation.problem != nil { continue }
-                    if ideasAvailable == nil {
-                        ideasAvailable = try await remote.ideaAssetsAvailable(accessToken: account.credentials.accessToken)
+                    if ideaSyncSupport == nil {
+                        ideaSyncSupport = try await remote.ideaAssetSyncSupport(accessToken: account.credentials.accessToken)
                     }
-                    guard ideasAvailable == true else { continue }
+                    guard ideaSyncSupport?.allows(operation) == true else { continue }
                 }
                 if isWardrobeUpload {
                     if operation.problem != nil { continue }

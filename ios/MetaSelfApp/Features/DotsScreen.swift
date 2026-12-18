@@ -239,30 +239,9 @@ struct DotsScreen: View {
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
 
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            DotProfileHeader(profile: profile) {
                 activeSheet = .overview
-            } label: {
-                VStack(spacing: -10) {
-                    DotAvatarView(profile: profile, size: 54, showStatus: true, animateIdle: true)
-                        .zIndex(1)
-                    Text(profile.name)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(MetaSelfStyle.ink)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 5)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(
-                            Capsule()
-                                .stroke(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 0.6)
-                        )
-                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.08), radius: 8, y: 3)
-                }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .padding(.top, 2)
-            .accessibilityIdentifier("dot-header-profile")
         }
         .frame(maxWidth: .infinity)
     }
@@ -799,9 +778,10 @@ private struct DotControlSheet: View {
 // MARK: - 1. Customize Avatar & Identity
 
 @MainActor
-private struct DotCustomizeView: View {
+struct DotCustomizeView: View {
     @Environment(AppSession.self) private var session
     let store: DotsStore
+    var showsReceivingSettings = false
     @State private var name = ""
 
     private var profile: DotProfile { store.workspace.profile }
@@ -877,6 +857,22 @@ private struct DotCustomizeView: View {
                 }
             }
             .metaselfRowSurface()
+
+            if showsReceivingSettings {
+                let scheduler = InboxScheduler.shared
+                Section("通知") {
+                    Toggle("不定时通知", isOn: Binding(
+                        get: { scheduler.isEnabled },
+                        set: { enabled in
+                            Task { await scheduler.setEnabled(enabled, scope: store.scope, session: session) }
+                        }
+                    ))
+                    if let status = scheduler.status {
+                        Text(status).font(.footnote).foregroundStyle(MetaSelfStyle.secondary)
+                    }
+                }
+                .metaselfRowSurface()
+            }
         }
         .metaselfSurface()
         .navigationTitle("形象定制")
@@ -905,6 +901,33 @@ private struct DotCustomizeView: View {
             }
             .padding(.vertical, 4)
         }
+    }
+}
+
+struct AgentOperationsScreen: View {
+    @Environment(AppSession.self) private var session
+    let scope: String
+
+    var body: some View {
+        let store = DotsStore.shared(for: scope)
+        List {
+            NavigationLink {
+                DotApprovalsListView(store: store)
+            } label: {
+                Label("审批", systemImage: "checkmark.shield")
+                    .badge(store.pendingApprovals.count)
+            }
+            NavigationLink {
+                DotActivityListView(store: store)
+            } label: {
+                Label("执行动态", systemImage: "clock.arrow.circlepath")
+            }
+        }
+        .metaselfSurface()
+        .navigationTitle("Agent 审批与动态")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await store.sync(session: session) }
+        .refreshable { await store.sync(session: session) }
     }
 }
 
@@ -1110,35 +1133,7 @@ private struct DotSkillsListView: View {
     @State private var newSchedule = "manual"
 
     var body: some View {
-        let scheduler = DotQuoteNotificationScheduler.shared
         List {
-            Section("名言闪念 · iOS 通知") {
-                Toggle("不定时推送名言", isOn: Binding(
-                    get: { scheduler.isEnabled },
-                    set: { on in
-                        Task { await scheduler.setEnabled(on, scope: store.scope, session: session) }
-                    }
-                ))
-                if scheduler.isEnabled {
-                    Stepper("每天 \(scheduler.dailyCount) 条", value: Binding(
-                        get: { scheduler.dailyCount },
-                        set: { count in
-                            Task { await scheduler.setDailyCount(count, scope: store.scope, session: session) }
-                        }
-                    ), in: 1...2)
-                }
-                Button("5 秒后试推一条") {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    Task { await scheduler.sendTestQuoteNow(scope: store.scope, session: session) }
-                }
-                .foregroundStyle(MetaSelfStyle.accent)
-                if let msg = scheduler.statusMessage {
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(MetaSelfStyle.secondary)
-                }
-            }
-            .metaselfRowSurface()
 
             Section("技能列表") {
             ForEach(store.workspace.skills) { skill in
@@ -1179,9 +1174,6 @@ private struct DotSkillsListView: View {
         .metaselfSurface()
         .navigationTitle("技能")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            DotQuoteNotificationScheduler.shared.loadPreferences(scope: store.scope)
-        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showAdd = true } label: { Image(systemName: "plus") }

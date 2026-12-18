@@ -14,10 +14,10 @@ struct IdeaAssetEditor: View {
     @State private var problem: String?
     @State private var confirmingDiscard = false
 
-    let save: (String, Data, IdeaAsset.Format) async throws -> Void
+    let save: (String, Data?, IdeaAsset.Format?) async throws -> Void
 
     private var ready: Bool {
-        image != nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             text.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count <= IdeaAsset.maxTextLength
     }
 
@@ -25,32 +25,6 @@ struct IdeaAssetEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    PhotosPicker(selection: $selection, matching: .images, preferredItemEncoding: .current) {
-                        VStack(spacing: 10) {
-                            if preparing {
-                                ProgressView("正在读取图片")
-                            } else if let image {
-                                Image(decorative: image.preview, scale: 1)
-                                    .resizable().scaledToFit()
-                                    .frame(maxHeight: 228)
-                                Label("更换图片", systemImage: "photo")
-                                    .font(.subheadline.weight(.medium))
-                            } else {
-                                Image(systemName: "photo.badge.plus")
-                                    .font(.system(size: 29, weight: .medium))
-                                    .accessibilityHidden(true)
-                                Text("从相册选择图片").font(.headline)
-                            }
-                        }
-                        .foregroundStyle(MetaSelfStyle.accent)
-                        .frame(maxWidth: .infinity, minHeight: 148)
-                        .padding(16)
-                        .background(MetaSelfStyle.highlight, in: HomeStyle.card)
-                        .contentShape(HomeStyle.card)
-                    }
-                    .buttonStyle(MetaSelfHomePressStyle())
-                    .accessibilityIdentifier("idea-asset-picker")
-
                     VStack(alignment: .leading, spacing: 10) {
                         Text("想法").font(.headline)
                         TextField("记下你想到的", text: $text, axis: .vertical)
@@ -64,6 +38,39 @@ struct IdeaAssetEditor: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(MetaSelfStyle.surface, in: HomeStyle.card)
                     .overlay { HomeStyle.card.strokeBorder(MetaSelfStyle.border).allowsHitTesting(false) }
+
+                    PhotosPicker(selection: $selection, matching: .images, preferredItemEncoding: .current) {
+                        VStack(spacing: 10) {
+                            if preparing {
+                                ProgressView("正在读取图片")
+                            } else if let image {
+                                Image(decorative: image.preview, scale: 1)
+                                    .resizable().scaledToFit()
+                                    .frame(maxHeight: 228)
+                                Label("更换图片", systemImage: "photo")
+                                    .font(.subheadline.weight(.medium))
+                            } else {
+                                Label("添加一张图片（可选）", systemImage: "photo.badge.plus")
+                                    .font(.subheadline.weight(.medium))
+                            }
+                        }
+                        .foregroundStyle(MetaSelfStyle.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(16)
+                        .background(MetaSelfStyle.highlight, in: HomeStyle.card)
+                        .contentShape(HomeStyle.card)
+                    }
+                    .buttonStyle(MetaSelfHomePressStyle())
+                    .accessibilityIdentifier("idea-asset-picker")
+
+                    if image != nil {
+                        Button("移除图片", systemImage: "xmark.circle") {
+                            selection = nil
+                            image = nil
+                            problem = nil
+                        }
+                        .font(.subheadline)
+                    }
 
                     if let problem {
                         Label(problem, systemImage: "exclamationmark.circle")
@@ -127,12 +134,12 @@ struct IdeaAssetEditor: View {
     }
 
     private func submit() async {
-        guard let image, ready, !preparing, !saving else { return }
+        guard ready, !preparing, !saving else { return }
         saving = true
         problem = nil
         defer { saving = false }
         do {
-            try await save(text, image.bytes, image.format)
+            try await save(text, image?.bytes, image?.format)
             dismiss()
         } catch {
             problem = appErrorMessage(error)

@@ -81,6 +81,20 @@ enum TodaySimulatorChecks {
         let day = TodayDay(date: .now, zone: .current)
         storage.saveForecast(StoredForecast(day: day.key, zone: day.zone.identifier, location: "测试城市",
                                              weather: weather, fetched: .now))
+        if ProcessInfo.processInfo.arguments.contains("-inbox-fixture") {
+            let idea = try await api.addIdea(text: "把想到的第一句话留住。")
+            let pending = await offline.status().pending.first { $0.id == idea.id }
+            precondition(pending.map { IdeaAssetSyncSupport.text.allows($0) } == true)
+            precondition(pending.map { IdeaAssetSyncSupport.image.allows($0) } == false)
+            let reopened = try OfflineStore(scope: scope, root: FileManager.default.temporaryDirectory)
+            let reopenedClient = api.usingOfflineStore(reopened).disallowingNetwork(true)
+            let retained = try await reopenedClient.ideaAssets(accessToken: "")
+            precondition(retained.contains { $0.id == idea.id && !$0.hasImage })
+            let quote = try decoder.decode(PlayQuote.self, from: Data(
+                #"{"id":"fixture-quote","category":"OTHER","text":"有些答案是在路上找到的。","createdAt":0}"#.utf8
+            ))
+            InboxScheduler.shared.seedSimulatorInbox(scope: scope, idea: idea, quote: quote)
+        }
         return (saved, offline, api)
     }
 
