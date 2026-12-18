@@ -158,11 +158,11 @@ struct BodyReadingCards: View {
                 }
                 BodyMetricValue(value: value, unit: unit)
                 Text(detail)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(MetaSelfStyle.secondary)
+                    .font(.caption.monospacedDigit().weight(.medium))
+                    .foregroundStyle(accent)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(MetaSelfStyle.background, in: Capsule())
+                    .background(accent.opacity(0.10), in: Capsule())
             }
             .frame(minHeight: dynamicTypeSize >= .xxxLarge ? nil : 92, alignment: .topLeading)
         }
@@ -285,22 +285,71 @@ struct BodyRecentRecords<Item: Identifiable, Row: View>: View {
     }
 }
 
-func bodyActionLabel(_ title: String, symbol: String, trailing: String? = nil) -> some View {
-    HStack(spacing: 10) {
-        Image(systemName: symbol).accessibilityHidden(true)
-        Text(title).fixedSize(horizontal: false, vertical: true)
-        Spacer(minLength: 0)
-        if let trailing {
-            Image(systemName: trailing).font(.caption.weight(.semibold)).accessibilityHidden(true)
+struct BodySubSurfaceModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let tint: Color
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        if colorScheme == .dark {
+            content.tactileRecessed(radius: radius)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            content
+                .background(
+                    ZStack {
+                        Color.white
+                        tint.opacity(0.055)
+                    }
+                    .clipShape(shape)
+                )
+                .overlay {
+                    shape.strokeBorder(tint.opacity(0.16), lineWidth: 0.9)
+                }
         }
     }
-    .font(.subheadline.weight(.semibold))
-    .foregroundStyle(MetaSelfStyle.accent)
-    .padding(.horizontal, 14)
-    .padding(.vertical, 10)
-    .frame(minHeight: 44)
-    .background(MetaSelfStyle.selection, in: RoundedRectangle(cornerRadius: 13))
-    .contentShape(RoundedRectangle(cornerRadius: 13))
+}
+
+extension View {
+    func bodySubSurface(tint: Color = MetaSelfStyle.mint, radius: CGFloat = 13) -> some View {
+        modifier(BodySubSurfaceModifier(tint: tint, radius: radius))
+    }
+}
+
+private struct BodyActionLabelView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let title: String
+    let symbol: String
+    let trailing: String?
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(colorScheme == .dark ? MetaSelfStyle.accent : tint)
+                .accessibilityHidden(true)
+            Text(title)
+                .foregroundStyle(colorScheme == .dark ? MetaSelfStyle.accent : MetaSelfStyle.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let trailing {
+                Image(systemName: trailing)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(colorScheme == .dark ? MetaSelfStyle.accent : tint.opacity(0.8))
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 44)
+        .bodySubSurface(tint: tint, radius: 13)
+        .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+    }
+}
+
+func bodyActionLabel(_ title: String, symbol: String, trailing: String? = nil, tint: Color = MetaSelfStyle.mint) -> some View {
+    BodyActionLabelView(title: title, symbol: symbol, trailing: trailing, tint: tint)
 }
 
 func bodyMetricText(_ value: Double?, unit: String = "") -> String {

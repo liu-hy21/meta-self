@@ -114,7 +114,7 @@ final class AppSession {
     private(set) var isPresentationMode: Bool = UserDefaults.standard.bool(forKey: "metaself.privacy.presentationMode.v1")
     private(set) var hiddenPrivacyCards: Set<PrivacyCard> = AppSession.loadHiddenCards()
     private(set) var navigationMode: HomeNavigationMode = AppSession.loadNavigationMode()
-    private(set) var highFrequencyCards: Set<PrivacyCard> = AppSession.loadHighFrequencyCards()
+    private(set) var highFrequencyCards: [PrivacyCard] = AppSession.loadHighFrequencyCards()
     private(set) var authenticatingPrivacy = false
 
     /// Full mode shows all private details; Presentation mode restricts internal private data too.
@@ -165,16 +165,14 @@ final class AppSession {
         return mode
     }
 
-    private static func loadHighFrequencyCards() -> Set<PrivacyCard> {
+    private static func loadHighFrequencyCards() -> [PrivacyCard] {
         guard let data = UserDefaults.standard.data(forKey: highFrequencyCardsKey),
-              let decoded = try? JSONDecoder().decode(Set<PrivacyCard>.self, from: data) else {
-            return PrivacyCard.defaultHighFrequency
+              let decoded = try? JSONDecoder().decode([PrivacyCard].self, from: data) else {
+            return PrivacyCard.defaultHighFrequencyOrder
         }
-        if decoded.count <= PrivacyCard.maxHighFrequencyCount {
-            return decoded
-        }
-        let ordered = PrivacyCard.allCases.filter { decoded.contains($0) }
-        return Set(ordered.prefix(PrivacyCard.maxHighFrequencyCount))
+        var seen = Set<PrivacyCard>()
+        let unique = decoded.filter { seen.insert($0).inserted }
+        return Array(unique.prefix(PrivacyCard.maxHighFrequencyCount))
     }
 
     func toggleNavigationMode() {
@@ -186,28 +184,30 @@ final class AppSession {
         highFrequencyCards.contains(card)
     }
 
+    func highFrequencyOrder(of card: PrivacyCard) -> Int? {
+        highFrequencyCards.firstIndex(of: card).map { $0 + 1 }
+    }
+
     @discardableResult
     func setHighFrequency(_ enabled: Bool, for card: PrivacyCard) -> Bool {
         if enabled {
             if highFrequencyCards.contains(card) { return true }
             guard highFrequencyCards.count < PrivacyCard.maxHighFrequencyCount else { return false }
-            highFrequencyCards.insert(card)
+            highFrequencyCards.append(card)
         } else {
-            highFrequencyCards.remove(card)
+            highFrequencyCards.removeAll { $0 == card }
         }
         persistHighFrequencyCards()
         return true
     }
 
     func resetHighFrequencyCardsToDefault() {
-        highFrequencyCards = PrivacyCard.defaultHighFrequency
+        highFrequencyCards = PrivacyCard.defaultHighFrequencyOrder
         persistHighFrequencyCards()
     }
 
     var orderedHighFrequencyCards: [PrivacyCard] {
-        let preferred = PrivacyCard.defaultHighFrequencyOrder.filter { highFrequencyCards.contains($0) }
-        let remaining = PrivacyCard.allCases.filter { highFrequencyCards.contains($0) && !preferred.contains($0) }
-        return Array((preferred + remaining).prefix(PrivacyCard.maxHighFrequencyCount))
+        Array(highFrequencyCards.prefix(PrivacyCard.maxHighFrequencyCount))
     }
 
     private func persistHighFrequencyCards() {
@@ -304,12 +304,12 @@ final class AppSession {
             }
             var vaultDirty = false
             if saved.storageScope == nil {
-                let legacyScope = "http://192.168.1.93:3000\n\(saved.account.id)"
-                if saved.scope != legacyScope && OfflineStore.hasExistingReplica(scope: legacyScope) {
-                    saved.storageScope = legacyScope
+                if let resolved = Self.resolvedStorageScope(for: saved.account.id, defaultScope: saved.scope) {
+                    saved.storageScope = resolved
                     vaultDirty = true
                 }
             }
+            UserDefaults.standard.set(saved.scope, forKey: Self.lastStorageScopeKey(for: saved.account.id))
             if let configured = Bundle.main.object(forInfoDictionaryKey: "MetaSelfServerURL") as? String,
                let configuredURL = try? normalizedAddress(configured),
                configuredURL != saved.server {
@@ -350,7 +350,15 @@ final class AppSession {
             let saved: SavedSession
             do {
                 let account = try await api.currentUser(accessToken: credentials.accessToken)
-                saved = SavedSession(server: address, account: account, credentials: credentials)
+                let defaultScope = "\(address.absoluteString)\n\(account.id)"
+                let preservedScope = Self.resolvedStorageScope(for: account.id, defaultScope: defaultScope)
+                saved = SavedSession(
+                    server: address,
+                    account: account,
+                    credentials: credentials,
+                    storageScope: preservedScope
+                )
+                UserDefaults.standard.set(saved.scope, forKey: Self.lastStorageScopeKey(for: account.id))
                 try vault.save(saved)
             } catch {
                 try? await api.logout(refreshToken: credentials.refreshToken)
@@ -370,6 +378,24 @@ final class AppSession {
         } catch {
             message = appErrorMessage(error)
         }
+    }
+
+    private static func lastStorageScopeKey(for accountId: String) -> String {
+        "metaself.lastStorageScope.\(accountId)"
+    }
+
+    private static func resolvedStorageScope(for accountId: String, defaultScope: String) -> String? {
+        if let remembered = UserDefaults.standard.string(forKey: lastStorageScopeKey(for: accountId)),
+           !remembered.isEmpty,
+           remembered != defaultScope,
+           OfflineStore.hasExistingReplica(scope: remembered) {
+            return remembered
+        }
+        let legacyScope = "http://192.168.1.93:3000\n\(accountId)"
+        if defaultScope != legacyScope && OfflineStore.hasExistingReplica(scope: legacyScope) {
+            return legacyScope
+        }
+        return nil
     }
 
     func signOut() async {

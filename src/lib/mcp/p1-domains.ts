@@ -190,6 +190,10 @@ export async function getRelationPerson(userId: string, params: { person_id: str
     major: person.major,
     company: person.company,
     job_title: person.jobTitle,
+    phone: person.phone,
+    douyin: person.douyin,
+    xiaohongshu: person.xiaohongshu,
+    weibo: person.weibo,
     note: person.note,
     recent_interactions: person.interactions.map((i) => ({
       id: i.id,
@@ -258,6 +262,10 @@ export async function upsertRelationPerson(
     major?: string | null;
     company?: string | null;
     job_title?: string | null;
+    phone?: string | null;
+    douyin?: string | null;
+    xiaohongshu?: string | null;
+    weibo?: string | null;
     note?: string | null;
   },
 ) {
@@ -307,6 +315,10 @@ export async function upsertRelationPerson(
     ...(strField(params.major) !== undefined ? { major: strField(params.major) } : {}),
     ...(strField(params.company) !== undefined ? { company: strField(params.company) } : {}),
     ...(strField(params.job_title) !== undefined ? { jobTitle: strField(params.job_title) } : {}),
+    ...(strField(params.phone) !== undefined ? { phone: strField(params.phone) } : {}),
+    ...(strField(params.douyin) !== undefined ? { douyin: strField(params.douyin) } : {}),
+    ...(strField(params.xiaohongshu) !== undefined ? { xiaohongshu: strField(params.xiaohongshu) } : {}),
+    ...(strField(params.weibo) !== undefined ? { weibo: strField(params.weibo) } : {}),
     ...(strField(params.note) !== undefined ? { note: strField(params.note) } : {}),
   };
 
@@ -433,6 +445,7 @@ export async function listDigitalAssetsMetadata(userId: string, params: { query?
 // MARK: 5. My Home Digital Twin (我的住宅)
 
 interface HomeTwinJson {
+  updatedAt?: string;
   profile: Record<string, unknown>;
   rooms: Array<Record<string, unknown>>;
   assets: Array<Record<string, unknown>>;
@@ -510,6 +523,7 @@ export async function upsertHomeAsset(
       ...(params.reuse_verdict !== undefined ? { reuseVerdict: params.reuse_verdict } : {}),
     };
     doc.assets[idx] = updated;
+    doc.updatedAt = new Date().toISOString();
     await prisma.homeTwinDocument.upsert({
       where: { userId },
       create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
@@ -535,6 +549,7 @@ export async function upsertHomeAsset(
     reuseVerdict: params.reuse_verdict ?? "pending",
   };
   doc.assets.unshift(created);
+  doc.updatedAt = new Date().toISOString();
   await prisma.homeTwinDocument.upsert({
     where: { userId },
     create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
@@ -570,6 +585,7 @@ export async function addHomeDesignExperience(
     reuseIntent: params.reuse_intent ?? "keepUsing",
   };
   doc.designPrinciples.unshift(created);
+  doc.updatedAt = new Date().toISOString();
   await prisma.homeTwinDocument.upsert({
     where: { userId },
     create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
@@ -578,26 +594,43 @@ export async function addHomeDesignExperience(
   return { status: "created", design: created };
 }
 
-// MARK: 6. Showcase Management & Experience Motivation (全流程 · 展示面)
+// MARK: 6. Showcase Management & Issues (全流程 · 展示面)
 
 interface ShowcaseJson {
+  version?: number;
+  updatedAt?: string;
   profiles: Array<Record<string, unknown>>;
   posts: Array<Record<string, unknown>>;
   copies: Array<Record<string, unknown>>;
   music: Array<Record<string, unknown>>;
   experiences: Array<Record<string, unknown>>;
+  rewardGoal?: Record<string, unknown>;
+  issues: Array<Record<string, unknown>>;
 }
 
 async function readShowcasePayload(userId: string): Promise<ShowcaseJson> {
   const doc = await prisma.showcaseDocument.findUnique({ where: { userId } });
   const raw = (doc?.payload && typeof doc.payload === "object" ? doc.payload : {}) as Record<string, unknown>;
   return {
+    version: typeof raw.version === "number" ? raw.version : 1,
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : undefined,
     profiles: Array.isArray(raw.profiles) ? (raw.profiles as Array<Record<string, unknown>>) : [],
     posts: Array.isArray(raw.posts) ? (raw.posts as Array<Record<string, unknown>>) : [],
     copies: Array.isArray(raw.copies) ? (raw.copies as Array<Record<string, unknown>>) : [],
     music: Array.isArray(raw.music) ? (raw.music as Array<Record<string, unknown>>) : [],
     experiences: Array.isArray(raw.experiences) ? (raw.experiences as Array<Record<string, unknown>>) : [],
+    rewardGoal: raw.rewardGoal && typeof raw.rewardGoal === "object" ? (raw.rewardGoal as Record<string, unknown>) : undefined,
+    issues: Array.isArray(raw.issues) ? (raw.issues as Array<Record<string, unknown>>) : [],
   };
+}
+
+async function saveShowcasePayload(userId: string, doc: ShowcaseJson) {
+  doc.updatedAt = new Date().toISOString();
+  await prisma.showcaseDocument.upsert({
+    where: { userId },
+    create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
+    update: { payload: doc as unknown as Prisma.InputJsonValue },
+  });
 }
 
 export async function getShowcaseOverview(userId: string) {
@@ -647,11 +680,7 @@ export async function upsertShowcasePost(
       ...(params.retouch_notes !== undefined ? { retouchNotes: params.retouch_notes } : {}),
     };
     doc.posts[idx] = updated;
-    await prisma.showcaseDocument.upsert({
-      where: { userId },
-      create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
-      update: { payload: doc as unknown as Prisma.InputJsonValue },
-    });
+    await saveShowcasePayload(userId, doc);
     return { status: "updated", post: updated };
   }
 
@@ -670,40 +699,83 @@ export async function upsertShowcasePost(
     createdAt: new Date().toISOString(),
   };
   doc.posts.unshift(created);
-  await prisma.showcaseDocument.upsert({
-    where: { userId },
-    create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
-    update: { payload: doc as unknown as Prisma.InputJsonValue },
-  });
+  await saveShowcasePayload(userId, doc);
   return { status: "created", post: created };
 }
 
-export async function addExperienceIdea(
+export async function upsertShowcaseIssue(
   userId: string,
   params: {
-    title: string;
-    category?: "exhibition" | "cafe" | "nightCity" | "sport" | "soloHome" | "weekend";
-    location?: string;
-    shooting_tip?: string;
-    hook_tip?: string;
+    id?: string;
+    title?: string;
+    detail?: string;
+    platform?: "wechat" | "xiaohongshu" | "douyin" | null;
+    status?: "open" | "resolved";
   },
 ) {
-  if (!params.title?.trim()) throw new Error("title is required");
   const doc = await readShowcasePayload(userId);
-  const created = {
-    id: `exp-${randomUUID().slice(0, 8)}`,
+  const now = new Date().toISOString();
+  const idx = params.id ? doc.issues.findIndex((i) => i.id === params.id) : -1;
+
+  if (idx >= 0) {
+    const existing = doc.issues[idx];
+    const updated: Record<string, unknown> = {
+      ...existing,
+      ...(params.title !== undefined ? { title: params.title.trim() } : {}),
+      ...(params.detail !== undefined ? { detail: params.detail.trim() } : {}),
+      ...(params.platform !== undefined ? { platform: params.platform } : {}),
+      ...(params.status !== undefined ? { status: params.status } : {}),
+      updatedAt: now,
+    };
+    doc.issues[idx] = updated;
+    await saveShowcasePayload(userId, doc);
+    return { status: "updated", issue: updated };
+  }
+
+  if (!params.title?.trim()) throw new Error("title is required when creating a showcase issue");
+  const created: Record<string, unknown> = {
+    id: randomUUID(),
     title: params.title.trim(),
-    category: params.category ?? "cafe",
-    location: params.location?.trim() ?? "",
-    shootingTip: params.shooting_tip?.trim() ?? "",
-    hookTip: params.hook_tip?.trim() ?? "",
-    isCompleted: false,
+    detail: params.detail?.trim() ?? "",
+    ...(params.platform ? { platform: params.platform } : {}),
+    status: params.status ?? "open",
+    createdAt: now,
+    updatedAt: now,
   };
-  doc.experiences.unshift(created);
-  await prisma.showcaseDocument.upsert({
-    where: { userId },
-    create: { userId, payload: doc as unknown as Prisma.InputJsonValue },
-    update: { payload: doc as unknown as Prisma.InputJsonValue },
-  });
-  return { status: "created", experience: created };
+  doc.issues.unshift(created);
+  await saveShowcasePayload(userId, doc);
+  return { status: "created", issue: created };
+}
+
+export async function upsertShowcaseProfile(
+  userId: string,
+  params: {
+    platform: "wechat" | "xiaohongshu" | "douyin";
+    nickname?: string;
+    bio?: string;
+    tone_notes?: string;
+  },
+) {
+  const doc = await readShowcasePayload(userId);
+  const idx = doc.profiles.findIndex((p) => p.platform === params.platform);
+  if (idx >= 0) {
+    const updated = {
+      ...doc.profiles[idx],
+      ...(params.nickname !== undefined ? { nickname: params.nickname.trim() } : {}),
+      ...(params.bio !== undefined ? { bio: params.bio.trim() } : {}),
+      ...(params.tone_notes !== undefined ? { toneNotes: params.tone_notes.trim() } : {}),
+    };
+    doc.profiles[idx] = updated;
+    await saveShowcasePayload(userId, doc);
+    return { status: "updated", profile: updated };
+  }
+  const created = {
+    platform: params.platform,
+    nickname: params.nickname?.trim() ?? "",
+    bio: params.bio?.trim() ?? "",
+    toneNotes: params.tone_notes?.trim() ?? "",
+  };
+  doc.profiles.push(created);
+  await saveShowcasePayload(userId, doc);
+  return { status: "created", profile: created };
 }

@@ -1,6 +1,7 @@
 import ImageIO
 import MetaSelfCore
 import SwiftUI
+import WidgetKit
 
 struct TodayScreen: View {
     @Environment(AppSession.self) private var session
@@ -92,6 +93,25 @@ struct TodayScreen: View {
                           retry: retry, visible: visible)) {
             guard visible else { suggestions = []; choice = nil; return }
             await load()
+            pushWidgetState(confirmed: choice != nil)
+        }
+    }
+
+    private func pushWidgetState(confirmed: Bool) {
+        let w = forecast.value?.weather
+        let dayKey = forecast.day.key
+        Task {
+            try? await session.authorized { api, token in
+                try await api.updateWidgetClientState(
+                    weatherLow: w?.low,
+                    weatherHigh: w?.high,
+                    weatherRain: w?.rain ?? false,
+                    outfitConfirmed: confirmed,
+                    outfitDay: dayKey,
+                    accessToken: token
+                )
+            }
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
@@ -159,6 +179,7 @@ struct TodayScreen: View {
             let record = TodayChoice(day: forecast.day.key, ids: current.ids, weather: forecast.value?.weather)
             forecast.storage.confirm(record)
             choice = record
+            pushWidgetState(confirmed: true)
         } label: {
             HStack {
                 if confirmed { Image(systemName: "checkmark") }

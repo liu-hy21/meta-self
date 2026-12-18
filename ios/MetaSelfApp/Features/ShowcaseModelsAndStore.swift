@@ -8,28 +8,28 @@ import UIKit
 
 enum ShowcaseSubMode: String, CaseIterable, Identifiable {
     case management
-    case motivation
+    case issues
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .management: "展示面管理"
-        case .motivation: "体验激励"
+        case .issues: "展示面问题"
         }
     }
 
     var symbol: String {
         switch self {
         case .management: "rectangle.grid.2x2"
-        case .motivation: "sparkles"
+        case .issues: "exclamationmark.bubble"
         }
     }
 
     var accent: Color {
         switch self {
         case .management: MetaSelfStyle.violet
-        case .motivation: MetaSelfStyle.amber
+        case .issues: MetaSelfStyle.coral
         }
     }
 }
@@ -244,6 +244,39 @@ struct ExperienceRewardGoal: Codable, Equatable {
     var redeemedHistory: [String] // 兑现记录
 }
 
+// MARK: - Part 2: Showcase Issues Models
+
+enum ShowcaseIssueStatus: String, Codable, CaseIterable, Identifiable {
+    case open
+    case resolved
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .open: "待解决"
+        case .resolved: "已解决"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .open: MetaSelfStyle.coral
+        case .resolved: MetaSelfStyle.mint
+        }
+    }
+}
+
+struct ShowcaseIssue: Codable, Equatable, Identifiable {
+    var id: String
+    var title: String
+    var detail: String
+    var platform: ShowcasePlatform?
+    var status: ShowcaseIssueStatus
+    var createdAt: Date
+    var updatedAt: Date
+}
+
 // MARK: - Root Workspace
 
 struct ShowcaseWorkspace: Codable, Equatable {
@@ -255,6 +288,43 @@ struct ShowcaseWorkspace: Codable, Equatable {
     var music: [ShowcaseMusicItem]
     var experiences: [ExperienceIdea]
     var rewardGoal: ExperienceRewardGoal
+    var issues: [ShowcaseIssue] = []
+
+    init(
+        version: Int = 1,
+        updatedAt: Date = Date(),
+        profiles: [ShowcaseAccountProfile],
+        posts: [ShowcasePost],
+        copies: [ShowcaseCopyItem],
+        music: [ShowcaseMusicItem],
+        experiences: [ExperienceIdea],
+        rewardGoal: ExperienceRewardGoal,
+        issues: [ShowcaseIssue] = []
+    ) {
+        self.version = version
+        self.updatedAt = updatedAt
+        self.profiles = profiles
+        self.posts = posts
+        self.copies = copies
+        self.music = music
+        self.experiences = experiences
+        self.rewardGoal = rewardGoal
+        self.issues = issues
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+        profiles = try c.decodeIfPresent([ShowcaseAccountProfile].self, forKey: .profiles) ?? []
+        posts = try c.decodeIfPresent([ShowcasePost].self, forKey: .posts) ?? []
+        copies = try c.decodeIfPresent([ShowcaseCopyItem].self, forKey: .copies) ?? []
+        music = try c.decodeIfPresent([ShowcaseMusicItem].self, forKey: .music) ?? []
+        experiences = try c.decodeIfPresent([ExperienceIdea].self, forKey: .experiences) ?? []
+        rewardGoal = try c.decodeIfPresent(ExperienceRewardGoal.self, forKey: .rewardGoal)
+            ?? ExperienceRewardGoal(targetCount: 5, rewardTitle: "", redeemedCount: 0, redeemedHistory: [])
+        issues = try c.decodeIfPresent([ShowcaseIssue].self, forKey: .issues) ?? []
+    }
 }
 
 // MARK: - Local-First Showcase Store
@@ -338,6 +408,45 @@ final class ShowcaseStore {
         } catch {
             lastError = "展示面本机数据保存失败：\(error.localizedDescription)"
         }
+    }
+
+    // MARK: - Showcase Issues CRUD
+
+    func upsertIssue(id: String?, title: String, detail: String, platform: ShowcasePlatform?) {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty else { return }
+        let cleanDetail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let now = Date()
+        if let id, let idx = workspace.issues.firstIndex(where: { $0.id == id }) {
+            workspace.issues[idx].title = cleanTitle
+            workspace.issues[idx].detail = cleanDetail
+            workspace.issues[idx].platform = platform
+            workspace.issues[idx].updatedAt = now
+        } else {
+            let item = ShowcaseIssue(
+                id: UUID().uuidString,
+                title: cleanTitle,
+                detail: cleanDetail,
+                platform: platform,
+                status: .open,
+                createdAt: now,
+                updatedAt: now
+            )
+            workspace.issues.insert(item, at: 0)
+        }
+        persist()
+    }
+
+    func toggleIssueStatus(id: String) {
+        guard let idx = workspace.issues.firstIndex(where: { $0.id == id }) else { return }
+        workspace.issues[idx].status = workspace.issues[idx].status == .open ? .resolved : .open
+        workspace.issues[idx].updatedAt = Date()
+        persist()
+    }
+
+    func deleteIssue(id: String) {
+        workspace.issues.removeAll { $0.id == id }
+        persist()
     }
 
     // MARK: - Offline Media

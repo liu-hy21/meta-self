@@ -34,5 +34,10 @@ export const relationProfileInput = z.object({
   major: notesField.nullable(),
   company: notesField.nullable(),
   jobTitle: notesField.nullable(),
+  phone: z.string().trim().max(191).nullable().optional(),
+  douyin: z.string().trim().max(191).nullable().optional(),
+  xiaohongshu: z.string().trim().max(191).nullable().optional(),
+  weibo: z.string().trim().max(191).nullable().optional(),
+  note: notesField.nullable().optional(),
   kinds: z.array(z.enum(relationKinds)).min(1).max(4).optional(),
 });

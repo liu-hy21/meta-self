@@ -537,7 +537,6 @@ struct AccountSettingsScreen: View {
                             HomeAdaptiveColumns {
                                 settingsCardLink(
                                     title: "模型设置",
-                                    subtitle: "财商与分析参数",
                                     symbol: "cpu",
                                     accent: MetaSelfStyle.amber
                                 ) {
@@ -546,7 +545,6 @@ struct AccountSettingsScreen: View {
                             } trailing: {
                                 settingsCardLink(
                                     title: "MCP 服务",
-                                    subtitle: "外部 AI 接入凭证",
                                     symbol: "point.3.connected.trianglepath.dotted",
                                     accent: MetaSelfStyle.mint
                                 ) {
@@ -558,7 +556,6 @@ struct AccountSettingsScreen: View {
                             HomeAdaptiveColumns {
                                 settingsCardLink(
                                     title: "隐私配置",
-                                    subtitle: "已选 \(session.hiddenPrivacyCards.count) 项隐藏",
                                     symbol: "eye.slash",
                                     accent: MetaSelfStyle.violet
                                 ) {
@@ -568,8 +565,6 @@ struct AccountSettingsScreen: View {
                             } trailing: {
                                 settingsCardLink(
                                     title: "离线与同步",
-                                    subtitle: pendingCount > 0 ? "\(pendingCount) 项待同步" : "本机数据已同步",
-                                    subtitleAccent: pendingCount > 0 ? MetaSelfStyle.amber : nil,
                                     symbol: "arrow.triangle.2.circlepath",
                                     accent: MetaSelfStyle.info
                                 ) {
@@ -580,7 +575,6 @@ struct AccountSettingsScreen: View {
                             HomeAdaptiveColumns {
                                 settingsCardLink(
                                     title: "注意力分级",
-                                    subtitle: "\(session.highFrequencyCards.count) / \(PrivacyCard.maxHighFrequencyCount) 高频",
                                     symbol: "bolt",
                                     accent: MetaSelfStyle.amber
                                 ) {
@@ -590,7 +584,6 @@ struct AccountSettingsScreen: View {
                             } trailing: {
                                 settingsCardLink(
                                     title: "运营中心",
-                                    subtitle: "埋点与系统健康",
                                     symbol: "chart.xyaxis.line",
                                     accent: MetaSelfStyle.coral
                                 ) {
@@ -602,7 +595,6 @@ struct AccountSettingsScreen: View {
                             HomeAdaptiveColumns {
                                 settingsCardLink(
                                     title: "模型设置",
-                                    subtitle: "财商与分析参数",
                                     symbol: "cpu",
                                     accent: MetaSelfStyle.amber
                                 ) {
@@ -611,8 +603,6 @@ struct AccountSettingsScreen: View {
                             } trailing: {
                                 settingsCardLink(
                                     title: "离线与同步",
-                                    subtitle: pendingCount > 0 ? "\(pendingCount) 项待同步" : "本机数据已同步",
-                                    subtitleAccent: pendingCount > 0 ? MetaSelfStyle.amber : nil,
                                     symbol: "arrow.triangle.2.circlepath",
                                     accent: MetaSelfStyle.info
                                 ) {
@@ -744,8 +734,6 @@ struct AccountSettingsScreen: View {
 
     private func settingsCardLink<Destination: View>(
         title: String,
-        subtitle: String,
-        subtitleAccent: Color? = nil,
         symbol: String,
         accent: Color,
         @ViewBuilder destination: () -> Destination
@@ -768,21 +756,15 @@ struct AccountSettingsScreen: View {
                         .padding(.top, 4)
                 }
 
-                Spacer(minLength: 14)
+                Spacer(minLength: 16)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(subtitleAccent ?? .secondary)
-                        .lineLimit(1)
-                }
+                Text(title)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
             }
             .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
             .background(
                 ZStack(alignment: .topLeading) {
                     MetaSelfStyle.surface

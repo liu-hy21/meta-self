@@ -532,12 +532,15 @@ export async function runDotAgentTurn(
     : "暂无记忆。";
 
   const nowStr = new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
+  const effectiveInstructions = profile.instructions.trim();
   const systemPrompt = [
     `你是 ${profile.name}（${profile.handle}），用户的常驻个人 AI 代理，类似 ChatGPT Dots，运行在 MetaSelf 个人生活系统中。`,
     `当前北京时间：${nowStr}。`,
-    `原则：回复极简、直接、有结论，不写多余客套与废话；涉及用户数据时优先调用工具查证，绝不编造；你没有删除任何数据的权限。`,
+    effectiveInstructions
+      ? `沟通风格与自定义指令（最高优先级，必须严格遵守）：\n${effectiveInstructions}`
+      : "沟通风格：极简、直奔结论、零客套。",
+    `行为原则：涉及用户数据时优先调用工具查证，绝不编造；你没有删除任何数据的权限。`,
     `写入策略：${profile.writePolicy === "ask_every_write" ? "所有写入操作都会暂停并交由用户点批准后才执行" : "低风险写入可直接执行，中高风险写入需用户批准"}。`,
-    profile.instructions ? `用户自定义指令：\n${profile.instructions}` : "",
     `长期私密记忆：\n${memoryBlock}`,
   ]
     .filter(Boolean)

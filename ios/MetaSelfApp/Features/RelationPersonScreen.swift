@@ -43,6 +43,23 @@ struct RelationPersonScreen: View {
 
     private func profile(_ person: RelationPersonRecord) -> some View {
         VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("人物档案").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("编辑") { editing = true }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                LabeledContent("分类", value: person.kinds.map(\.title).joined(separator: " · "))
+                ForEach(RelationPersonField.allCases.filter { $0 != .name }) { field in
+                    let value = field.value(person)
+                    if !value.isEmpty { LabeledContent(field.title, value: value) }
+                }
+            }
+            .padding(18)
+            .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 24))
+
             VStack(alignment: .leading, spacing: 2) {
                 NavigationLink {
                     RelationChatScreen(personId: person.id)
@@ -70,26 +87,6 @@ struct RelationPersonScreen: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 14)
-            .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 24))
-
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("人物档案").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button("编辑") { editing = true }
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                LabeledContent("分类", value: person.kinds.map(\.title).joined(separator: " · "))
-                ForEach(RelationPersonField.allCases.filter { $0 != .name }) { field in
-                    let value = field.value(person)
-                    if !value.isEmpty { LabeledContent(field.title, value: value) }
-                }
-                if let note = person.note, !note.isEmpty {
-                    LabeledContent("备注", value: note)
-                }
-            }
-            .padding(18)
             .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 24))
 
             VStack(alignment: .leading, spacing: 14) {
@@ -220,11 +217,16 @@ struct RelationPersonEditor: View {
         NavigationStack {
             Form {
                 ForEach(person == nil ? [.name] : RelationPersonField.allCases) { field in
-                    TextField(field.title, text: Binding(
-                        get: { fields[field.rawValue] ?? "" },
-                        set: { fields[field.rawValue] = $0 }
-                    ))
-                    .keyboardType(field == .heightCm || field == .weightKg ? .decimalPad : .default)
+                    TextField(
+                        field.title,
+                        text: Binding(
+                            get: { fields[field.rawValue] ?? "" },
+                            set: { fields[field.rawValue] = $0 }
+                        ),
+                        axis: field == .note ? .vertical : .horizontal
+                    )
+                    .lineLimit(field == .note ? 3...8 : 1...1)
+                    .keyboardType(field == .heightCm || field == .weightKg ? .decimalPad : (field == .phone ? .phonePad : .default))
                 }
                 Section("分类") {
                     ForEach(RelationKind.allCases) { kind in
@@ -233,7 +235,6 @@ struct RelationPersonEditor: View {
                         }))
                     }
                 }.metaselfRowSurface()
-                if let problem { Text(problem).foregroundStyle(.secondary) }
             }.metaselfSurface()
             .disabled(saving)
             .navigationTitle(person == nil ? "新增人物" : "编辑人物")
@@ -243,9 +244,14 @@ struct RelationPersonEditor: View {
                         if dirty { confirmingDiscard = true } else { dismiss() }
                     }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { Task { await save() } }
-                        .disabled(saving || fields["name", default: ""].trimmingCharacters(in: .whitespaces).isEmpty || kinds.isEmpty)
+                    Button(saving ? "保存中…" : "保存") { Task { await save() } }
+                        .disabled(saving)
                 }
+            }
+            .alert("无法保存", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("知道了", role: .cancel) { problem = nil }
+            } message: {
+                Text(problem ?? "")
             }
         }
         .draftDismissProtection(dirty: dirty, busy: saving, confirming: $confirmingDiscard) { dismiss() }
@@ -253,7 +259,41 @@ struct RelationPersonEditor: View {
             .onChange(of: kinds) { _, _ in dirty = true }
     }
 
+    private func validate() -> String? {
+        let name = fields["name", default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty {
+            return "请填写「姓名」，姓名不能为空。"
+        }
+        if person == nil && kinds.isEmpty {
+            return "请至少选择一个「分类」（如朋友、恋人、家人或其他）。"
+        }
+        let birthDate = fields["birthDate", default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+        if !birthDate.isEmpty {
+            let pattern = #"^\d{4}-\d{2}-\d{2}$"#
+            if birthDate.range(of: pattern, options: .regularExpression) == nil {
+                return "「生日」格式不正确，请使用 年-月-日（例如 1999-09-27）。"
+            }
+        }
+        let heightRaw = fields["heightCm", default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+        if !heightRaw.isEmpty {
+            guard let value = Double(heightRaw), value.isFinite, value > 0 else {
+                return "「身高（厘米）」必须填写大于 0 的数字。"
+            }
+        }
+        let weightRaw = fields["weightKg", default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+        if !weightRaw.isEmpty {
+            guard let value = Double(weightRaw), value.isFinite, value > 0 else {
+                return "「体重（公斤）」必须填写大于 0 的数字。"
+            }
+        }
+        return nil
+    }
+
     private func save() async {
+        if let validationError = validate() {
+            problem = validationError
+            return
+        }
         saving = true
         defer { saving = false }
         do {
@@ -278,11 +318,15 @@ struct RelationPersonEditor: View {
 }
 
 private enum RelationPersonField: String, CaseIterable, Identifiable {
-    case name, birthDate, zodiac, mbti, heightCm, weightKg, hometown, familySituation, undergraduate, graduate, major, company, jobTitle
+    case name, phone, douyin, xiaohongshu, weibo, birthDate, zodiac, mbti, heightCm, weightKg, hometown, familySituation, undergraduate, graduate, major, company, jobTitle, note
     var id: Self { self }
     var title: String {
         switch self {
         case .name: "姓名"
+        case .phone: "手机号"
+        case .douyin: "抖音"
+        case .xiaohongshu: "小红书"
+        case .weibo: "微博"
         case .birthDate: "生日（年-月-日）"
         case .zodiac: "星座"
         case .mbti: "MBTI"
@@ -295,12 +339,17 @@ private enum RelationPersonField: String, CaseIterable, Identifiable {
         case .major: "专业"
         case .company: "公司"
         case .jobTitle: "职位"
+        case .note: "备注"
         }
     }
 
     func value(_ person: RelationPersonRecord) -> String {
         switch self {
         case .name: person.name
+        case .phone: person.phone ?? ""
+        case .douyin: person.douyin ?? ""
+        case .xiaohongshu: person.xiaohongshu ?? ""
+        case .weibo: person.weibo ?? ""
         case .birthDate: person.birthDate.map { String($0.ISO8601Format().prefix(10)) } ?? ""
         case .zodiac: person.zodiac ?? ""
         case .mbti: person.mbti ?? ""
@@ -313,6 +362,7 @@ private enum RelationPersonField: String, CaseIterable, Identifiable {
         case .major: person.major ?? ""
         case .company: person.company ?? ""
         case .jobTitle: person.jobTitle ?? ""
+        case .note: person.note ?? ""
         }
     }
 }

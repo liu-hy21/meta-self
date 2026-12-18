@@ -59,12 +59,16 @@ export const METASELF_MCP_CATALOG = {
     },
     {
       domain: "work_daily_logs",
-      title: "工作日报（个人 · 工作 → 工作资产 → 日报）",
+      title: "工作日报、复盘与技术栈（个人 · 工作）",
       read_tools: [
         { name: "list_work_daily_logs", purpose: "按日期区间读取工作日报（每天最多一条）。" },
+        { name: "list_work_info_logs", purpose: "读取工作复盘日志（occasion/outcome/next_change）。" },
+        { name: "list_tech_stack", purpose: "读取个人技术栈清单（PROFICIENT/LEARNING/DEPRECATED）。" },
       ],
       write_tools: [
         { name: "upsert_work_daily_log", purpose: "新增或更新指定日期（默认当天）的工作日报，不可删除。" },
+        { name: "add_work_info_log", purpose: "新增一条工作复盘日志。" },
+        { name: "upsert_tech_stack_item", purpose: "按名称新增或更新技术栈条目状态与备注。" },
       ],
     },
     {
@@ -79,16 +83,20 @@ export const METASELF_MCP_CATALOG = {
     },
     {
       domain: "kitchen_and_chores",
-      title: "厨房与家务（家庭）",
+      title: "厨房、购物清单、家务与客服（家庭）",
       read_tools: [
-        { name: "list_kitchen_entries", purpose: "读取菜谱、调料、蔬菜、肉类、厨房清洁与补货清单。" },
+        { name: "list_kitchen_entries", purpose: "读取菜谱、调料、蔬菜、肉类、厨房清洁。" },
+        { name: "list_shopping_items", purpose: "读取家庭补货/购物清单（可选含已购）。" },
         { name: "list_chores", purpose: "按频率（DAILY/WEEKLY/MONTHLY）与未完成状态读取家务。" },
+        { name: "list_support_contacts", purpose: "读取家庭设备客服联系方式。" },
       ],
       write_tools: [
         { name: "upsert_kitchen_entry", purpose: "新增或更新菜谱、食材调料或清洁项。" },
         { name: "add_shopping_item", purpose: "向家庭补货清单添加物品（自动按名称去重）。" },
+        { name: "complete_shopping_item", purpose: "标记购物清单项为已购或撤销。" },
         { name: "add_chore_log", purpose: "新增家务待办记录。" },
         { name: "complete_chore", purpose: "标记家务已完成或撤销完成。" },
+        { name: "upsert_support_contact", purpose: "新增或更新设备客服联系方式。" },
       ],
     },
     {
@@ -106,24 +114,29 @@ export const METASELF_MCP_CATALOG = {
       domain: "body_and_mind",
       title: "身体与心态（个人）",
       read_tools: [
+        { name: "get_body_profile", purpose: "读取完整身体档案：基本信息、饮食习惯、睡眠习惯、近期睡眠记录、看病记录、体检/报销元数据与信息日志。" },
         { name: "list_body_logs", purpose: "按日期读取身体围度/体重测量日志与身体信息记录。" },
         { name: "list_mind_logs", purpose: "读取心态文字记录与每日情绪评分日志。" },
       ],
       write_tools: [
         { name: "add_body_measure_log", purpose: "记录体重、体脂率、胸围/腰围/腿围等测量数据。" },
+        { name: "add_sleep_log", purpose: "记录睡眠（入睡/起床 HH:mm），直接显示在 iOS 身体 → 睡眠 Tab。" },
+        { name: "add_body_info_log", purpose: "新增一条身体自由文本日志（body/diet/sleep/exam）。" },
+        { name: "add_medical_visit", purpose: "记录一条看病/医院就诊记录。" },
+        { name: "update_body_profile", purpose: "局部更新身高、生日、性别、血型等基本信息。" },
+        { name: "update_body_diet", purpose: "局部更新蛋白质/脂肪/碳水/维生素饮食习惯。" },
+        { name: "update_body_sleep_habit", purpose: "局部更新日常睡眠习惯摘要。" },
         { name: "add_mind_log", purpose: "新增一条情绪或心理状态记录。" },
       ],
     },
     {
       domain: "finance",
-      title: "财商与账本（玩转）",
+      title: "财商与账本（玩转 · 严格只读）",
       read_tools: [
         { name: "get_finance_overview", purpose: "读取财商档案、当前持仓与账本概览。" },
         { name: "list_finance_ledger", purpose: "按日期、收支类型（INCOME/EXPENSE/TRANSFER）与分类筛选账本流水。" },
       ],
-      write_tools: [
-        { name: "add_finance_entry", purpose: "新增一笔收入、支出或转账流水（按元传入，自动换算分）。" },
-      ],
+      write_tools: [],
     },
     {
       domain: "wardrobe",
@@ -133,6 +146,7 @@ export const METASELF_MCP_CATALOG = {
       ],
       write_tools: [
         { name: "metaself_add_wardrobe_item", purpose: "通过 base64 图片与属性直接录入新衣物。" },
+        { name: "update_wardrobe_item", purpose: "局部更新已有衣物的名称、分类或属性（不修改图片）。" },
       ],
     },
     {
@@ -191,13 +205,14 @@ export const METASELF_MCP_CATALOG = {
     },
     {
       domain: "showcase",
-      title: "全流程 · 展示面（管理 + 体验激励）",
+      title: "全流程 · 展示面（管理 + 问题）",
       read_tools: [
-        { name: "get_showcase_overview", purpose: "读取 85/15 配比健康度、三平台包装、内容流、文案/BGM 与体验激励池。" },
+        { name: "get_showcase_overview", purpose: "读取 85/15 配比健康度、三平台包装、内容流、文案/BGM 与展示面问题列表。" },
       ],
       write_tools: [
         { name: "upsert_showcase_post", purpose: "新增或更新展示面内容草稿/记录。" },
-        { name: "add_experience_idea", purpose: "向体验激励池新增高价值生活体验灵感。" },
+        { name: "upsert_showcase_issue", purpose: "新增或更新展示面问题（待解决/已解决，不删除）。" },
+        { name: "upsert_showcase_profile", purpose: "更新微信/小红书/抖音三平台账号包装（昵称/简介/调性备注）。" },
       ],
     },
     {

@@ -114,6 +114,19 @@ struct AttentionHubScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(MetaSelfStyle.background, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        session.toggleNavigationMode()
+                    }
+                } label: {
+                    Image(systemName: "square.grid.2x2")
+                        .foregroundStyle(MetaSelfStyle.ink)
+                }
+                .accessibilityLabel("切换回领域分类模式")
+                .accessibilityIdentifier("home-attention-mode-toggle")
+            }
             if !session.isPresentationMode {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -128,19 +141,6 @@ struct AttentionHubScreen: View {
                     .accessibilityLabel("进入展示模式")
                     .accessibilityIdentifier("home-privacy-enter")
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                        session.toggleNavigationMode()
-                    }
-                } label: {
-                    Image(systemName: "square.grid.2x2")
-                        .foregroundStyle(MetaSelfStyle.ink)
-                }
-                .accessibilityLabel("切换回领域分类模式")
-                .accessibilityIdentifier("home-attention-mode-toggle")
             }
         }
     }
@@ -230,7 +230,8 @@ struct AttentionHighFrequencySettingsScreen: View {
             ForEach(PrivacyCard.Section.allCases) { section in
                 Section(section.title) {
                     ForEach(PrivacyCard.cards(in: section)) { card in
-                        let selected = session.isHighFrequency(card)
+                        let order = session.highFrequencyOrder(of: card)
+                        let selected = order != nil
                         let blocked = !selected && reachedLimit
                         Button {
                             if selected {
@@ -253,9 +254,17 @@ struct AttentionHighFrequencySettingsScreen: View {
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(blocked ? MetaSelfStyle.secondary : MetaSelfStyle.ink)
                                 Spacer()
-                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .foregroundStyle(selected ? MetaSelfStyle.mint : (blocked ? MetaSelfStyle.muted : MetaSelfStyle.secondary))
+                                if let order {
+                                    Text("\(order)")
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(.white)
+                                        .frame(width: 24, height: 24)
+                                        .background(MetaSelfStyle.mint, in: Circle())
+                                } else {
+                                    Image(systemName: "circle")
+                                        .font(.title3)
+                                        .foregroundStyle(blocked ? MetaSelfStyle.muted : MetaSelfStyle.secondary)
+                                }
                             }
                             .contentShape(Rectangle())
                         }

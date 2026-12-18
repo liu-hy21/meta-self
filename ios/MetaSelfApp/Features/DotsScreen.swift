@@ -13,21 +13,29 @@ enum DotControlRoute: Identifiable, Hashable {
     var id: Self { self }
 }
 
-// MARK: - Main Persistent Dots Thread Screen
+// MARK: - Main Persistent Dots Thread Screen (1:1 ChatGPT Dots iOS Style)
 
 @MainActor
 struct DotsScreen: View {
     @Environment(AppSession.self) private var session
+    @Environment(\.colorScheme) private var colorScheme
     let scope: String
 
     @State private var draft = ""
+    @State private var visibleLimit = 20
     @State private var activeSheet: DotControlRoute?
     @State private var showingSkillPicker = false
     @FocusState private var composerFocused: Bool
 
     private var store: DotsStore { DotsStore.shared(for: scope) }
     private var profile: DotProfile { store.workspace.profile }
-    private var accent: Color { DotAppearanceCatalog.color(for: profile.color) }
+    private var accent: Color { DotAppearanceCatalog.accent(for: profile.color) }
+
+    private var chatBlue: Color { Color(red: 0.0, green: 0.59, blue: 1.0) }
+    private var canvasBg: Color { colorScheme == .dark ? .black : .white }
+    private var assistantBubbleBg: Color {
+        colorScheme == .dark ? Color(red: 0.15, green: 0.15, blue: 0.16) : Color(red: 0.95, green: 0.95, blue: 0.955)
+    }
 
     private var visiblePulses: [TodayPulseCard] {
         store.workspace.pulses.filter { pulse in
@@ -36,62 +44,128 @@ struct DotsScreen: View {
         }
     }
 
+    private var allMessages: [DotMessage] { store.workspace.messages }
+    private var hiddenMessageCount: Int { max(0, allMessages.count - visibleLimit) }
+    private var displayedMessages: [DotMessage] { Array(allMessages.suffix(visibleLimit)) }
+
+    private var lastUserMessageId: String? {
+        store.workspace.messages.last(where: { $0.role == "user" && $0.kind == "chat" })?.id
+    }
+
+    private var hasReplyAfterLastUser: Bool {
+        guard let lastUserIdx = store.workspace.messages.lastIndex(where: { $0.role == "user" && $0.kind == "chat" }) else {
+            return false
+        }
+        return lastUserIdx < store.workspace.messages.count - 1
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            topIdentityBar
+        ZStack(alignment: .top) {
+            canvasBg.ignoresSafeArea()
 
-            if !store.pendingApprovals.isEmpty {
-                pendingApprovalBanner
-                    .padding(.horizontal, HomeStyle.gutter)
-                    .padding(.bottom, 8)
-            }
+            VStack(spacing: 0) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            Color.clear.frame(height: 86)
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        if store.workspace.messages.isEmpty && visiblePulses.isEmpty {
-                            emptyHero
-                                .padding(.top, 56)
-                        } else {
-                            ForEach(visiblePulses) { pulse in
-                                pulseCard(pulse)
+                            if !store.pendingApprovals.isEmpty {
+                                pendingApprovalBanner
+                                    .padding(.bottom, 4)
                             }
-                            ForEach(store.workspace.messages) { msg in
-                                messageRow(msg)
-                                    .id(msg.id)
+
+                            if let errorMessage = store.lastError, !errorMessage.isEmpty {
+                                errorBanner(errorMessage)
+                                    .padding(.bottom, 4)
                             }
-                            if store.isSending {
-                                workingBubble
-                                    .id("dot-working")
+
+                            if store.workspace.messages.isEmpty && visiblePulses.isEmpty {
+                                emptyHero
+                                    .padding(.top, 44)
+                            } else {
+                                ForEach(visiblePulses) { pulse in
+                                    pulseCard(pulse)
+                                }
+                                if hiddenMessageCount > 0 {
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                            visibleLimit += 20
+                                        }
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "chevron.up")
+                                                .font(.caption2.weight(.semibold))
+                                            Text("展开更早的 \(hiddenMessageCount) 条")
+                                                .font(.caption.weight(.medium))
+                                        }
+                                        .foregroundStyle(Color(UIColor.secondaryLabel))
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 7)
+                                        .background(assistantBubbleBg, in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(.vertical, 4)
+                                }
+                                ForEach(Array(displayedMessages.enumerated()), id: \.element.id) { idx, msg in
+                                    let prev = idx > 0 ? displayedMessages[idx - 1] : nil
+                                    if shouldShowTimestamp(prev: prev, current: msg) {
+                                        Text(formatTimestamp(msg.createdAt))
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(Color(UIColor.secondaryLabel))
+                                            .padding(.vertical, 6)
+                                    }
+                                    messageRow(msg)
+                                        .id(msg.id)
+                                        .transition(
+                                            .asymmetric(
+                                                insertion: .move(edge: .bottom)
+                                                    .combined(with: .scale(scale: 0.88, anchor: msg.role == "user" ? .bottomTrailing : .bottomLeading))
+                                                    .combined(with: .opacity),
+                                                removal: .opacity
+                                            )
+                                        )
+                                }
+                                if store.isSending {
+                                    DotTypingBubble(bubbleBg: assistantBubbleBg)
+                                        .id("dot-working")
+                                        .transition(.scale(scale: 0.85, anchor: .bottomLeading).combined(with: .opacity))
+                                }
                             }
+                            Color.clear.frame(height: 16).id("dot-bottom")
                         }
-                        Color.clear.frame(height: 8).id("dot-bottom")
+                        .padding(.horizontal, 16)
+                        .animation(.spring(response: 0.36, dampingFraction: 0.80), value: store.workspace.messages.count)
+                        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: store.isSending)
                     }
-                    .padding(.horizontal, HomeStyle.gutter)
-                    .padding(.vertical, 12)
-                }
-                .scrollIndicators(.hidden)
-                .scrollDismissesKeyboard(.interactively)
-                .refreshable {
-                    await store.sync(session: session)
-                }
-                .onChange(of: store.workspace.messages.count) { _, _ in
-                    withAnimation(.easeOut(duration: 0.25)) {
-                        proxy.scrollTo("dot-bottom", anchor: .bottom)
+                    .scrollIndicators(.hidden)
+                    .scrollDismissesKeyboard(.interactively)
+                    .refreshable {
+                        await store.sync(session: session)
                     }
-                }
-                .onChange(of: store.isSending) { _, sending in
-                    if sending {
-                        withAnimation(.easeOut(duration: 0.25)) {
+                    .onChange(of: store.workspace.messages.count) { _, _ in
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
                             proxy.scrollTo("dot-bottom", anchor: .bottom)
                         }
                     }
+                    .onChange(of: store.isSending) { _, sending in
+                        if sending {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                                proxy.scrollTo("dot-bottom", anchor: .bottom)
+                            }
+                        }
+                    }
+                    .onAppear {
+                        proxy.scrollTo("dot-bottom", anchor: .bottom)
+                    }
                 }
+
+                floatingComposerBar
             }
 
-            composerBar
+            // Floating frosted progressive-blur header (iOS 26 iMessage / ChatGPT Dots style)
+            floatingTopHeader
         }
-        .background(MetaSelfStyle.background)
         .foregroundStyle(MetaSelfStyle.ink)
         .toolbar(.hidden, for: .navigationBar)
         .task {
@@ -114,7 +188,7 @@ struct DotsScreen: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "bolt.fill")
-                                    .foregroundStyle(accent)
+                                    .foregroundStyle(chatBlue)
                                 Text(skill.name)
                                     .font(.body.weight(.medium))
                                     .foregroundStyle(MetaSelfStyle.ink)
@@ -147,72 +221,66 @@ struct DotsScreen: View {
         }
     }
 
-    // MARK: - Top Identity Bar
+    // MARK: - Floating Centered Header
 
-    private var topIdentityBar: some View {
-        HStack(spacing: 12) {
+    private var floatingTopHeader: some View {
+        ZStack(alignment: .top) {
+            // Soft progressive fade behind avatar
+            LinearGradient(
+                colors: [
+                    canvasBg.opacity(0.92),
+                    canvasBg.opacity(0.68),
+                    canvasBg.opacity(0.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 108)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 activeSheet = .overview
             } label: {
-                HStack(spacing: 10) {
-                    DotAvatarView(profile: profile, size: 38, showStatus: true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Text(profile.name)
-                                .font(.headline.weight(.bold))
-                                .foregroundStyle(MetaSelfStyle.ink)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(MetaSelfStyle.muted)
-                        }
-                        if profile.status == "working" {
-                            Text("运行中")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(MetaSelfStyle.amber)
-                        } else if !store.pendingApprovals.isEmpty {
-                            Text("待审批 · \(store.pendingApprovals.count)")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(MetaSelfStyle.hardwareRed)
-                        }
-                    }
+                VStack(spacing: -10) {
+                    DotAvatarView(profile: profile, size: 54, showStatus: true, animateIdle: true)
+                        .zIndex(1)
+                    Text(profile.name)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .stroke(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 0.6)
+                        )
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.08), radius: 8, y: 3)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .padding(.top, 2)
             .accessibilityIdentifier("dot-header-profile")
-
-            Spacer()
-
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                activeSheet = .activity
-            } label: {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(MetaSelfStyle.ink)
-                    .frame(width: 36, height: 36)
-                    .background(MetaSelfStyle.surface, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("动态")
-
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                activeSheet = .customize
-            } label: {
-                Image(systemName: "pencil")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(MetaSelfStyle.ink)
-                    .frame(width: 36, height: 36)
-                    .background(MetaSelfStyle.surface, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("定制形象")
         }
-        .padding(.horizontal, HomeStyle.gutter)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func shouldShowTimestamp(prev: DotMessage?, current: DotMessage) -> Bool {
+        guard let prev else { return true }
+        return current.createdAt.timeIntervalSince(prev.createdAt) >= 15 * 60
+    }
+
+    private func formatTimestamp(_ date: Date) -> String {
+        let cal = Calendar.current
+        let tf = DateFormatter()
+        tf.dateFormat = "HH:mm"
+        if cal.isDateInToday(date) { return "今天 \(tf.string(from: date))" }
+        if cal.isDateInYesterday(date) { return "昨天 \(tf.string(from: date))" }
+        let df = DateFormatter()
+        df.dateFormat = "M月d日 HH:mm"
+        return df.string(from: date)
     }
 
     private var pendingApprovalBanner: some View {
@@ -237,22 +305,48 @@ struct DotsScreen: View {
         .buttonStyle(.plain)
     }
 
+    private func errorBanner(_ message: String) -> some View {
+        let isAuthError = message.contains("登录") || message.contains("401") || message.contains("失效")
+        return HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.subheadline)
+                .foregroundStyle(MetaSelfStyle.hardwareRed)
+            Text(message)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(MetaSelfStyle.ink)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if isAuthError {
+                Button("重新登录") {
+                    store.lastError = nil
+                    Task { await session.signOut() }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(chatBlue, in: Capsule())
+                .buttonStyle(.plain)
+            }
+            Button {
+                store.lastError = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption)
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.rowRadius, ambientGlow: MetaSelfStyle.hardwareRed, isElevated: false)
+    }
+
     // MARK: - Empty Hero
 
     private var emptyHero: some View {
-        VStack(spacing: 24) {
-            Button {
-                activeSheet = .customize
-            } label: {
-                VStack(spacing: 12) {
-                    DotAvatarView(profile: profile, size: 88, showStatus: false)
-                    Text(profile.name)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(MetaSelfStyle.ink)
-                }
-            }
-            .buttonStyle(.plain)
-
+        VStack(spacing: 22) {
             let skills = Array(store.workspace.skills.filter(\.enabled).prefix(4))
             if !skills.isEmpty {
                 VStack(spacing: 10) {
@@ -264,7 +358,7 @@ struct DotsScreen: View {
                             HStack(spacing: 12) {
                                 Image(systemName: "bolt.fill")
                                     .font(.subheadline)
-                                    .foregroundStyle(accent)
+                                    .foregroundStyle(chatBlue)
                                 Text(skill.name)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(MetaSelfStyle.ink)
@@ -276,7 +370,7 @@ struct DotsScreen: View {
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
-                            .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.rowRadius, isElevated: false)
+                            .background(assistantBubbleBg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -286,45 +380,50 @@ struct DotsScreen: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - Stream Cards
+    // MARK: - Stream Cards (iMessage / ChatGPT Dots Bubbles)
 
     @ViewBuilder
     private func messageRow(_ msg: DotMessage) -> some View {
         if msg.kind == "approval", let approval = store.approval(for: msg.approvalId) {
             inlineApprovalCard(approval, targetCard: msg.targetCard)
         } else if msg.kind == "activity" {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: msg.content.contains("失败") ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(msg.content.contains("失败") ? MetaSelfStyle.hardwareRed : MetaSelfStyle.mint)
+                    .font(.subheadline)
+                    .foregroundStyle(msg.content.contains("失败") ? MetaSelfStyle.hardwareRed : chatBlue)
                 Text(msg.content)
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline)
                     .foregroundStyle(MetaSelfStyle.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.rowRadius, isElevated: false)
+            .padding(.vertical, 9)
+            .background(assistantBubbleBg, in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else if msg.role == "user" {
-            HStack {
-                Spacer(minLength: 48)
-                HStack(alignment: .bottom, spacing: 6) {
+            VStack(alignment: .trailing, spacing: 3) {
+                HStack {
+                    Spacer(minLength: 56)
                     Text(msg.content)
-                        .font(.body)
-                        .foregroundStyle(MetaSelfStyle.onAccent)
-                    if msg.pendingSync == true {
-                        Image(systemName: "clock")
-                            .font(.caption2)
-                            .foregroundStyle(MetaSelfStyle.onAccent.opacity(0.7))
-                    }
+                        .font(.system(size: 17))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(chatBlue, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(MetaSelfStyle.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                if msg.id == lastUserMessageId {
+                    let receipt: String = {
+                        if hasReplyAfterLastUser || (store.isSending && msg.pendingSync != true) { return "已读" }
+                        if store.isSending { return "已送达" }
+                        return msg.pendingSync == true ? "已送达" : "已读"
+                    }()
+                    Text(receipt)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color(UIColor.secondaryLabel))
+                        .padding(.trailing, 4)
+                }
             }
         } else {
-            HStack(alignment: .top, spacing: 10) {
-                DotAvatarView(profile: profile, size: 28)
-                    .padding(.top, 2)
+            HStack {
                 VStack(alignment: .leading, spacing: 8) {
                     if !msg.toolSteps.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -332,17 +431,15 @@ struct DotsScreen: View {
                                 ForEach(Array(Set(msg.toolSteps)).sorted(), id: \.self) { step in
                                     Text(step)
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(accent)
+                                        .foregroundStyle(chatBlue)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
-                                        .background(accent.opacity(0.12), in: Capsule())
+                                        .background(chatBlue.opacity(0.12), in: Capsule())
                                 }
                             }
                         }
                     }
-                    Text(msg.content)
-                        .font(.body)
-                        .foregroundStyle(MetaSelfStyle.ink)
+                    DotMarkdownView(markdown: msg.content)
                         .fixedSize(horizontal: false, vertical: true)
                     if let raw = msg.targetCard, let card = PrivacyCard(rawValue: raw), session.isCardVisible(card) {
                         NavigationLink {
@@ -350,26 +447,22 @@ struct DotsScreen: View {
                                 .toolbar(.visible, for: .navigationBar)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: card.symbol)
-                                    .font(.caption)
-                                Text(card.title)
-                                    .font(.caption.weight(.semibold))
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2)
+                                Image(systemName: card.symbol).font(.caption)
+                                Text(card.title).font(.caption.weight(.semibold))
+                                Image(systemName: "chevron.right").font(.caption2)
                             }
-                            .foregroundStyle(card.accentColor)
+                            .foregroundStyle(chatBlue)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(card.accentColor.opacity(0.12), in: Capsule())
+                            .padding(.vertical, 5)
+                            .background(chatBlue.opacity(0.12), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .tactileSurface(MetaSelfStyle.surface, radius: 18, isElevated: false)
-                Spacer(minLength: 20)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .background(assistantBubbleBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                Spacer(minLength: 48)
             }
         }
     }
@@ -403,10 +496,10 @@ struct DotsScreen: View {
                     } label: {
                         Text("批准")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(MetaSelfStyle.onAccent)
+                            .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
-                            .background(MetaSelfStyle.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(chatBlue, in: Capsule())
                     }
                     .buttonStyle(.plain)
 
@@ -419,19 +512,15 @@ struct DotsScreen: View {
                             .foregroundStyle(MetaSelfStyle.ink)
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
-                            .tactileRecessed(radius: 12)
+                            .background(colorScheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.06), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-        .padding(14)
-        .tactileSurface(
-            MetaSelfStyle.surface,
-            radius: HomeStyle.canvasRadius,
-            ambientGlow: approval.status == "pending" ? MetaSelfStyle.hardwareRed : accent,
-            isElevated: false
-        )
+        .padding(15)
+        .background(assistantBubbleBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.trailing, 32)
     }
 
     private func pulseCard(_ pulse: TodayPulseCard) -> some View {
@@ -441,15 +530,12 @@ struct DotsScreen: View {
                 target.destinationView(scope: scope)
                     .toolbar(.visible, for: .navigationBar)
             } label: {
-                HStack(spacing: 12) {
-                    DotAvatarView(profile: profile, size: 28)
-                    Text(pulse.title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(MetaSelfStyle.ink)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
+                Text(pulse.title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(MetaSelfStyle.ink)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -460,8 +546,8 @@ struct DotsScreen: View {
                 } label: {
                     Image(systemName: "hand.thumbsup")
                         .font(.caption)
-                        .foregroundStyle(MetaSelfStyle.mint)
-                        .frame(width: 32, height: 32)
+                        .foregroundStyle(chatBlue)
+                        .frame(width: 30, height: 30)
                 }
                 .buttonStyle(.plain)
 
@@ -472,78 +558,122 @@ struct DotsScreen: View {
                     Image(systemName: "xmark")
                         .font(.caption)
                         .foregroundStyle(MetaSelfStyle.secondary)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 30, height: 30)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .tactileSurface(MetaSelfStyle.surface, radius: HomeStyle.rowRadius, ambientGlow: accent, isElevated: false)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .background(assistantBubbleBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.trailing, 32)
     }
 
-    private var workingBubble: some View {
-        HStack(spacing: 10) {
-            DotAvatarView(profile: profile, size: 28)
-            ProgressView()
-                .tint(accent)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .tactileSurface(MetaSelfStyle.surface, radius: 18, isElevated: false)
-            Spacer()
-        }
-    }
+    // MARK: - Floating Glass Pill Composer
 
-    // MARK: - Composer
-
-    private var composerBar: some View {
-        let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !store.isSending
+    private var floatingComposerBar: some View {
+        let hasText = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let canSend = hasText && !store.isSending
         return HStack(alignment: .bottom, spacing: 8) {
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 showingSkillPicker = true
             } label: {
-                Image(systemName: "bolt.fill")
-                    .font(.body)
-                    .foregroundStyle(accent)
-                    .frame(width: 36, height: 36)
-                    .background(MetaSelfStyle.surface, in: Circle())
+                Image(systemName: "plus")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(MetaSelfStyle.ink)
+                    .frame(width: 34, height: 34)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("运行技能")
 
-            TextField("给 \(profile.name) 发消息...", text: $draft, axis: .vertical)
+            TextField("给 \(profile.name) 发消息", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
-                .font(.body)
+                .font(.system(size: 17))
+                .tint(chatBlue)
                 .focused($composerFocused)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(MetaSelfStyle.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(MetaSelfStyle.border, lineWidth: 0.75)
-                )
+                .padding(.vertical, 6)
 
-            Button {
-                let text = draft
-                draft = ""
-                composerFocused = false
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                Task { await store.sendMessage(text, session: session) }
-            } label: {
-                Image(systemName: "arrow.up")
-                    .font(.body.weight(.bold))
-                    .foregroundStyle(canSend ? MetaSelfStyle.onAccent : MetaSelfStyle.muted)
-                    .frame(width: 36, height: 36)
-                    .background(canSend ? MetaSelfStyle.accent : MetaSelfStyle.surfaceRecessed, in: Circle())
+            if hasText {
+                Button {
+                    let text = draft
+                    draft = ""
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    Task { await store.sendMessage(text, session: session) }
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(chatBlue, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .transition(.scale(scale: 0.4).combined(with: .opacity))
+                .accessibilityLabel("发送")
             }
-            .buttonStyle(.plain)
-            .disabled(!canSend)
-            .accessibilityLabel("发送")
         }
-        .padding(.horizontal, HomeStyle.gutter)
-        .padding(.vertical, 10)
-        .background(MetaSelfStyle.background)
+        .padding(.leading, 10)
+        .padding(.trailing, 10)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10), lineWidth: 0.7)
+        )
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.06), radius: 10, y: 3)
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+        .animation(.spring(response: 0.25, dampingFraction: 0.78), value: hasText)
+    }
+}
+
+private struct DotTypingBubble: View {
+    let bubbleBg: Color
+    private let emojis = ["💬", "🤖", "✨"]
+    @State private var emojiIndex = 0
+    @State private var phase = 0
+
+    var body: some View {
+        HStack {
+            HStack(spacing: 10) {
+                Text(emojis[emojiIndex])
+                    .font(.system(size: 17))
+                    .id(emojiIndex)
+                    .transition(.scale(scale: 0.7).combined(with: .opacity))
+
+                HStack(spacing: 5) {
+                    ForEach(0..<3, id: \.self) { idx in
+                        Circle()
+                            .fill(Color(UIColor.tertiaryLabel))
+                            .frame(width: 7.5, height: 7.5)
+                            .scaleEffect(phase == idx ? 1.25 : 0.85)
+                            .opacity(phase == idx ? 1.0 : 0.45)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(bubbleBg, in: Capsule())
+            Spacer()
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(320))
+                withAnimation(.easeInOut(duration: 0.26)) {
+                    phase = (phase + 1) % 3
+                }
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.8))
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    emojiIndex = (emojiIndex + 1) % emojis.count
+                }
+            }
+        }
     }
 }
 
@@ -721,14 +851,15 @@ private struct DotCustomizeView: View {
                                     .frame(width: 34, height: 34)
                                     .overlay(
                                         Circle()
-                                            .stroke(MetaSelfStyle.ink, lineWidth: selected ? 2.5 : 0)
-                                            .padding(-3)
+                                            .stroke(selected ? MetaSelfStyle.ink : MetaSelfStyle.border, lineWidth: selected ? 2.5 : 0.8)
+                                            .padding(selected ? -3 : 0)
                                     )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.borderless)
                             .padding(.vertical, 6)
                         }
                     }
+                    .padding(.horizontal, 4)
                 }
             }
             .metaselfRowSurface()
@@ -769,7 +900,7 @@ private struct DotCustomizeView: View {
                             .padding(.vertical, 8)
                             .background(isSelected ? MetaSelfStyle.accent : MetaSelfStyle.surfaceRecessed, in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderless)
                 }
             }
             .padding(.vertical, 4)

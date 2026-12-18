@@ -60,18 +60,13 @@ private struct HomeTabs: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            NavigationStack { TodayScreen(scope: scope) }
-                .tag(5)
-                .tabItem { Label("今天", systemImage: "sun.horizon") }
-            NavigationStack { DotsScreen(scope: scope) }
-                .tag(6)
-                .tabItem { Label("Dots", image: "DotsTabIcon") }
-            if showsBoard {
-              NavigationStack { AnnualPlanScreen().metaselfSurface() }
-                .tag(0)
-                .tabItem { Label("看板", systemImage: "rectangle.grid.1x2") }
-            }
             if session.navigationMode == .attention {
+                NavigationStack { TodayScreen(scope: scope) }
+                    .tag(5)
+                    .tabItem { Label("今天", systemImage: "sun.horizon") }
+                NavigationStack { DotsScreen(scope: scope) }
+                    .tag(6)
+                    .tabItem { Label("Dots", image: "DotsTabIcon") }
                 NavigationStack { AttentionHubScreen(scope: scope) }
                     .tag(10)
                     .tabItem { Label("高频", systemImage: "bolt") }
@@ -94,6 +89,11 @@ private struct HomeTabs: View {
         }
         .tint(MetaSelfStyle.accent)
         .onAppear {
+            if session.navigationMode == .domain && [5, 6, 10].contains(selectedTab) {
+                selectedTab = 1
+            } else if session.navigationMode == .attention && [1, 2, 3].contains(selectedTab) {
+                selectedTab = 5
+            }
             let telemetry = TelemetryStore.shared(for: scope)
             telemetry.track(category: "lifecycle", name: "app.launch", module: "app")
             telemetry.markForeground()
@@ -119,7 +119,7 @@ private struct HomeTabs: View {
             )
             if mode == .attention && [1, 2, 3].contains(selectedTab) {
                 selectedTab = 10
-            } else if mode == .domain && selectedTab == 10 {
+            } else if mode == .domain && [5, 6, 10].contains(selectedTab) {
                 selectedTab = 3
             }
         }
@@ -140,6 +140,8 @@ private struct HomeTabs: View {
             if online {
                 await session.synchronize()
                 await telemetry.flush(session: session)
+                await WorkDailyLogStore.shared(for: scope).sync(session: session)
+                await LocalDocumentsSync.syncAll(scope: scope, session: session)
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -150,10 +152,18 @@ private struct HomeTabs: View {
                     Task {
                         await session.synchronize()
                         await telemetry.flush(session: session)
+                        await WorkDailyLogStore.shared(for: scope).sync(session: session)
+                        await LocalDocumentsSync.syncAll(scope: scope, session: session)
                     }
                 }
             } else if phase == .background {
                 telemetry.markBackground()
+                if session.isNetworkAvailable {
+                    Task {
+                        await WorkDailyLogStore.shared(for: scope).sync(session: session)
+                        await LocalDocumentsSync.syncAll(scope: scope, session: session)
+                    }
+                }
             }
         }
         .task { await music.loadLibrary() }

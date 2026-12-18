@@ -329,7 +329,7 @@ struct KitchenDetailScreen: View {
                     .foregroundStyle(MetaSelfStyle.amber)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .tactileRecessed(radius: 12)
+                    .kitchenSubSurface(tint: MetaSelfStyle.amber, radius: 12)
                     .accessibilityIdentifier("kitchen-recipe-duration")
             }
             Text(kind.groupTitle(entry.group))
@@ -337,7 +337,7 @@ struct KitchenDetailScreen: View {
                 .foregroundStyle(entry.group.difficultyColor)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .tactileRecessed(radius: 12)
+                .kitchenSubSurface(tint: entry.group.difficultyColor, radius: 12)
         }
     }
 
@@ -356,7 +356,7 @@ struct KitchenDetailScreen: View {
                                 .foregroundStyle(MetaSelfStyle.amber)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .tactileRecessed(radius: 7)
+                                .kitchenSubSurface(tint: MetaSelfStyle.amber, radius: 7)
                                 .accessibilityHidden(true)
 
                             Text("\(index + 1). \(title)")
@@ -379,7 +379,7 @@ struct KitchenDetailScreen: View {
                         }
                         .padding(13)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .tactileRecessed(radius: 14)
+                        .kitchenSubSurface(tint: MetaSelfStyle.mint, radius: 14)
                     }
                 }
             }
@@ -468,7 +468,7 @@ private struct KitchenTile: View {
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .padding(12)
-        .tactileRecessed(radius: 15)
+        .kitchenSubSurface(tint: color, radius: 15)
         .accessibilityElement(children: .combine)
     }
 }
@@ -479,17 +479,6 @@ private struct KitchenEntryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if quickStart, entry.name == "冷冻红油抄手" {
-                Image("KitchenWontonsCover")
-                    .resizable().scaledToFill()
-                    .frame(width: 74, height: 54)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                    }
-                    .accessibilityHidden(true)
-            }
             VStack(alignment: .leading, spacing: 5) {
                 Text(entry.name)
                     .font(quickStart ? .headline : .subheadline.weight(.semibold))
@@ -505,10 +494,41 @@ private struct KitchenEntryRow: View {
             Spacer(minLength: 4)
             TactileChevronBadge()
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
         .frame(minHeight: 52)
-        .tactileRecessed(radius: 15)
+        .kitchenSubSurface(tint: quickStart ? MetaSelfStyle.coral : entry.kind.accentColor, radius: 15)
+    }
+}
+
+private struct KitchenSubSurfaceModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let tint: Color
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        if colorScheme == .dark {
+            content.tactileRecessed(radius: radius)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            content
+                .background(
+                    ZStack {
+                        Color.white
+                        tint.opacity(0.055)
+                    }
+                    .clipShape(shape)
+                )
+                .overlay {
+                    shape.strokeBorder(tint.opacity(0.16), lineWidth: 0.9)
+                }
+        }
+    }
+}
+
+private extension View {
+    func kitchenSubSurface(tint: Color, radius: CGFloat) -> some View {
+        modifier(KitchenSubSurfaceModifier(tint: tint, radius: radius))
     }
 }
 

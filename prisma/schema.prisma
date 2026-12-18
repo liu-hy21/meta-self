@@ -153,6 +153,7 @@ model User {
   opsEvents             OpsEvent[]
   opsAlerts             OpsAlert[]
   opsNotes              OpsNote[]
+  userJsonDocuments     UserJsonDocument[]
   relationProfile       RelationProfile?
   relationInfoLogs      RelationInfoLog[]
   relationChatArchives  RelationChatArchive[]
@@ -1056,6 +1057,10 @@ model RelationPerson {
   major           String?                @db.Text
   company         String?                @db.Text
   jobTitle        String?                @db.Text
+  phone           String?                @db.VarChar(191)
+  douyin          String?                @db.VarChar(191)
+  xiaohongshu     String?                @db.VarChar(191)
+  weibo           String?                @db.VarChar(191)
   note            String?                @db.Text
   createdAt       DateTime               @default(now())
   kinds           RelationPersonKind[]
@@ -1554,4 +1559,14 @@ model OpsNote {
   updatedAt DateTime @updatedAt
 
   @@index([userId, createdAt])
+}
+
+model UserJsonDocument {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  docKey    String   @db.VarChar(60)
+  payload   Json
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, docKey])
 }

@@ -5,6 +5,8 @@
 	objectVersion = 60;
 	objects = {
 /* Begin PBXBuildFile section */
+		910000000000000000000001 /* MetaSelfWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 920000000000000000000001 /* MetaSelfWidgets.swift */; };
+		910000000000000000000002 /* MetaSelfWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 920000000000000000000003 /* MetaSelfWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F20000000000000000000001 /* TodayScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001; };
 		F20000000000000000000002 /* TodayForecast.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002; };
 		F20000000000000000000003 /* TodayEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000003; };
@@ -96,13 +98,32 @@
 		F2000000000000000000002A /* DotsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002A; };
 		F2000000000000000000002B /* TelemetryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002B; };
 		F2000000000000000000002C /* OpsCenterScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002C; };
+		F2000000000000000000002D /* DotMarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002D; };
+		F2000000000000000000002E /* LocalDocumentsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000000000000000000002E; };
 		D2000000000000000000001D /* OutfitGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000001D; };
 		D2000000000000000000001E /* OutfitGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000001E; };
 		D2000000000000000000001F /* WardrobeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3000000000000000000001F; };
 		D20000000000000000000020 /* WardrobeImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000020; };
 /* End PBXBuildFile section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		950000000000000000000004 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				910000000000000000000002 /* MetaSelfWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		920000000000000000000001 /* MetaSelfWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaSelfWidgets.swift; sourceTree = "<group>"; };
+		920000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		920000000000000000000003 /* MetaSelfWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MetaSelfWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F30000000000000000000001 /* TodayScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayScreen.swift; sourceTree = "<group>"; };
 		F30000000000000000000002 /* TodayForecast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayForecast.swift; sourceTree = "<group>"; };
 		F30000000000000000000003 /* TodayEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayEngine.swift; sourceTree = "<group>"; };
@@ -196,6 +217,8 @@
 		F3000000000000000000002A /* DotsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotsScreen.swift; sourceTree = "<group>"; };
 		F3000000000000000000002B /* TelemetryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryStore.swift; sourceTree = "<group>"; };
 		F3000000000000000000002C /* OpsCenterScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpsCenterScreen.swift; sourceTree = "<group>"; };
+		F3000000000000000000002D /* DotMarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotMarkdownView.swift; sourceTree = "<group>"; };
+		F3000000000000000000002E /* LocalDocumentsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalDocumentsSync.swift; sourceTree = "<group>"; };
 		D3000000000000000000001D /* OutfitGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitGuideView.swift; sourceTree = "<group>"; };
 		D3000000000000000000001E /* OutfitGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitGuide.swift; sourceTree = "<group>"; };
 		D3000000000000000000001F /* WardrobeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WardrobeScreen.swift; sourceTree = "<group>"; };
@@ -203,6 +226,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		950000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C40000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C20000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
 		A40000000000000000000001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
@@ -213,9 +243,18 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		930000000000000000000001 /* MetaSelfWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				920000000000000000000001 /* MetaSelfWidgets.swift */,
+				920000000000000000000002 /* Info.plist */,
+			);
+			path = MetaSelfWidgets;
+			sourceTree = "<group>";
+		};
 		A50000000000000000000001 = {
 			isa = PBXGroup;
-			children = (A50000000000000000000002 /* MetaSelfApp */, B50000000000000000000001 /* MetaSelfAppUITests */, A50000000000000000000006 /* Products */, );
+			children = (A50000000000000000000002 /* MetaSelfApp */, B50000000000000000000001 /* MetaSelfAppUITests */, A50000000000000000000006 /* Products */, 930000000000000000000001 /* MetaSelfWidgets */, );
 			sourceTree = "<group>";
 		};
 		A50000000000000000000002 /* MetaSelfApp */ = {
@@ -249,13 +288,13 @@
 		};
 		A50000000000000000000005 /* Features */ = {
 			isa = PBXGroup;
-			children = (F30000000000000000000001 /* TodayScreen.swift */, F30000000000000000000002 /* TodayForecast.swift */, F30000000000000000000003 /* TodayEngine.swift */, F30000000000000000000004 /* TodaySimulatorChecks.swift */, A30000000000000000000006 /* AccountScreens.swift */, A30000000000000000000007 /* AnnualPlanScreen.swift */, A3000000000000000000000A /* FamilyScreen.swift */, A3000000000000000000000B /* BodyScreen.swift */, A3000000000000000000000C /* RelationScreen.swift */, A3000000000000000000000D /* PlayPlacesScreen.swift */, A30000000000000000000015 /* FinanceScreen.swift */, D30000000000000000000010 /* FinanceDetailViews.swift */, D30000000000000000000016 /* FinanceLedgerAnalytics.swift */, D30000000000000000000015 /* FinanceLedgerEditor.swift */, D30000000000000000000014 /* FinanceLedgerScreen.swift */, A30000000000000000000014 /* PlayVideoScreen.swift */, A30000000000000000000013 /* PlayEditors.swift */, A30000000000000000000012 /* PlayCommerceScreen.swift */, A30000000000000000000011 /* EnglishTravelScreen.swift */, A30000000000000000000010 /* PlayHubScreen.swift */, D30000000000000000000013 /* PlayWorkflowScreen.swift */, D3000000000000000000001D /* OutfitGuideView.swift */, D3000000000000000000001F /* WardrobeScreen.swift */, D30000000000000000000020 /* WardrobeImportSheet.swift */, D3000000000000000000001E /* OutfitGuide.swift */, D3000000000000000000000C /* PlayQuotesScreen.swift */, D30000000000000000000012 /* PlaySavedPlaceEditor.swift */, D30000000000000000000011 /* PlaySavedPlacesScreen.swift */, D3000000000000000000000D /* BodyReimbursementsScreen.swift */, D3000000000000000000000E /* HouseholdAssetsScreen.swift */, A30000000000000000000026 /* RelationPersonaScreen.swift */, A3000000000000000000002A /* FamilyChoresSupportScreens.swift */, D30000000000000000000008 /* ChoresDashboardViews.swift */, A30000000000000000000029 /* KitchenWorkspaceScreen.swift */, D30000000000000000000007 /* KitchenDashboardViews.swift */, A30000000000000000000028 /* LibraryScreen.swift */, A30000000000000000000025 /* RelationAnalysisScreens.swift */, A30000000000000000000024 /* RelationPersonScreen.swift */, A30000000000000000000023 /* RelationWorkspaceScreen.swift */, A30000000000000000000022 /* WorkWorkspaceScreen.swift */, D30000000000000000000009 /* WorkAssetsScreen.swift */, D3000000000000000000002A /* DigitalAssetsScreen.swift */, D3000000000000000000002B /* WardrobeStudioModels.swift */, D3000000000000000000002C /* WardrobeColorHarmony.swift */, D3000000000000000000002D /* WardrobeFittingEngine.swift */, D3000000000000000000002E /* WardrobeReferenceSeed.swift */, D3000000000000000000002F /* WardrobeItemEditorSheet.swift */, D30000000000000000000030 /* WardrobeFittingView.swift */, D30000000000000000000031 /* WardrobeOutfitsView.swift */, D30000000000000000000032 /* WardrobeStyleNotesView.swift */, D3000000000000000000000A /* ImportedPhotoFile.swift */, D3000000000000000000000F /* PhotoViewer.swift */, D3000000000000000000000B /* WorkCredentialGallery.swift */, D30000000000000000000018 /* IdeaAssetEditor.swift */, D3000000000000000000001A /* GiftCover.swift */, F30000000000000000000011 /* HomeTwinModels.swift */, F30000000000000000000012 /* HomeTwinStore.swift */, F30000000000000000000013 /* HomeTwinFloorPlanView.swift */, F30000000000000000000014 /* HomeTwin3DView.swift */, F30000000000000000000015 /* HomeTwinDetailSheets.swift */, F30000000000000000000016 /* MyHomeScreen.swift */, F30000000000000000000021 /* ShowcaseModelsAndStore.swift */, F30000000000000000000022 /* ShowcaseManagementView.swift */, F30000000000000000000023 /* ShowcaseExperienceView.swift */, F30000000000000000000024 /* WorkDailyLogView.swift */, F30000000000000000000025 /* PlayEventsView.swift */, F30000000000000000000026 /* AttentionHubScreen.swift */, F30000000000000000000027 /* TodayPushSection.swift */, F30000000000000000000028 /* DotsStore.swift */, F30000000000000000000029 /* DotAvatarView.swift */, F3000000000000000000002A /* DotsScreen.swift */, F3000000000000000000002B /* TelemetryStore.swift */, F3000000000000000000002C /* OpsCenterScreen.swift */, D30000000000000000000019 /* FamilyGiftsScreen.swift */, D30000000000000000000017 /* IdeaAssetsScreen.swift */, A30000000000000000000021 /* BodyWorkspaceScreen.swift */, D30000000000000000000006 /* BodyDashboardViews.swift */, A30000000000000000000020 /* MindWorkspaceScreen.swift */, );
+			children = (F30000000000000000000001 /* TodayScreen.swift */, F30000000000000000000002 /* TodayForecast.swift */, F30000000000000000000003 /* TodayEngine.swift */, F30000000000000000000004 /* TodaySimulatorChecks.swift */, A30000000000000000000006 /* AccountScreens.swift */, A30000000000000000000007 /* AnnualPlanScreen.swift */, A3000000000000000000000A /* FamilyScreen.swift */, A3000000000000000000000B /* BodyScreen.swift */, A3000000000000000000000C /* RelationScreen.swift */, A3000000000000000000000D /* PlayPlacesScreen.swift */, A30000000000000000000015 /* FinanceScreen.swift */, D30000000000000000000010 /* FinanceDetailViews.swift */, D30000000000000000000016 /* FinanceLedgerAnalytics.swift */, D30000000000000000000015 /* FinanceLedgerEditor.swift */, D30000000000000000000014 /* FinanceLedgerScreen.swift */, A30000000000000000000014 /* PlayVideoScreen.swift */, A30000000000000000000013 /* PlayEditors.swift */, A30000000000000000000012 /* PlayCommerceScreen.swift */, A30000000000000000000011 /* EnglishTravelScreen.swift */, A30000000000000000000010 /* PlayHubScreen.swift */, D30000000000000000000013 /* PlayWorkflowScreen.swift */, D3000000000000000000001D /* OutfitGuideView.swift */, D3000000000000000000001F /* WardrobeScreen.swift */, D30000000000000000000020 /* WardrobeImportSheet.swift */, D3000000000000000000001E /* OutfitGuide.swift */, D3000000000000000000000C /* PlayQuotesScreen.swift */, D30000000000000000000012 /* PlaySavedPlaceEditor.swift */, D30000000000000000000011 /* PlaySavedPlacesScreen.swift */, D3000000000000000000000D /* BodyReimbursementsScreen.swift */, D3000000000000000000000E /* HouseholdAssetsScreen.swift */, A30000000000000000000026 /* RelationPersonaScreen.swift */, A3000000000000000000002A /* FamilyChoresSupportScreens.swift */, D30000000000000000000008 /* ChoresDashboardViews.swift */, A30000000000000000000029 /* KitchenWorkspaceScreen.swift */, D30000000000000000000007 /* KitchenDashboardViews.swift */, A30000000000000000000028 /* LibraryScreen.swift */, A30000000000000000000025 /* RelationAnalysisScreens.swift */, A30000000000000000000024 /* RelationPersonScreen.swift */, A30000000000000000000023 /* RelationWorkspaceScreen.swift */, A30000000000000000000022 /* WorkWorkspaceScreen.swift */, D30000000000000000000009 /* WorkAssetsScreen.swift */, D3000000000000000000002A /* DigitalAssetsScreen.swift */, D3000000000000000000002B /* WardrobeStudioModels.swift */, D3000000000000000000002C /* WardrobeColorHarmony.swift */, D3000000000000000000002D /* WardrobeFittingEngine.swift */, D3000000000000000000002E /* WardrobeReferenceSeed.swift */, D3000000000000000000002F /* WardrobeItemEditorSheet.swift */, D30000000000000000000030 /* WardrobeFittingView.swift */, D30000000000000000000031 /* WardrobeOutfitsView.swift */, D30000000000000000000032 /* WardrobeStyleNotesView.swift */, D3000000000000000000000A /* ImportedPhotoFile.swift */, D3000000000000000000000F /* PhotoViewer.swift */, D3000000000000000000000B /* WorkCredentialGallery.swift */, D30000000000000000000018 /* IdeaAssetEditor.swift */, D3000000000000000000001A /* GiftCover.swift */, F30000000000000000000011 /* HomeTwinModels.swift */, F30000000000000000000012 /* HomeTwinStore.swift */, F30000000000000000000013 /* HomeTwinFloorPlanView.swift */, F30000000000000000000014 /* HomeTwin3DView.swift */, F30000000000000000000015 /* HomeTwinDetailSheets.swift */, F30000000000000000000016 /* MyHomeScreen.swift */, F30000000000000000000021 /* ShowcaseModelsAndStore.swift */, F30000000000000000000022 /* ShowcaseManagementView.swift */, F30000000000000000000023 /* ShowcaseExperienceView.swift */, F30000000000000000000024 /* WorkDailyLogView.swift */, F30000000000000000000025 /* PlayEventsView.swift */, F30000000000000000000026 /* AttentionHubScreen.swift */, F30000000000000000000027 /* TodayPushSection.swift */, F30000000000000000000028 /* DotsStore.swift */, F30000000000000000000029 /* DotAvatarView.swift */, F3000000000000000000002A /* DotsScreen.swift */, F3000000000000000000002B /* TelemetryStore.swift */, F3000000000000000000002C /* OpsCenterScreen.swift */, F3000000000000000000002D /* DotMarkdownView.swift */, F3000000000000000000002E /* LocalDocumentsSync.swift */, D30000000000000000000019 /* FamilyGiftsScreen.swift */, D30000000000000000000017 /* IdeaAssetsScreen.swift */, A30000000000000000000021 /* BodyWorkspaceScreen.swift */, D30000000000000000000006 /* BodyDashboardViews.swift */, A30000000000000000000020 /* MindWorkspaceScreen.swift */, );
 			path = Features;
 			sourceTree = "<group>";
 		};
 		A50000000000000000000006 /* Products */ = {
 			isa = PBXGroup;
-			children = (A30000000000000000000009 /* MetaSelfApp.app */, B30000000000000000000002 /* MetaSelfAppUITests.xctest */, );
+			children = (A30000000000000000000009 /* MetaSelfApp.app */, 920000000000000000000003 /* MetaSelfWidgets.appex */, B30000000000000000000002 /* MetaSelfAppUITests.xctest */, );
 			name = Products;
 			sourceTree = "<group>";
 		};
@@ -280,12 +319,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		940000000000000000000001 /* MetaSelfWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 960000000000000000000001;
+			buildPhases = (950000000000000000000001 /* Sources */, 950000000000000000000002 /* Frameworks */, );
+			buildRules = ();
+			dependencies = ();
+			name = MetaSelfWidgets;
+			productName = MetaSelfWidgets;
+			productReference = 920000000000000000000003 /* MetaSelfWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		A10000000000000000000002 /* MetaSelfApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A70000000000000000000002;
-			buildPhases = (A40000000000000000000002 /* Sources */, A40000000000000000000001 /* Frameworks */, C40000000000000000000001 /* Resources */, );
+			buildPhases = (A40000000000000000000002 /* Sources */, A40000000000000000000001 /* Frameworks */, C40000000000000000000001 /* Resources */, 950000000000000000000004 /* Embed Foundation Extensions */, );
 			buildRules = ();
-			dependencies = ();
+			dependencies = (970000000000000000000001, );
 			name = MetaSelfApp;
 			packageProductDependencies = (A80000000000000000000002 /* MetaSelfCore */, );
 			productName = MetaSelfApp;
@@ -319,11 +369,19 @@
 			productRefGroup = A50000000000000000000006 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (A10000000000000000000002 /* MetaSelfApp */, B10000000000000000000001 /* MetaSelfAppUITests */, );
+			targets = (A10000000000000000000002 /* MetaSelfApp */, 940000000000000000000001 /* MetaSelfWidgets */, B10000000000000000000001 /* MetaSelfAppUITests */, );
 		};
 /* End PBXProject section */
 
 /* Begin PBXSourcesBuildPhase section */
+		950000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				910000000000000000000001 /* MetaSelfWidgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A40000000000000000000002 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -395,6 +453,8 @@
 				F2000000000000000000002A /* DotsScreen.swift in Sources */,
 				F2000000000000000000002B /* TelemetryStore.swift in Sources */,
 				F2000000000000000000002C /* OpsCenterScreen.swift in Sources */,
+				F2000000000000000000002D /* DotMarkdownView.swift in Sources */,
+				F2000000000000000000002E /* LocalDocumentsSync.swift in Sources */,
 				D20000000000000000000019 /* FamilyGiftsScreen.swift in Sources */,
 				D20000000000000000000017 /* IdeaAssetsScreen.swift in Sources */,
 				D20000000000000000000007 /* KitchenDashboardViews.swift in Sources */,
@@ -431,10 +491,54 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		970000000000000000000001 = {
+			isa = PBXTargetDependency;
+			target = 940000000000000000000001 /* MetaSelfWidgets */;
+		};
 		B90000000000000000000001 = {isa = PBXTargetDependency; target = A10000000000000000000002 /* MetaSelfApp */; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		960000000000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = XYJMMUJCX8;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MetaSelfWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.metaself.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		960000000000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = XYJMMUJCX8;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MetaSelfWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.metaself.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		A60000000000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -526,6 +630,12 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		960000000000000000000001 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (960000000000000000000002 /* Debug */, 960000000000000000000003 /* Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		A70000000000000000000001 = {
 			isa = XCConfigurationList;
 			buildConfigurations = (A60000000000000000000001 /* Debug */, A60000000000000000000002 /* Release */, );

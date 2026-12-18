@@ -160,9 +160,17 @@ private struct PendingBodyExamUpload: Codable {
 extension APIClient {
     public func bodyWorkspace(accessToken: String) async throws -> BodyWorkspaceSnapshot {
         let key = OfflineStore.key(["body", "workspace"], query: [URLQueryItem(name: "offline", value: "1")])
-        if !networkOnly, let bytes = await offlineStore?.read(key) { return try decode(bytes) }
-        return try await send(["body", "workspace"], accessToken: accessToken,
-                              query: networkOnly ? [URLQueryItem(name: "offline", value: "1")] : [])
+        if offlineOnly {
+            if let bytes = await offlineStore?.read(key) { return try decode(bytes) }
+            throw OfflineError.unavailable
+        }
+        do {
+            let query = [URLQueryItem(name: "offline", value: "1")]
+            return try await send(["body", "workspace"], accessToken: accessToken, query: query)
+        } catch {
+            if !networkOnly, let bytes = await offlineStore?.read(key) { return try decode(bytes) }
+            throw error
+        }
     }
 
     public func saveBodyWorkspace(_ change: BodyWorkspaceChange, accessToken: String) async throws {

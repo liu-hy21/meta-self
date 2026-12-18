@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { listTodayPulsesForMobile } from "@/lib/today-pulse";
 
 export const DOT_SHAPES = ["cloud", "pebble", "blob", "star", "clover"] as const;
-export const DOT_COLORS = ["violet", "ink", "amber", "mint", "coral", "dataPink", "info"] as const;
+export const DOT_COLORS = ["cloudWhite", "violet", "ink", "amber", "mint", "coral", "dataPink", "info"] as const;
 export const DOT_EYES = ["happy", "dot", "star", "wink", "calm"] as const;
 export const DOT_ACCESSORIES = ["none", "glasses", "shades", "headphones", "halo"] as const;
 export const DOT_WRITE_POLICIES = ["ask_every_write", "high_risk_only"] as const;
@@ -98,6 +98,11 @@ export interface DotSkillDTO {
 
 const DEFAULT_QUIET_HOURS: DotQuietHours = { enabled: false, startHour: 23, endHour: 8 };
 const DEFAULT_ALLOWED_DOMAINS = [...DOT_DOMAINS];
+export const DEFAULT_DOT_INSTRUCTIONS = [
+  "沟通风格：极简、直奔结论、零客套。",
+  "- 先给结论，不复述问题，不写「好的」「总结如下」「如需更多请告诉我」等套话。",
+  "- 能用 1～3 句话或短列表说清的绝不写长段；除非明确要求展开，否则只给最关键的 Top 3 要点。",
+].join("\n");
 
 const BUILTIN_SKILLS = [
   {
@@ -323,7 +328,7 @@ export async function ensureDotBootstrap(userId: string) {
         color: "violet",
         eyes: "happy",
         accessory: "none",
-        instructions: "",
+        instructions: DEFAULT_DOT_INSTRUCTIONS,
         writePolicy: "ask_every_write",
         quietHoursJson: DEFAULT_QUIET_HOURS as unknown as Prisma.InputJsonValue,
         allowedDomainsJson: DEFAULT_ALLOWED_DOMAINS as unknown as Prisma.InputJsonValue,

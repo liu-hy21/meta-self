@@ -244,6 +244,21 @@ public struct APIClient: Sendable {
         return files
     }
 
+    /// Modules that expose MCP write tools must prefer fresh online data when reachable,
+    /// falling back cleanly to the offline cache only when the network request fails.
+    static func prefersNetworkFirst(_ path: [String]) -> Bool {
+        guard let first = path.first else { return false }
+        if path.last == "archive" || path.contains("photos") || path.contains("image") { return false }
+        switch first {
+        case "body", "mind", "kitchen", "family", "play", "relation",
+             "work", "wardrobe", "today", "dots", "ops",
+             "shopping", "chores", "gifts", "events", "household-assets":
+            return path != ["work", "assets"]
+        default:
+            return false
+        }
+    }
+
     func send<Value: Decodable>(
         _ path: [String], method: String = "GET", body: Data? = nil, contentType: String = "application/json",
         accept: String = "application/json", accessToken: String? = nil, query: [URLQueryItem] = [],
@@ -251,7 +266,8 @@ public struct APIClient: Sendable {
     ) async throws -> Value {
         let key = OfflineStore.key(path, query: query)
         let persist = method == "GET" && path.first != "auth" && path.first != "sync" && path != ["me"]
-        if let offlineStore, !networkOnly {
+        let tryNetworkFirst = persist && !offlineOnly && (networkOnly || Self.prefersNetworkFirst(path))
+        if let offlineStore, !tryNetworkFirst, !networkOnly {
             if persist, let cached = await offlineStore.read(key) {
                 return try decode(cached)
             }
@@ -260,11 +276,23 @@ public struct APIClient: Sendable {
                 return try decode(local)
             }
         }
-        if offlineOnly { throw OfflineError.unavailable }
-        let (bytes, _) = try await perform(
-            path, method: method, body: body, contentType: contentType, accept: accept, accessToken: accessToken,
-            query: query, headers: headers
-        )
+        if offlineOnly {
+            if persist, let cached = await offlineStore?.read(key) { return try decode(cached) }
+            throw OfflineError.unavailable
+        }
+        let bytes: Data
+        do {
+            let (fetched, _) = try await perform(
+                path, method: method, body: body, contentType: contentType, accept: accept, accessToken: accessToken,
+                query: query, headers: headers
+            )
+            bytes = fetched
+        } catch {
+            if persist, !networkOnly, let cached = await offlineStore?.read(key) {
+                return try decode(cached)
+            }
+            throw error
+        }
         let value: Value = try decode(bytes)
         if method != "GET", path.first != "auth", path.first != "sync" {
             await offlineStore?.noteRemoteMutation()

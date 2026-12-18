@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import MetaSelfCore
 import Observation
 import SwiftUI
 
@@ -111,6 +112,40 @@ final class WorkDailyLogStore {
 
     func log(forDateKey key: String) -> WorkDailyLog? {
         logs.first { $0.dateKey == key }
+    }
+
+    private var isSyncing = false
+
+    /// Offline-first merge sync: pushes all local daily logs up to server, then pulls remote-only logs.
+    /// Never overwrites or deletes local logs.
+    func sync(session: AppSession) async {
+        guard !isSyncing, session.isNetworkAvailable else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+
+        // 1. Push every local log up to server (upsert by dateKey)
+        for item in logs {
+            try? await session.authorized { api, token in
+                try await api.upsertWorkDailyLog(dateKey: item.dateKey, content: item.content, accessToken: token)
+            }
+        }
+
+        // 2. Pull remote logs and merge any dateKeys not present locally
+        if let remote = try? await session.authorized({ try await $0.workDailyLogs(accessToken: $1) }) {
+            let localKeys = Set(logs.map(\.dateKey))
+            var changed = false
+            for r in remote where !localKeys.contains(r.dateKey) {
+                logs.append(WorkDailyLog(id: r.id, dateKey: r.dateKey, content: r.content, createdAt: r.createdAt, updatedAt: r.updatedAt))
+                changed = true
+            }
+            if changed {
+                logs = Self.sorted(logs)
+                if let data = try? Self.encoder.encode(logs) {
+                    try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? data.write(to: fileURL, options: .atomic)
+                }
+            }
+        }
     }
 
     func todayLog() -> WorkDailyLog? {

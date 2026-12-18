@@ -115,7 +115,7 @@ struct ShowcaseManagementView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(MetaSelfStyle.ink)
                         .frame(maxWidth: .infinity, minHeight: 38)
-                        .tactileRecessed(radius: 12)
+                        .bodySubSurface(tint: MetaSelfStyle.violet, radius: 12)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("showcase-grid-preview-btn")
@@ -199,7 +199,7 @@ struct ShowcaseManagementView: View {
                             TactileChevronBadge()
                         }
                         .padding(10)
-                        .tactileRecessed(radius: 12)
+                        .bodySubSurface(tint: MetaSelfStyle.violet, radius: 12)
                     }
                     .buttonStyle(.plain)
                 }
@@ -314,7 +314,7 @@ struct ShowcaseManagementView: View {
             }
         }
         .padding(12)
-        .tactileRecessed(radius: 14)
+        .bodySubSurface(tint: MetaSelfStyle.violet, radius: 14)
     }
 
     // MARK: - 4. Creative Toolbox (Copy & BGM)
@@ -346,7 +346,7 @@ struct ShowcaseManagementView: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tactileRecessed(radius: 14)
+                    .bodySubSurface(tint: MetaSelfStyle.violet, radius: 14)
                 }
                 .buttonStyle(MetaSelfHomePressStyle())
                 .accessibilityIdentifier("showcase-open-copies")
@@ -372,7 +372,7 @@ struct ShowcaseManagementView: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tactileRecessed(radius: 14)
+                    .bodySubSurface(tint: MetaSelfStyle.violet, radius: 14)
                 }
                 .buttonStyle(MetaSelfHomePressStyle())
                 .accessibilityIdentifier("showcase-open-music")
@@ -704,7 +704,7 @@ private struct ShowcaseCopyLibrarySheet: View {
                         .pickerStyle(.segmented)
                         TextField("输入新文案 / 钩子 / 单身信号", text: $newText, axis: .vertical)
                             .padding(10)
-                            .tactileRecessed(radius: 10)
+                            .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
                         Button("加入文案库") {
                             let clean = newText.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !clean.isEmpty else { return }
@@ -745,7 +745,7 @@ private struct ShowcaseCopyLibrarySheet: View {
                                         .foregroundStyle(MetaSelfStyle.ink)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 5)
-                                        .tactileRecessed(radius: 10)
+                                        .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
                                 }
                                 .buttonStyle(.plain)
                                 Spacer()
@@ -786,11 +786,11 @@ private struct ShowcaseMusicLibrarySheet: View {
                     TactileCard(padding: 14, spacing: 8) {
                         TextField("曲名", text: $title)
                             .padding(10)
-                            .tactileRecessed(radius: 10)
+                            .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
                         HStack {
                             TextField("氛围标签", text: $mood)
                                 .padding(10)
-                                .tactileRecessed(radius: 10)
+                                .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
                             Picker("平台", selection: $platform) {
                                 Text("抖音").tag(ShowcasePlatform.douyin)
                                 Text("小红书").tag(ShowcasePlatform.xiaohongshu)
@@ -798,7 +798,7 @@ private struct ShowcaseMusicLibrarySheet: View {
                         }
                         TextField("高潮卡点备注（如 0:36 副歌切空镜）", text: $beatNote)
                             .padding(10)
-                            .tactileRecessed(radius: 10)
+                            .bodySubSurface(tint: MetaSelfStyle.violet, radius: 10)
                         Button("加入 BGM 库") {
                             let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !clean.isEmpty else { return }

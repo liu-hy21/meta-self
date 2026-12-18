@@ -32,11 +32,7 @@ struct PlayWorkflowScreen: View {
                     if showcaseMode == .management {
                         ShowcaseManagementView(store: showcaseStore)
                     } else {
-                        ShowcaseExperienceView(store: showcaseStore) {
-                            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                showcaseMode = .management
-                            }
-                        }
+                        ShowcaseIssuesView(store: showcaseStore)
                     }
                 case .offline:
                     offlineEntry

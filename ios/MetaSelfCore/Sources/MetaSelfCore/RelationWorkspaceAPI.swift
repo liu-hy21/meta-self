@@ -42,6 +42,10 @@ public struct RelationPersonRecord: Decodable, Identifiable, Sendable {
     public let major: String?
     public let company: String?
     public let jobTitle: String?
+    public let phone: String?
+    public let douyin: String?
+    public let xiaohongshu: String?
+    public let weibo: String?
     public let note: String?
     public let recentInteractions: [RelationInteraction]?
 
@@ -71,6 +75,10 @@ public struct RelationPersonRecord: Decodable, Identifiable, Sendable {
             major: nil,
             company: nil,
             jobTitle: nil,
+            phone: nil,
+            douyin: nil,
+            xiaohongshu: nil,
+            weibo: nil,
             note: nil,
             recentInteractions: nil
         )
@@ -357,11 +365,37 @@ public struct RelationPersonaExport: Decodable, Sendable {
 
 extension APIClient {
     public func relationPeople(token: String) async throws -> [RelationPersonRecord] {
-        try await send(["relation", "people"], accessToken: token)
+        if !offlineOnly {
+            var remote = self
+            remote.networkOnly = true
+            do {
+                return try await remote.send(["relation", "people"], accessToken: token)
+            } catch {
+                if let offlineStore, let cached = await offlineStore.read("/relation/people"),
+                   let decoded: [RelationPersonRecord] = try? decode(cached) {
+                    return decoded
+                }
+                throw error
+            }
+        }
+        return try await send(["relation", "people"], accessToken: token)
     }
 
     public func relationPerson(_ id: String, token: String) async throws -> RelationPersonRecord {
-        try await send(relationPath(id), accessToken: token)
+        if !offlineOnly {
+            var remote = self
+            remote.networkOnly = true
+            do {
+                return try await remote.send(relationPath(id), accessToken: token)
+            } catch {
+                if let offlineStore, let cached = await offlineStore.read("/relation/people/\(id)"),
+                   let decoded: RelationPersonRecord = try? decode(cached) {
+                    return decoded
+                }
+                throw error
+            }
+        }
+        return try await send(relationPath(id), accessToken: token)
     }
 
     public func openRelationPhotoWall(named name: String, token: String) async throws -> RelationPersonRecord {
@@ -377,16 +411,20 @@ extension APIClient {
     }
 
     public func saveRelationPerson(_ id: String?, fields: [String: String], kinds: [RelationKind], token: String) async throws -> RelationPersonRecord {
-        var values: [String: Any] = ["name": fields["name"] ?? "", "kinds": kinds.map(\.rawValue)]
+        var values: [String: Any] = ["name": (fields["name"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)]
+        if !kinds.isEmpty {
+            values["kinds"] = kinds.map(\.rawValue)
+        }
         if id != nil {
-            for key in ["birthDate", "zodiac", "mbti", "hometown", "familySituation", "undergraduate", "graduate", "major", "company", "jobTitle"] {
-                values[key] = fields[key].flatMap { $0.isEmpty ? nil : $0 } as Any? ?? NSNull()
+            for key in ["birthDate", "zodiac", "mbti", "hometown", "familySituation", "undergraduate", "graduate", "major", "company", "jobTitle", "phone", "douyin", "xiaohongshu", "weibo", "note"] {
+                let trimmed = fields[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                values[key] = trimmed.isEmpty ? NSNull() : trimmed
             }
             for key in ["heightCm", "weightKg"] {
-                let raw = fields[key] ?? ""
+                let raw = (fields[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 if raw.isEmpty {
                     values[key] = NSNull()
-                } else if let value = Double(raw), value.isFinite {
+                } else if let value = Double(raw), value.isFinite, value > 0 {
                     values[key] = value
                 } else {
                     throw APIError.invalidResponse

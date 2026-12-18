@@ -16,43 +16,92 @@ struct BodyWorkspaceScreen: View {
     @State private var loading = false
     @State private var editor: BodyEditorKind?
     @State private var uploadingExam = false
+    @State private var activeTab = BodyTab.overview
+
+    private enum BodyTab: String, CaseIterable {
+        case overview, sleep, medical, archive
+
+        var title: String {
+            switch self {
+            case .overview: "概览"
+            case .sleep: "睡眠"
+            case .medical: "医疗"
+            case .archive: "档案"
+            }
+        }
+
+        var accent: Color {
+            switch self {
+            case .overview: MetaSelfStyle.mint
+            case .sleep: MetaSelfStyle.info
+            case .medical: MetaSelfStyle.hardwareRed
+            case .archive: MetaSelfStyle.amber
+            }
+        }
+    }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                if !connectivity.isOnline || errorMessage != nil {
-                    BodyDashboardCard {
-                        if !connectivity.isOnline {
-                            Label("离线 · 可查看已下载的记录", systemImage: "wifi.slash")
-                        }
-                        if let errorMessage {
-                            Text(errorMessage).foregroundStyle(MetaSelfStyle.secondary)
-                            if connectivity.isOnline {
-                                Button("重试") { Task { await load() } }
-                                    .buttonStyle(.bordered)
-                                    .disabled(loading)
-                            }
-                        }
-                    }
-                    .font(.subheadline)
-                }
-                if let snapshot {
-                    weightOverview(measures: snapshot.measures)
-                    BodyReadingCards(snapshot: snapshot)
-                    hospitalSection(snapshot.medical)
-                    sleepSection(snapshot.sleep)
-                    examSection(snapshot.exams)
-                    archiveSection(snapshot)
-                } else if loading || (connectivity.isOnline && errorMessage == nil) {
-                    ProgressView("正在载入身体档案")
-                        .frame(maxWidth: .infinity, minHeight: 180)
-                } else {
-                    weightOverview(measures: [])
+        VStack(spacing: 0) {
+            TactileSlidingTabs(
+                options: BodyTab.allCases,
+                selection: activeTab,
+                title: \.title,
+                dotColor: \.accent,
+                identifier: { "body-tab-\($0.rawValue)" },
+                containerIdentifier: "body-workspace-tabs",
+                compact: true
+            ) { next in
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                    activeTab = next
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    if !connectivity.isOnline || errorMessage != nil {
+                        BodyDashboardCard {
+                            if !connectivity.isOnline {
+                                Label("离线 · 可查看已下载的记录", systemImage: "wifi.slash")
+                            }
+                            if let errorMessage {
+                                Text(errorMessage).foregroundStyle(MetaSelfStyle.secondary)
+                                if connectivity.isOnline {
+                                    Button("重试") { Task { await load() } }
+                                        .buttonStyle(.bordered)
+                                        .disabled(loading)
+                                }
+                            }
+                        }
+                        .font(.subheadline)
+                    }
+                    if let snapshot {
+                        switch activeTab {
+                        case .overview:
+                            weightOverview(measures: snapshot.measures)
+                            BodyReadingCards(snapshot: snapshot)
+                        case .sleep:
+                            sleepSection(snapshot.sleep)
+                        case .medical:
+                            hospitalSection(snapshot.medical)
+                            examSection(snapshot.exams)
+                        case .archive:
+                            identityCard(snapshot.identity)
+                            dietCard(snapshot.diet)
+                        }
+                    } else if loading || (connectivity.isOnline && errorMessage == nil) {
+                        ProgressView("正在载入身体档案")
+                            .frame(maxWidth: .infinity, minHeight: 180)
+                    } else {
+                        weightOverview(measures: [])
+                    }
+                }
+                .padding(.horizontal, HomeStyle.gutter)
+                .padding(.top, 6)
+                .padding(.bottom, 32)
+            }
         }
         .metaselfSurface()
         .navigationTitle("身体")
@@ -159,12 +208,12 @@ struct BodyWorkspaceScreen: View {
         BodyDashboardCard(title: "基本信息", symbol: "person.text.rectangle", accent: MetaSelfStyle.amber) {
             if let identity {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    archiveMetricTile("身高", number(identity.heightCm, unit: " cm"))
-                    archiveMetricTile("年龄", age(identity.birthDate))
-                    archiveMetricTile("性别", identity.gender ?? "未填")
-                    archiveMetricTile("血型", identity.bloodType ?? "未填")
+                    archiveMetricTile("身高", number(identity.heightCm, unit: " cm"), tint: MetaSelfStyle.amber)
+                    archiveMetricTile("年龄", age(identity.birthDate), tint: MetaSelfStyle.amber)
+                    archiveMetricTile("性别", identity.gender ?? "未填", tint: MetaSelfStyle.amber)
+                    archiveMetricTile("血型", identity.bloodType ?? "未填", tint: MetaSelfStyle.amber)
                 }
-                archiveMetricTile("生日", identity.birthDate ?? "未填")
+                archiveMetricTile("生日", identity.birthDate ?? "未填", tint: MetaSelfStyle.amber)
             } else {
                 Text("暂无基本信息").font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
             }
@@ -190,7 +239,7 @@ struct BodyWorkspaceScreen: View {
         }
     }
 
-    private func archiveMetricTile(_ label: String, _ value: String) -> some View {
+    private func archiveMetricTile(_ label: String, _ value: String, tint: Color = MetaSelfStyle.mint) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.caption)
@@ -203,7 +252,7 @@ struct BodyWorkspaceScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .tactileRecessed(radius: 12)
+        .bodySubSurface(tint: tint, radius: 12)
     }
 
     private func hospitalSection(_ visits: [BodyMedicalVisit]) -> some View {

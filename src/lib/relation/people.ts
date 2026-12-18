@@ -23,6 +23,10 @@ export type RelationPersonWithArchive = {
   major: string | null;
   company: string | null;
   jobTitle: string | null;
+  phone: string | null;
+  douyin: string | null;
+  xiaohongshu: string | null;
+  weibo: string | null;
   note: string | null;
   kinds: RelationKind[];
   archive: {
@@ -58,6 +62,10 @@ function personView(person: {
   major: string | null;
   company: string | null;
   jobTitle: string | null;
+  phone: string | null;
+  douyin: string | null;
+  xiaohongshu: string | null;
+  weibo: string | null;
   note: string | null;
   kinds: { kind: RelationKind }[];
   archives: {
@@ -93,6 +101,10 @@ function personView(person: {
     major: person.major,
     company: person.company,
     jobTitle: person.jobTitle,
+    phone: person.phone,
+    douyin: person.douyin,
+    xiaohongshu: person.xiaohongshu,
+    weibo: person.weibo,
     note: person.note,
     kinds: person.kinds.map((kind) => kind.kind),
     archive: archive

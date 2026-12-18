@@ -30,6 +30,8 @@ final class DotsStore {
     }
 
     private var profileDirty = false
+    private var profileRevision = 0
+    private var profileSyncTask: Task<Void, Never>?
     private var queuedMessages: [DotMessage] = []
     private var dirtyMemories: Set<String> = []
     private var dirtySkills: Set<String> = []
@@ -188,7 +190,9 @@ final class DotsStore {
             mergeRemote(remote)
             lastError = nil
         } catch {
-            // Offline or DB not yet migrated: silently keep local data intact
+            if session.isNetworkAvailable {
+                lastError = appErrorMessage(error)
+            }
         }
     }
 
@@ -239,9 +243,14 @@ final class DotsStore {
         next.updatedAt = Date()
         workspace.profile = next
         profileDirty = true
+        profileRevision += 1
+        let expectedRevision = profileRevision
         persist()
 
-        Task {
+        profileSyncTask?.cancel()
+        profileSyncTask = Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
             let patch = DotProfilePatch(
                 name: next.name,
                 shape: next.shape,
@@ -253,7 +262,8 @@ final class DotsStore {
                 quietHours: next.quietHours,
                 allowedDomains: next.allowedDomains
             )
-            if let synced = try? await session.authorized({ try await $0.updateDotProfile(patch, accessToken: $1) }) {
+            if let synced = try? await session.authorized({ try await $0.updateDotProfile(patch, accessToken: $1) }),
+               self.profileRevision == expectedRevision {
                 workspace.profile = synced
                 profileDirty = false
                 persist()
@@ -296,8 +306,11 @@ final class DotsStore {
             }
             queuedMessages.removeAll { ($0.clientId ?? $0.id) == clientId }
             mergeRemote(remote)
+            lastError = nil
         } catch {
-            // Keep locally queued for offline-first sync
+            if session.isNetworkAvailable {
+                lastError = appErrorMessage(error)
+            }
         }
     }
 
@@ -334,8 +347,11 @@ final class DotsStore {
                 try await $0.decideDotApproval(id: approval.id, decision: decision, accessToken: $1)
             }
             mergeRemote(remote)
+            lastError = nil
         } catch {
-            // Local status kept
+            if session.isNetworkAvailable {
+                lastError = appErrorMessage(error)
+            }
         }
     }
 

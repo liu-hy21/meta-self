@@ -12,16 +12,19 @@ public struct RelationDirectory: Sendable {
     public let otherPeople: [RelationPersonRecord]
 
     public init(people: [RelationPersonRecord], showsPrivateDetails: Bool) {
-        let primary = people.first { Self.matches($0.name, "BC") }
+        let primary = people.first { Self.matches($0.name, "BC") || Self.matches($0.name, "邵冰婵") }
         self.primary = primary
 
         if showsPrivateDetails {
-            let photoWalls = ["XX", "YY"].map { name in
-                PhotoWall(name: name, person: people.first { Self.matches($0.name, name) })
+            // Only synthesize offline placeholder walls when no remote people have ever been loaded.
+            // Once real characters exist, never resurrect phantom "XX" / "YY" rows after renaming.
+            if people.isEmpty {
+                self.photoWalls = ["XX", "YY"].map { PhotoWall(name: $0, person: nil) }
+                self.otherPeople = []
+            } else {
+                self.photoWalls = []
+                self.otherPeople = people.filter { $0.id != primary?.id }
             }
-            self.photoWalls = photoWalls
-            let namedPersonIDs = Set(photoWalls.compactMap { $0.person?.id })
-            otherPeople = people.filter { $0.id != primary?.id && !namedPersonIDs.contains($0.id) }
         } else {
             photoWalls = []
             otherPeople = []

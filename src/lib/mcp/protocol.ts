@@ -3,7 +3,6 @@ import { METASELF_MCP_CATALOG } from "@/lib/mcp/catalog";
 import {
   addBodyMeasureLog,
   addChoreLog,
-  addFinanceEntry,
   addMindLog,
   addQuote,
   addShoppingItem,
@@ -23,11 +22,12 @@ import {
   upsertWorkDailyLog,
 } from "@/lib/mcp/p0-domains";
 import {
-  addExperienceIdea,
   addGift,
   addHomeDesignExperience,
   addRelationInteraction,
   upsertRelationPerson,
+  upsertShowcaseIssue,
+  upsertShowcaseProfile,
   getHomeTwin,
   getRelationPerson,
   getShowcaseOverview,
@@ -41,6 +41,24 @@ import {
   upsertHouseholdAsset,
   upsertShowcasePost,
 } from "@/lib/mcp/p1-domains";
+import {
+  addBodyInfoLog,
+  addMedicalVisit,
+  addSleepLog,
+  addWorkInfoLog,
+  completeShoppingItem,
+  getBodyProfile,
+  listShoppingItems,
+  listSupportContacts,
+  listTechStack,
+  listWorkInfoLogs,
+  updateBodyDiet,
+  updateBodyProfile,
+  updateBodySleepHabit,
+  updateWardrobeItem,
+  upsertSupportContact,
+  upsertTechStackItem,
+} from "@/lib/mcp/p2-domains";
 import { listTodayPulsesForAgent, pushTodayPulse } from "@/lib/today-pulse";
 import { DOT_MCP_TOOL_NAMES, DOT_MCP_TOOLS, handleDotMcpTool } from "@/lib/mcp/dots";
 import {
@@ -527,12 +545,37 @@ const TOOLS = [
     },
   },
   {
+    name: "list_shopping_items",
+    description: "List family shopping/restock items (optionally including completed items).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        include_completed: { type: "boolean", default: false },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 100 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "add_shopping_item",
     description: "Add an item to the family shopping/restock list (deduplicated by normalized name).",
     inputSchema: {
       type: "object",
       properties: { name: { type: "string" } },
       required: ["name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "complete_shopping_item",
+    description: "Mark a family shopping/restock item as purchased or unpurchased (by id or exact name).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        name: { type: "string" },
+        completed: { type: "boolean", default: true },
+      },
       additionalProperties: false,
     },
   },
@@ -630,6 +673,15 @@ const TOOLS = [
     },
   },
   {
+    name: "get_body_profile",
+    description: "Get complete body workspace: identity profile, diet, sleep habit, recent sleep logs, medical visits, exams/reimbursements metadata, and info logs.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
     name: "add_body_measure_log",
     description: "Record a body measurement entry (weight_kg, body_fat_pct, chest/waist/thigh cm).",
     inputSchema: {
@@ -641,6 +693,91 @@ const TOOLS = [
         chest_cm: { type: "number", nullable: true },
         waist_cm: { type: "number", nullable: true },
         thigh_cm: { type: "number", nullable: true },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_sleep_log",
+    description: "Record a sleep log (sleep_start and wake_time in 24h HH:mm format) visible in the iOS Body -> Sleep tab.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        sleep_start: { type: "string", description: "HH:mm (e.g. 23:30)" },
+        wake_time: { type: "string", description: "HH:mm (e.g. 07:15)" },
+        log_date: { type: "string", description: "YYYY-MM-DD (defaults to today CN)" },
+      },
+      required: ["sleep_start", "wake_time"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_body_info_log",
+    description: "Record a free-text body info log entry (body, diet, sleep, or exam notes).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        written_on: { type: "string", description: "YYYY-MM-DD or ISO timestamp" },
+        body: { type: "string", nullable: true },
+        diet: { type: "string", nullable: true },
+        sleep: { type: "string", nullable: true },
+        exam: { type: "string", nullable: true },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_medical_visit",
+    description: "Record a medical/hospital visit entry (hospital, department, note, visited_on).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        visited_on: { type: "string", description: "YYYY-MM-DD (defaults to today CN)" },
+        hospital: { type: "string", nullable: true },
+        department: { type: "string", nullable: true },
+        note: { type: "string", nullable: true },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_body_profile",
+    description: "Partially update body identity profile (height_cm, birth_date YYYY-MM-DD, gender, blood_type).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        height_cm: { type: "number", nullable: true },
+        birth_date: { type: "string", nullable: true },
+        gender: { type: "string", nullable: true },
+        blood_type: { type: "string", nullable: true },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_body_diet",
+    description: "Partially update body diet habits (protein_foods, fat_foods, carb_foods, vitamin_foods).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        protein_foods: { type: "string", nullable: true },
+        fat_foods: { type: "string", nullable: true },
+        carb_foods: { type: "string", nullable: true },
+        vitamin_foods: { type: "string", nullable: true },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_body_sleep_habit",
+    description: "Partially update typical sleep habit summary (duration_hours, bedtime, wake_time, quality).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        duration_hours: { type: "number", nullable: true },
+        bedtime: { type: "string", nullable: true },
+        wake_time: { type: "string", nullable: true },
+        quality: { type: "string", nullable: true },
       },
       additionalProperties: false,
     },
@@ -693,23 +830,7 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
-  {
-    name: "add_finance_entry",
-    description: "Add a finance ledger entry (amount in CNY yuan; never deletes).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        type: { type: "string", enum: ["INCOME", "EXPENSE", "TRANSFER"] },
-        amount_yuan: { type: "number", minimum: 0.01 },
-        category: { type: "string", enum: ["LIVING", "FOOD", "SHOPPING", "CLOTHING"], nullable: true },
-        day: { type: "string", description: "YYYY-MM-DD (defaults to today)" },
-        remark: { type: "string" },
-        is_salary: { type: "boolean", default: false },
-      },
-      required: ["type", "amount_yuan", "remark"],
-      additionalProperties: false,
-    },
-  },
+  // Finance is strictly READ-ONLY for external Agents (no write or delete tools exposed).
   // --- P1 Assets & Deep Archive Domains (READ + WRITE, NO DELETE; Large Files Metadata-Only) ---
   {
     name: "list_household_assets",
@@ -824,6 +945,10 @@ const TOOLS = [
         major: { type: ["string", "null"] },
         company: { type: ["string", "null"] },
         job_title: { type: ["string", "null"] },
+        phone: { type: ["string", "null"] },
+        douyin: { type: ["string", "null"] },
+        xiaohongshu: { type: ["string", "null"] },
+        weibo: { type: ["string", "null"] },
         note: { type: ["string", "null"] },
       },
       additionalProperties: false,
@@ -945,18 +1070,120 @@ const TOOLS = [
     },
   },
   {
-    name: "add_experience_idea",
-    description: "Add a new high-value lifestyle experience inspiration to the Showcase motivation pool.",
+    name: "upsert_showcase_issue",
+    description: "Create or update a Showcase issue (展示面问题) under open/resolved status (no delete).",
     inputSchema: {
       type: "object",
       properties: {
+        id: { type: "string" },
         title: { type: "string" },
-        category: { type: "string", enum: ["exhibition", "cafe", "nightCity", "sport", "soloHome", "weekend"] },
-        location: { type: "string" },
-        shooting_tip: { type: "string" },
-        hook_tip: { type: "string" },
+        detail: { type: "string" },
+        platform: { type: "string", enum: ["wechat", "xiaohongshu", "douyin"], nullable: true },
+        status: { type: "string", enum: ["open", "resolved"] },
       },
-      required: ["title"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upsert_showcase_profile",
+    description: "Update a Showcase platform profile (nickname, bio, tone_notes) for wechat/xiaohongshu/douyin.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        platform: { type: "string", enum: ["wechat", "xiaohongshu", "douyin"] },
+        nickname: { type: "string" },
+        bio: { type: "string" },
+        tone_notes: { type: "string" },
+      },
+      required: ["platform"],
+      additionalProperties: false,
+    },
+  },
+  // --- P2 Safe Domain Completion (Support, Work Logs/Tech Stack, Wardrobe Metadata) ---
+  {
+    name: "list_support_contacts",
+    description: "List family device customer support contacts (客服).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 100 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upsert_support_contact",
+    description: "Create or update a family device customer support contact (by id or device name).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        device: { type: "string" },
+        contact: { type: "string", nullable: true },
+      },
+      required: ["device"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_work_info_logs",
+    description: "List work reflection info logs (occasion, outcome, next_change).",
+    inputSchema: {
+      type: "object",
+      properties: { limit: { type: "integer", minimum: 1, maximum: 200, default: 50 } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_work_info_log",
+    description: "Add a work reflection info log (occasion, outcome, next_change).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        written_on: { type: "string" },
+        occasion: { type: "string", nullable: true },
+        outcome: { type: "string", nullable: true },
+        next_change: { type: "string", nullable: true },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_tech_stack",
+    description: "List personal tech stack items grouped by status (PROFICIENT/LEARNING/DEPRECATED).",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upsert_tech_stack_item",
+    description: "Create or update a tech stack item by name.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        status: { type: "string", enum: ["PROFICIENT", "LEARNING", "DEPRECATED"] },
+        note: { type: "string", nullable: true },
+      },
+      required: ["name", "status"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_wardrobe_item",
+    description: "Partially update a wardrobe item's metadata (name, category, attributes). Does not modify the image.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        name: { type: "string", nullable: true },
+        category: { type: "string" },
+        attributes: { type: "object" },
+      },
+      required: ["id"],
       additionalProperties: false,
     },
   },
@@ -1297,8 +1524,12 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
             return ok(id, toolJson(await listKitchenEntries(userId, args as never)));
           case "upsert_kitchen_entry":
             return ok(id, toolJson(await upsertKitchenEntry(userId, args as never)));
+          case "list_shopping_items":
+            return ok(id, toolJson(await listShoppingItems(userId, args as never)));
           case "add_shopping_item":
             return ok(id, toolJson(await addShoppingItem(userId, args as never)));
+          case "complete_shopping_item":
+            return ok(id, toolJson(await completeShoppingItem(userId, args as never)));
           case "list_chores":
             return ok(id, toolJson(await listChores(userId, args as never)));
           case "add_chore_log":
@@ -1313,8 +1544,22 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
             return ok(id, toolJson(await listIdeas(userId, args as never)));
           case "list_body_logs":
             return ok(id, toolJson(await listBodyLogs(userId, args as never)));
+          case "get_body_profile":
+            return ok(id, toolJson(await getBodyProfile(userId)));
           case "add_body_measure_log":
             return ok(id, toolJson(await addBodyMeasureLog(userId, args as never)));
+          case "add_sleep_log":
+            return ok(id, toolJson(await addSleepLog(userId, args as never)));
+          case "add_body_info_log":
+            return ok(id, toolJson(await addBodyInfoLog(userId, args as never)));
+          case "add_medical_visit":
+            return ok(id, toolJson(await addMedicalVisit(userId, args as never)));
+          case "update_body_profile":
+            return ok(id, toolJson(await updateBodyProfile(userId, args as never)));
+          case "update_body_diet":
+            return ok(id, toolJson(await updateBodyDiet(userId, args as never)));
+          case "update_body_sleep_habit":
+            return ok(id, toolJson(await updateBodySleepHabit(userId, args as never)));
           case "list_mind_logs":
             return ok(id, toolJson(await listMindLogs(userId, args as never)));
           case "add_mind_log":
@@ -1323,8 +1568,6 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
             return ok(id, toolJson(await getFinanceOverview(userId)));
           case "list_finance_ledger":
             return ok(id, toolJson(await listFinanceLedger(userId, args as never)));
-          case "add_finance_entry":
-            return ok(id, toolJson(await addFinanceEntry(userId, args as never)));
           case "list_household_assets":
             return ok(id, toolJson(await listHouseholdAssets(userId, args as never)));
           case "upsert_household_asset":
@@ -1357,8 +1600,24 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
             return ok(id, toolJson(await getShowcaseOverview(userId)));
           case "upsert_showcase_post":
             return ok(id, toolJson(await upsertShowcasePost(userId, args as never)));
-          case "add_experience_idea":
-            return ok(id, toolJson(await addExperienceIdea(userId, args as never)));
+          case "upsert_showcase_issue":
+            return ok(id, toolJson(await upsertShowcaseIssue(userId, args as never)));
+          case "upsert_showcase_profile":
+            return ok(id, toolJson(await upsertShowcaseProfile(userId, args as never)));
+          case "list_support_contacts":
+            return ok(id, toolJson(await listSupportContacts(userId, args as never)));
+          case "upsert_support_contact":
+            return ok(id, toolJson(await upsertSupportContact(userId, args as never)));
+          case "list_work_info_logs":
+            return ok(id, toolJson(await listWorkInfoLogs(userId, args as never)));
+          case "add_work_info_log":
+            return ok(id, toolJson(await addWorkInfoLog(userId, args as never)));
+          case "list_tech_stack":
+            return ok(id, toolJson(await listTechStack(userId)));
+          case "upsert_tech_stack_item":
+            return ok(id, toolJson(await upsertTechStackItem(userId, args as never)));
+          case "update_wardrobe_item":
+            return ok(id, toolJson(await updateWardrobeItem(userId, args as never)));
           case "push_today_pulse":
             return ok(id, toolJson(await pushTodayPulse(userId, args as never)));
           case "list_today_pulses":
