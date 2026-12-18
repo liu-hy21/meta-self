@@ -37,10 +37,5 @@ struct MetaSelfHomePressStyle: ButtonStyle {
                     MetaSelfHaptics.lightImpact()
                 }
             }
-            .simultaneousGesture(
-                TapGesture().onEnded {
-                    MetaSelfHaptics.lightImpact()
-                }
-            )
     }
 }

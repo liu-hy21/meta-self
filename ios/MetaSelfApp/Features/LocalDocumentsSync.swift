@@ -43,7 +43,7 @@ enum LocalDocumentsSync {
         ]
 
         for (key, url) in files {
-            await syncFile(key: key, url: url, scopeDigest: digest, session: session)
+            await syncFile(key: key, url: url, scope: scope, scopeDigest: digest, session: session)
         }
 
         // 2. UserDefaults-backed JSON documents
@@ -83,7 +83,7 @@ enum LocalDocumentsSync {
         return plain.date(from: raw)
     }
 
-    private static func syncFile(key: String, url: URL, scopeDigest: String, session: AppSession) async {
+    private static func syncFile(key: String, url: URL, scope: String, scopeDigest: String, session: AppSession) async {
         let cacheKey = "\(scopeDigest):\(key)"
         if let data = try? Data(contentsOf: url), !data.isEmpty,
            (try? JSONSerialization.jsonObject(with: data)) != nil {
@@ -103,6 +103,11 @@ enum LocalDocumentsSync {
                 try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? remoteData.write(to: url, options: .atomic)
                 lastUploadedHash[cacheKey] = sha256Hex(remoteData)
+                if key == "showcase" {
+                    ShowcaseStore.shared(for: scope).reloadFromDisk()
+                } else if key == "home_twin" {
+                    HomeTwinStore.shared(for: scope).reloadFromDisk()
+                }
                 return
             }
             guard lastUploadedHash[cacheKey] != localHash else { return }

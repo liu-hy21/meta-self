@@ -350,6 +350,26 @@ export async function upsertTechStackItem(
     create: { userId, name, status: params.status, note },
     update: { status: params.status, ...(params.note !== undefined ? { note } : {}) },
   });
+  // Sync aggregated tech stack into WorkProfile so iOS Work -> Tech Stack reflects MCP updates immediately.
+  const all = await prisma.techStackItem.findMany({ where: { userId }, orderBy: { name: "asc" } });
+  const joinBy = (st: TechStackStatus) => {
+    const names = all.filter((x) => x.status === st).map((x) => x.name);
+    return names.length > 0 ? names.join("、") : null;
+  };
+  await prisma.workProfile.upsert({
+    where: { userId },
+    create: {
+      userId,
+      proficient: joinBy("PROFICIENT"),
+      learning: joinBy("LEARNING"),
+      retired: joinBy("DEPRECATED"),
+    },
+    update: {
+      proficient: joinBy("PROFICIENT"),
+      learning: joinBy("LEARNING"),
+      retired: joinBy("DEPRECATED"),
+    },
+  });
   return { status: "upserted", item };
 }
 

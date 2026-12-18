@@ -87,6 +87,12 @@ final class HomeTwinStore {
         }
     }
 
+    func reloadFromDisk() {
+        guard let data = try? Data(contentsOf: archiveURL), !data.isEmpty,
+              let decoded = try? Self.decoder.decode(HomeTwinArchive.self, from: data) else { return }
+        self.archive = decoded
+    }
+
     private static var encoder: JSONEncoder {
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601

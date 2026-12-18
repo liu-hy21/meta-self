@@ -17,60 +17,53 @@ struct BodyScreen: View {
 
     @Binding var snapshot: BodyWorkspaceSnapshot?
     let refreshWorkspace: () async -> Void
-    @State private var section = RecordsSection.weight
     @State private var editor: BodyEditorKind?
 
-    private enum RecordsSection: String, CaseIterable {
-        case weight = "体重"
-        case measurement = "身体测量"
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            TactileSlidingTabs(
-                options: RecordsSection.allCases,
-                selection: section,
-                title: { $0.rawValue },
-                dotColor: {
-                    switch $0 {
-                    case .weight: MetaSelfStyle.mint
-                    case .measurement: MetaSelfStyle.info
-                    }
-                },
-                containerIdentifier: "body-record-sections"
-            ) { next in
-                section = next
-                weightFocused = false
-            }
-            .padding(.horizontal, HomeStyle.gutter)
-            .padding(.vertical, 10)
-
-            switch section {
-            case .weight:
-                weightList
-            case .measurement:
-                ScrollView {
-                    VStack(spacing: 16) {
-                        if let snapshot {
-                            measurementSection(snapshot.measures)
-                        } else {
-                            ContentUnavailableView(
-                                "暂无身体档案",
-                                systemImage: "folder",
-                                description: Text("联网后下拉刷新。")
-                            )
+        ScrollView {
+            LazyVStack(spacing: 24) {
+                if !connectivity.isOnline || message != nil {
+                    TactileStatusBanner(
+                        offlineText: !connectivity.isOnline ? "离线 · 显示上次载入的记录" : nil,
+                        errorText: message,
+                        canRetry: connectivity.isOnline,
+                        busy: syncing,
+                        onRetry: { Task { await open(); await refreshWorkspace() } }
+                    )
+                }
+                if !workspace.pending.isEmpty {
+                    BodyDashboardCard(title: "待同步", accent: MetaSelfStyle.amber) {
+                        VStack(spacing: 10) {
+                            ForEach(Array(workspace.pending.enumerated()), id: \.element.id) { index, draft in
+                                if index > 0 { TactileDashedDivider() }
+                                LabeledContent("体重", value: "\(draft.weightKg.formatted(.number)) kg")
+                                    .font(.subheadline)
+                                    .monospacedDigit()
+                            }
                         }
                     }
                 }
-                .contentMargins(.horizontal, 20, for: .scrollContent)
-                .contentMargins(.bottom, 24, for: .scrollContent)
-                .refreshable { await refreshWorkspace() }
+                if let snapshot {
+                    measurementSection(snapshot.measures)
+                } else {
+                    ContentUnavailableView(
+                        "暂无身体档案",
+                        systemImage: "ruler",
+                        description: Text("联网后下拉刷新。")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 180)
+                }
             }
+            .padding(.horizontal, HomeStyle.gutter)
+            .padding(.top, 10)
+            .padding(.bottom, 36)
         }
+        .scrollIndicators(.hidden)
         .background(MetaSelfStyle.background)
         .toolbarBackground(MetaSelfStyle.background, for: .navigationBar)
-        .navigationTitle("身体记录")
+        .navigationTitle("身体测量")
         .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await open(); await refreshWorkspace() }
         .task { await open() }
         .onChange(of: connectivity.isOnline) { _, online in
             if online { Task { await open(); await refreshWorkspace() } }

@@ -399,30 +399,27 @@ final class AppSession {
     }
 
     func signOut() async {
-        guard !working, let client else { return }
-        working = true
+        refreshTask?.cancel()
+        refreshTask = nil
+        syncTask?.cancel()
+        syncTask = nil
+        working = false
         message = nil
-        defer { working = false }
-        if let refreshTask { _ = try? await refreshTask.value }
 
+        let previousClient = self.client
         let token = active?.credentials.refreshToken
-        do {
-            try vault.clear()
-        } catch {
-            message = appErrorMessage(error)
-            return
-        }
+        try? vault.clear()
 
         sessionID = nil
         active = nil
         self.client = nil
         offlineStore = nil
         offlineStatus = nil
-        if let token {
-            do {
-                try await client.logout(refreshToken: token)
-            } catch {
-                message = "已从此设备退出。服务器会话将在令牌过期后失效。"
+        needsAuthentication = false
+
+        if let previousClient, let token {
+            Task.detached {
+                try? await previousClient.logout(refreshToken: token)
             }
         }
     }

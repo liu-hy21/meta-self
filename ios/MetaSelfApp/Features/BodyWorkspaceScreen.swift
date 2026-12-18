@@ -48,17 +48,15 @@ struct BodyWorkspaceScreen: View {
                 title: \.title,
                 dotColor: \.accent,
                 identifier: { "body-tab-\($0.rawValue)" },
-                containerIdentifier: "body-workspace-tabs",
-                compact: true
+                containerIdentifier: "body-workspace-tabs"
             ) { next in
                 activeTab = next
             }
             .padding(.horizontal, HomeStyle.gutter)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
+            .padding(.vertical, 10)
 
             ScrollView {
-                LazyVStack(spacing: 16) {
+                LazyVStack(spacing: 24) {
                     let isOnline = connectivity.isOnline && session.isNetworkAvailable
                     if !isOnline || errorMessage != nil {
                         TactileStatusBanner(
@@ -72,8 +70,9 @@ struct BodyWorkspaceScreen: View {
                     if let snapshot {
                         switch activeTab {
                         case .overview:
-                            weightOverview(measures: snapshot.measures)
-                            BodyReadingCards(snapshot: snapshot)
+                            BodyOverviewMetricsCard(snapshot: snapshot, onAddMeasurement: { editor = .measurement }) {
+                                BodyScreen(snapshot: $snapshot, refreshWorkspace: load)
+                            }
                         case .sleep:
                             sleepSection(snapshot.sleep)
                         case .medical:
@@ -87,7 +86,8 @@ struct BodyWorkspaceScreen: View {
                         ProgressView("正在载入身体档案")
                             .frame(maxWidth: .infinity, minHeight: 180)
                     } else {
-                        weightOverview(measures: [])
+                        ContentUnavailableView("暂无身体数据", systemImage: "figure.stand")
+                            .frame(maxWidth: .infinity, minHeight: 180)
                     }
                 }
                 .padding(.horizontal, HomeStyle.gutter)
@@ -131,12 +131,6 @@ struct BodyWorkspaceScreen: View {
         }
     }
 
-    private func weightOverview(measures: [BodyMeasurement]) -> some View {
-        BodyWeightOverview(measures: measures) {
-            BodyScreen(snapshot: $snapshot, refreshWorkspace: load)
-        }
-    }
-
     private func load() async {
         guard let active = session.active, let sessionID = session.sessionID, !loading else { return }
         let key = "body-workspace:\(active.scope)"
@@ -163,54 +157,61 @@ struct BodyWorkspaceScreen: View {
     }
 
     private func identityCard(_ identity: BodyIdentity?) -> some View {
-        BodyDashboardCard(title: "基本信息", symbol: "person.text.rectangle", accent: MetaSelfStyle.amber) {
+        BodyDashboardCard(title: "基本信息", accent: MetaSelfStyle.amber, showGlow: true) {
             if let identity {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    archiveMetricTile("身高", number(identity.heightCm, unit: " cm"), tint: MetaSelfStyle.amber)
-                    archiveMetricTile("年龄", age(identity.birthDate), tint: MetaSelfStyle.amber)
-                    archiveMetricTile("性别", identity.gender ?? "未填", tint: MetaSelfStyle.amber)
-                    archiveMetricTile("血型", identity.bloodType ?? "未填", tint: MetaSelfStyle.amber)
+                VStack(spacing: 12) {
+                    archiveMetricRow("身高", number(identity.heightCm, unit: " cm"))
+                    TactileDashedDivider()
+                    archiveMetricRow("年龄", age(identity.birthDate))
+                    TactileDashedDivider()
+                    archiveMetricRow("性别", identity.gender ?? "未填")
+                    TactileDashedDivider()
+                    archiveMetricRow("血型", identity.bloodType ?? "未填")
+                    TactileDashedDivider()
+                    archiveMetricRow("生日", identity.birthDate ?? "未填")
                 }
-                archiveMetricTile("生日", identity.birthDate ?? "未填", tint: MetaSelfStyle.amber)
             } else {
                 Text("暂无基本信息").font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
             }
+            TactileDashedDivider()
             Button { editor = .identity } label: {
-                bodyActionLabel("修改基本信息", symbol: "pencil")
+                bodyActionLabel("修改基本信息", symbol: "pencil", tint: MetaSelfStyle.amber)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MetaSelfHomePressStyle())
         }
     }
 
     private func dietCard(_ diet: BodyDietDetails?) -> some View {
-        BodyDashboardCard(title: "饮食习惯", symbol: "fork.knife", accent: MetaSelfStyle.mint) {
-            VStack(spacing: 10) {
-                archiveMetricTile("蛋白质", diet?.proteinFoods ?? "未填")
-                archiveMetricTile("脂肪", diet?.fatFoods ?? "未填")
-                archiveMetricTile("碳水", diet?.carbFoods ?? "未填")
-                archiveMetricTile("维生素", diet?.vitaminFoods ?? "未填")
+        BodyDashboardCard(title: "饮食习惯", accent: MetaSelfStyle.mint, showGlow: true) {
+            VStack(spacing: 12) {
+                archiveMetricRow("蛋白质", diet?.proteinFoods ?? "未填")
+                TactileDashedDivider()
+                archiveMetricRow("脂肪", diet?.fatFoods ?? "未填")
+                TactileDashedDivider()
+                archiveMetricRow("碳水", diet?.carbFoods ?? "未填")
+                TactileDashedDivider()
+                archiveMetricRow("维生素", diet?.vitaminFoods ?? "未填")
             }
+            TactileDashedDivider()
             Button { editor = .diet } label: {
-                bodyActionLabel("修改饮食习惯", symbol: "pencil")
+                bodyActionLabel("修改饮食习惯", symbol: "pencil", tint: MetaSelfStyle.mint)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MetaSelfHomePressStyle())
         }
     }
 
-    private func archiveMetricTile(_ label: String, _ value: String, tint: Color = MetaSelfStyle.mint) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func archiveMetricRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
-                .font(.caption)
+                .font(.subheadline)
                 .foregroundStyle(MetaSelfStyle.secondary)
+            Spacer(minLength: 12)
             Text(value)
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.medium).monospacedDigit())
                 .foregroundStyle(MetaSelfStyle.ink)
-                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.trailing)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .tactileRecessed(radius: 14)
+        .padding(.vertical, 2)
     }
 
     private func hospitalSection(_ visits: [BodyMedicalVisit]) -> some View {
@@ -223,11 +224,12 @@ struct BodyWorkspaceScreen: View {
             NavigationLink {
                 BodyReimbursementsScreen()
             } label: {
-                bodyActionLabel("报销 · 电子发票、病历、费用清单", symbol: "folder.badge.plus", trailing: "chevron.right")
+                bodyActionLabel("报销 · 电子发票、病历、费用清单", symbol: "folder.badge.plus", trailing: "chevron.right", tint: MetaSelfStyle.hardwareRed)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MetaSelfHomePressStyle())
             .accessibilityIdentifier("body-hospital-reimbursements")
 
+            TactileDashedDivider()
             dashboardEditButton("记一条看病", .medical)
 
             BodyRecentRecords(records: visits, title: "看病记录", emptyMessage: "暂无看病记录") { item in
@@ -299,6 +301,7 @@ struct BodyWorkspaceScreen: View {
                     kind: .sleep
                 )
             }
+            TactileDashedDivider()
             dashboardEditButton("记一条睡眠", .sleep)
             BodyRecentRecords(records: sleep, title: "睡眠记录", emptyMessage: "暂无睡眠记录") { item in
                 VStack(alignment: .leading, spacing: 5) {

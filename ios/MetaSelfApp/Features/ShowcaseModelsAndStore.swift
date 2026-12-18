@@ -408,6 +408,12 @@ final class ShowcaseStore {
         return dec
     }
 
+    func reloadFromDisk() {
+        guard let data = try? Data(contentsOf: fileURL), !data.isEmpty,
+              let decoded = try? Self.decoder.decode(ShowcaseWorkspace.self, from: data) else { return }
+        self.workspace = decoded
+    }
+
     func persist() {
         workspace.updatedAt = Date()
         do {

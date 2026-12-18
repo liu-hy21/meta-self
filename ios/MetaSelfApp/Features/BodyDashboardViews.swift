@@ -11,18 +11,25 @@ struct BodyDashboardCard<Content: View>: View {
     var isElevated: Bool = false
     var showDotGrid: Bool = false
     @ViewBuilder let content: () -> Content
+    @ScaledMetric(relativeTo: .headline) private var headingSize = 16
 
     var body: some View {
         TactileCard(
-            radius: HomeStyle.canvasRadius,
-            padding: 20,
-            spacing: 14,
+            radius: 18,
+            padding: 24,
+            spacing: 12,
             ambientGlow: showGlow ? accent : nil,
-            isElevated: isElevated,
+            glowRadius: 135,
+            isElevated: false,
             showDotGrid: showDotGrid
         ) {
-            if let title, let symbol {
-                TactileSectionHeader(title: title, symbol: symbol, tint: accent) {
+            if let title {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title)
+                        .font(.system(size: headingSize, weight: .semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
                     if let trailingBadge {
                         Text(trailingBadge)
                             .font(.caption.weight(.medium).monospacedDigit())
@@ -67,52 +74,126 @@ struct BodyMetricValue: View {
     }
 }
 
-struct BodyWeightOverview<Records: View>: View {
-    let measures: [BodyMeasurement]
+struct BodyOverviewMetricsCard<Records: View>: View {
+    let snapshot: BodyWorkspaceSnapshot
+    let onAddMeasurement: () -> Void
     @ViewBuilder let records: () -> Records
 
     var body: some View {
+        let measures = snapshot.measures
         let weights = measures.compactMap { item in
             item.weightKg.map { BodyChartSample(day: item.logDate, value: $0) }
         }
-        let latest = weights.first
-
-        BodyDashboardCard(title: "体重", symbol: "scalemass", accent: MetaSelfStyle.mint, trailingBadge: latest?.day, showGlow: true, isElevated: true) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    BodyMetricValue(value: latest?.value, unit: "kg", prominent: true)
-                    if let latest, weights.count > 1 {
-                        let change = ((latest.value - weights[1].value) * 10).rounded() / 10
-                        let deltaTint = change == 0 ? MetaSelfStyle.secondary : (change < 0 ? MetaSelfStyle.mint : MetaSelfStyle.amber)
-                        Text("较前次 " + (change > 0 ? "+" : "") + bodyMetricText(change, unit: " kg"))
-                            .font(.caption.monospacedDigit().weight(.medium))
-                            .foregroundStyle(deltaTint)
-                    }
-                }
-                if latest == nil {
-                    Text("暂无体重记录").font(.subheadline).foregroundStyle(MetaSelfStyle.secondary)
-                }
+        let latestWeight = weights.first
+        let weightDelta: String? = {
+            guard let latestWeight, weights.count > 1 else { return nil }
+            let change = ((latestWeight.value - weights[1].value) * 10).rounded() / 10
+            return (change > 0 ? "+" : "") + bodyMetricText(change, unit: " kg")
+        }()
+        let bmi: Double? = latestWeight.flatMap { w in
+            snapshot.identity?.heightCm.flatMap { h in
+                h > 0 ? ((w.value / pow(h / 100, 2)) * 10).rounded() / 10 : nil
             }
-            if weights.count > 1 {
-                BodyHistoryChart(samples: Array(weights.prefix(20).reversed()), kind: .weight)
-            }
-            TactileDashedDivider()
-            NavigationLink {
-                records()
-            } label: {
-                HStack(spacing: 10) {
-                    HomeGlowIcon(symbol: "square.and.pencil", tint: MetaSelfStyle.mint, size: 16)
-                    Text("身体记录")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(MetaSelfStyle.ink)
-                    Spacer(minLength: 0)
-                    TactileChevronBadge()
-                }
-                .frame(minHeight: 40)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(MetaSelfHomePressStyle())
         }
+        let latestFat = measures.first { $0.bodyFatPct != nil }
+        let latestChest = measures.first { $0.chestCm != nil }
+        let latestWaist = measures.first { $0.waistCm != nil }
+        let latestThigh = measures.first { $0.thighCm != nil }
+        let latestDay = measures.first?.logDate
+
+        VStack(spacing: 24) {
+            BodyDashboardCard(title: "身体指标", accent: MetaSelfStyle.mint, trailingBadge: latestDay, showGlow: true) {
+                VStack(spacing: 12) {
+                    metricRow(
+                        "体重",
+                        value: bodyMetricText(latestWeight?.value, unit: " kg"),
+                        detail: weightDelta,
+                        detailTint: weightDelta?.hasPrefix("-") == true ? MetaSelfStyle.mint : MetaSelfStyle.secondary
+                    )
+                    TactileDashedDivider()
+                    metricRow(
+                        "BMI",
+                        value: bodyMetricText(bmi),
+                        detail: bmiTag(bmi),
+                        detailTint: MetaSelfStyle.info
+                    )
+                    TactileDashedDivider()
+                    metricRow(
+                        "体脂率",
+                        value: bodyMetricText(latestFat?.bodyFatPct, unit: " %"),
+                        detail: nil
+                    )
+                    TactileDashedDivider()
+                    metricRow(
+                        "胸围",
+                        value: bodyMetricText(latestChest?.chestCm, unit: " cm"),
+                        detail: nil
+                    )
+                    TactileDashedDivider()
+                    metricRow(
+                        "腰围",
+                        value: bodyMetricText(latestWaist?.waistCm, unit: " cm"),
+                        detail: nil
+                    )
+                    TactileDashedDivider()
+                    metricRow(
+                        "腿围",
+                        value: bodyMetricText(latestThigh?.thighCm, unit: " cm"),
+                        detail: nil
+                    )
+                }
+
+                TactileDashedDivider()
+
+                VStack(spacing: 0) {
+                    Button(action: onAddMeasurement) {
+                        bodyActionLabel("记一条身体测量", symbol: "plus.circle", tint: MetaSelfStyle.mint)
+                    }
+                    .buttonStyle(MetaSelfHomePressStyle())
+
+                    TactileDashedDivider()
+
+                    NavigationLink {
+                        records()
+                    } label: {
+                        bodyActionLabel("全部测量记录", symbol: "ruler", trailing: "chevron.right", tint: MetaSelfStyle.info)
+                    }
+                    .buttonStyle(MetaSelfHomePressStyle())
+                }
+            }
+
+            if weights.count > 1 {
+                BodyDashboardCard(title: "体重趋势", accent: MetaSelfStyle.mint, trailingBadge: "近 \(min(weights.count, 20)) 次") {
+                    BodyHistoryChart(samples: Array(weights.prefix(20).reversed()), kind: .weight)
+                }
+            }
+        }
+    }
+
+    private func metricRow(_ label: String, value: String, detail: String?, detailTint: Color = MetaSelfStyle.secondary) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(MetaSelfStyle.secondary)
+            Spacer(minLength: 8)
+            if let detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .foregroundStyle(detailTint)
+            }
+            Text(value)
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(value == "—" ? MetaSelfStyle.secondary : MetaSelfStyle.ink)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func bmiTag(_ value: Double?) -> String? {
+        guard let value else { return nil }
+        if value < 18.5 { return "偏瘦" }
+        if value < 24 { return "正常" }
+        if value < 28 { return "超重" }
+        return "肥胖"
     }
 }
 
@@ -304,37 +385,18 @@ private struct BodyActionLabelView: View {
     let tint: Color
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MetaSelfStyle.ink)
-                .accessibilityHidden(true)
+        HStack(spacing: 12) {
+            HomeGlowIcon(symbol: symbol, tint: tint, size: 18)
             Text(title)
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(MetaSelfStyle.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if trailing != nil {
-                TactileChevronBadge()
-            }
+            Spacer(minLength: 8)
+            TactileChevronBadge()
         }
-        .font(.subheadline.weight(.semibold))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(minHeight: 46)
-        .background {
-            if trailing == nil {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(MetaSelfStyle.surfaceElevated)
-            } else {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(MetaSelfStyle.surfaceRecessed)
-            }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(MetaSelfStyle.border.opacity(trailing == nil ? 0.9 : 0.45), lineWidth: 0.75)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 10)
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
     }
 }
 

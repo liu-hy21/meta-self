@@ -63,6 +63,12 @@ struct PlayWorkflowScreen: View {
         .metaselfSurface()
         .navigationTitle("全流程")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await LocalDocumentsSync.syncAll(scope: session.active?.scope ?? "default", session: session)
+        }
+        .refreshable {
+            await LocalDocumentsSync.syncAll(scope: session.active?.scope ?? "default", session: session)
+        }
     }
 
     private var showcaseSubModePicker: some View {
