@@ -45,6 +45,22 @@ final class MetaSelfAppUITests: XCTestCase {
             XCTAssertTrue(confirm.isHittable)
         }
     }
+    func testSpeakingMaterialsOffline() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-today-fixture", "-metaself.offlineMode", "YES",
+            "-metaself.nav.mode.v1", "attention", "-metaself.privacy.presentationMode.v1", "NO",
+            "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        tapWhenReady(app.tabBars.buttons["Dots"], in: app)
+        tapWhenReady(app.descendants(matching: .any)["speaking-todo"], in: app)
+        let field = app.descendants(matching: .any)["speaking-text"]
+        tapWhenReady(field, in: app)
+        field.typeText("I build data services.")
+        app.buttons["保存"].tap()
+        XCTAssertTrue(app.staticTexts["I build data services."].waitForExistence(timeout: 8))
+    }
+
     func testInboxAndTextOnlyIdeaOffline() {
         continueAfterFailure = false
         let app = XCUIApplication()

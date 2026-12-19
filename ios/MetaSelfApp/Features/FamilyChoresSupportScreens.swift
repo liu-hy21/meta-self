@@ -37,11 +37,14 @@ struct ChoresWorkspaceScreen: View {
                         working: working, add: addChore, edit: editChore,
                         complete: { item, desired in Task { await setCompleted(item, desired: desired) } }
                     )
+                    .metaselfReveal()
                 } else if working || problem == nil {
                     ProgressView("正在载入家务")
                         .frame(maxWidth: .infinity, minHeight: 180)
+                        .metaselfReveal()
                 }
             }
+            .metaselfAnimation(value: workspace != nil)
             .padding(.horizontal, HomeStyle.gutter)
             .padding(.top, 10)
             .padding(.bottom, 36)

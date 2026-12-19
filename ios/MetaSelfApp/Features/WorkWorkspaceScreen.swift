@@ -8,7 +8,7 @@ import SwiftData
 @MainActor
 struct WorkWorkspaceScreen: View {
     private enum Segment: String, CaseIterable {
-        case assets = "工作资产", projects = "项目", profile = "档案", credentials = "证件"
+        case assets = "工作资产", projects = "项目", speaking = "口语", profile = "档案", credentials = "证件"
     }
 
     @Environment(AppSession.self) private var session
@@ -31,6 +31,7 @@ struct WorkWorkspaceScreen: View {
                 title: { $0.rawValue },
                 dotColor: {
                     switch $0 {
+                    case .speaking: MetaSelfStyle.info
                     case .projects: MetaSelfStyle.mint
                     case .profile: MetaSelfStyle.info
                     case .credentials: MetaSelfStyle.amber
@@ -43,7 +44,9 @@ struct WorkWorkspaceScreen: View {
             .padding(.horizontal, HomeStyle.gutter)
             .padding(.vertical, 10)
 
-            if segment == .projects {
+            if segment == .speaking {
+                SpeakingMaterialsView()
+            } else if segment == .projects {
                 WorkProjectsTab()
             } else if segment == .assets {
                 WorkAssetsScreen()
@@ -63,15 +66,20 @@ struct WorkWorkspaceScreen: View {
                             }
                         }
                         if let workspace {
-                            if segment == .profile {
-                                profileSections(workspace.profile)
-                            } else {
-                                credentialSection(workspace.credentials)
+                            Group {
+                                if segment == .profile {
+                                    profileSections(workspace.profile)
+                                } else {
+                                    credentialSection(workspace.credentials)
+                                }
                             }
+                            .metaselfReveal()
                         } else if loading || error == nil {
                             ProgressView("载入工作资料").frame(maxWidth: .infinity, minHeight: 160)
+                                .metaselfReveal()
                         }
                     }
+                    .metaselfAnimation(value: workspace != nil)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
                     .padding(.bottom, 20)

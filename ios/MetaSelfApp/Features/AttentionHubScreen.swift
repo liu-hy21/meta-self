@@ -116,8 +116,8 @@ struct AttentionHubScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    MetaSelfHaptics.lightImpact()
+                    withAnimation(MetaSelfMotion.standard) {
                         session.toggleNavigationMode()
                     }
                 } label: {
@@ -131,7 +131,7 @@ struct AttentionHubScreen: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        withAnimation(MetaSelfMotion.standard) {
                             session.enterPresentationMode()
                         }
                     } label: {
@@ -163,12 +163,16 @@ struct AttentionHubScreen: View {
                 }
                 .padding(.top, 2)
                 .padding(.bottom, 4)
+                .transition(.opacity)
             }
 
             ForEach(cards) { card in
                 cardEntry(card, height: cardHeight)
+                    .transition(.opacity)
             }
         }
+        .metaselfAnimation(value: cards.map(\.id))
+        .metaselfAnimation(value: session.isPresentationMode)
     }
 
     private func cardEntry(_ card: PrivacyCard, height: CGFloat) -> some View {

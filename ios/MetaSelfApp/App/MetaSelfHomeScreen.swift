@@ -92,7 +92,7 @@ struct MetaSelfHomeCanvas<Content: View>: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        withAnimation(MetaSelfMotion.standard) {
                             session.enterPresentationMode()
                         }
                     } label: {
@@ -630,7 +630,7 @@ struct TactileSlidingTabs<Option: Hashable>: View {
                 .modifier(OptionalContainerIdentifierModifier(identifier: identifier?(option)))
             }
         }
-        .animation(.spring(response: 0.26, dampingFraction: 0.84), value: selection)
+        .animation(MetaSelfMotion.standard, value: selection)
     }
 }
 

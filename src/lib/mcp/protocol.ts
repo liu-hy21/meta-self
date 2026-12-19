@@ -1,3 +1,5 @@
+import { speakingTools } from "@/lib/speaking/contracts";
+import { runSpeaking } from "@/lib/speaking/service";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { uploadDigitalAsset, uploadDigitalAssetTool } from "@/lib/mcp/digital-assets";
@@ -157,6 +159,7 @@ async function readProjectDocs(requested?: string) {
 }
 
 const TOOLS = [
+  ...speakingTools,
   {
     name: "metaself_catalog",
     description:
@@ -1474,6 +1477,7 @@ async function dispatchMcpRequest(req: JsonRpcRequest, userId: string): Promise<
       const args = (req.params?.arguments ?? {}) as Record<string, unknown>;
 
       try {
+        if (speakingTools.some(t => t.name === name)) return ok(id, toolJson(await runSpeaking(userId, name, args)));
         switch (name) {
           case "metaself_catalog": {
             return ok(id, toolJson(METASELF_MCP_CATALOG));

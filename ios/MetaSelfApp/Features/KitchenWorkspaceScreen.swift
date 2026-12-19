@@ -23,11 +23,14 @@ struct KitchenWorkspaceScreen: View {
     var body: some View {
         Group {
             if workspace != nil {
-                if let dishID {
-                    KitchenDetailScreen(workspace: $workspace, kind: .dish, id: dishID, edit: openEditor)
-                } else {
-                    KitchenDashboard(workspace: $workspace, edit: openEditor)
+                Group {
+                    if let dishID {
+                        KitchenDetailScreen(workspace: $workspace, kind: .dish, id: dishID, edit: openEditor)
+                    } else {
+                        KitchenDashboard(workspace: $workspace, edit: openEditor)
+                    }
                 }
+                .metaselfReveal()
             } else {
                 Group {
                     if loading || (message == nil && online) {
@@ -40,8 +43,10 @@ struct KitchenWorkspaceScreen: View {
                 .metaselfSurface()
                 .navigationTitle(dishID == nil ? "厨房" : "菜品")
                 .navigationBarTitleDisplayMode(.inline)
+                .metaselfReveal()
             }
         }
+        .metaselfAnimation(value: workspace != nil)
         .safeAreaInset(edge: .top, spacing: 0) {
             if !online || message != nil {
                 TactileStatusBanner(

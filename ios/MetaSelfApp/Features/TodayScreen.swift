@@ -51,6 +51,7 @@ struct TodayScreen: View {
                                 .frame(minHeight: 180)
                         }
                     }
+                    SpeakingTodo()
                     TodayAlgorithmSection(scope: scope, refreshToken: refreshToken)
                     Spacer(minLength: 0)
                 }

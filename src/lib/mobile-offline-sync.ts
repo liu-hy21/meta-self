@@ -1,3 +1,4 @@
+import { materialInput, saveMaterial } from "@/lib/speaking/materials";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -79,6 +80,8 @@ export async function acceptOfflineOperation(userId: string, raw: unknown) {
           const data = validated(mindLog, input);
           if (!Object.values(data).some(Boolean)) throw new ApiError("INVALID_REQUEST");
           await tx.mindInfoLog.create({ data: { id: op.id, userId, ...data, writtenOn: new Date(op.createdAt) } });
+        } else if (op.path === "/work/speaking" && op.method === "POST") {
+          await saveMaterial(tx, userId, validated(materialInput, input), new Date(op.createdAt));
         } else if (op.path === "/work/logs" && op.method === "POST") {
           const data = validated(workLog, input);
           if (!Object.values(data).some(Boolean)) throw new ApiError("INVALID_REQUEST");

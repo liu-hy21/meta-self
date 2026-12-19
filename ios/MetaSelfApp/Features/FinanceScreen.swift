@@ -88,8 +88,9 @@ struct FinanceScreen: View {
                         TactileStatusBanner(offlineText: "离线 · 显示上次载入的数据")
                     }
                     if let workspace {
-                        switch section {
-                        case .assets:
+                        Group {
+                            switch section {
+                            case .assets:
                             FinanceAllocation(workspace: workspace, visible: visible)
                             FinanceTrend(workspace: workspace, visible: visible, canEdit: connectivity.isOnline) { showingHoldings = true }
                             FinanceRegionalAssets(workspace: workspace, visible: visible)
@@ -123,10 +124,14 @@ struct FinanceScreen: View {
                         case .expenses:
                             EmptyView()
                         }
+                        }
+                        .metaselfReveal()
                     } else if loading || (message == nil && connectivity.isOnline) {
                         ProgressView("正在载入财商").frame(maxWidth: .infinity, minHeight: 200)
+                            .metaselfReveal()
                     }
                 }
+                .metaselfAnimation(value: workspace != nil)
                 .padding(.horizontal, HomeStyle.gutter).padding(.top, 6).padding(.bottom, 36)
         }
         .id(section)

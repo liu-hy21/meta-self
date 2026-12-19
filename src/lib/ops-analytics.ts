@@ -627,6 +627,7 @@ export async function getOpsUsageAnalytics(userId: string, windowParam?: string 
 export async function getOpsDataInventory(userId: string) {
   const since7d = new Date(Date.now() - 7 * 24 * 3600 * 1000);
   const [
+    speakingMaterials, speakingSessions, speakingSessions7d, speakingPending, speakingAssessed,
     workDailyLogs,
     cityEvents,
     cityEventFavorites,
@@ -643,6 +644,11 @@ export async function getOpsDataInventory(userId: string) {
     dotMessages7d,
     opsEvents7d,
   ] = await Promise.all([
+    prisma.speakingMaterial.count({ where: { userId } }),
+    prisma.speakingSession.count({ where: { userId } }),
+    prisma.speakingSession.count({ where: { userId, startedAt: { gte: since7d } } }),
+    prisma.speakingSession.count({ where: { userId, status: "pending" } }),
+    prisma.speakingSession.count({ where: { userId, status: "assessed" } }),
     prisma.workDailyLog.count({ where: { userId } }),
     prisma.cityEvent.count({ where: { userId } }),
     prisma.cityEventFavorite.count({ where: { userId, isFavorite: true } }),
@@ -663,6 +669,10 @@ export async function getOpsDataInventory(userId: string) {
   return {
     generatedAt: new Date().toISOString(),
     tables: [
+      { name: "speaking_material_versions", total: speakingMaterials },
+      { name: "speaking_sessions", total: speakingSessions, added7d: speakingSessions7d },
+      { name: "speaking_pending", total: speakingPending },
+      { name: "speaking_assessed", total: speakingAssessed },
       { name: "work_daily_logs", total: workDailyLogs, added7d: workDailyLogs7d },
       { name: "city_events", total: cityEvents },
       { name: "city_event_favorites", total: cityEventFavorites },

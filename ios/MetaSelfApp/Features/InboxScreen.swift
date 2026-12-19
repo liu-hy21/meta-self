@@ -5,9 +5,9 @@ import UserNotifications
 
 struct InboxItem: Codable, Identifiable {
     enum Kind: String, Codable {
-        case quote, idea
-        var title: String { self == .quote ? "名言" : "想法资产" }
-        var symbol: String { self == .quote ? "quote.opening" : "lightbulb" }
+        case quote, idea, speaking
+        var title: String { self == .speaking ? "口语待办" : self == .quote ? "名言" : "想法资产" }
+        var symbol: String { self == .speaking ? "text.bubble" : self == .quote ? "quote.opening" : "lightbulb" }
     }
 
     let id: String
@@ -146,8 +146,14 @@ final class InboxScheduler {
             return hour >= quiet.endHour && hour < quiet.startHour
         }
 
+        let materials = presentationMode || !isEnabled ? nil : try? await session.authorized {
+            try await $0.speakingMaterials(accessToken: $1)
+        }
+        guard session.active?.scope == scope, presentationMode == session.isPresentationMode else { return }
+        let tasks = SpeakingLevel.due(materials ?? [])
         items.removeAll { item in
-            item.scheduledAt > now &&
+            if item.kind == .speaking && !tasks.contains(where: { $0.id == item.sourceID }) { return true }
+            return item.scheduledAt > now &&
                 (!isEnabled || !authorized || !pendingIDs.contains(item.id) ||
                  !hours.contains(calendar.component(.hour, from: item.scheduledAt)) ||
                  (presentationMode && item.isPrivate))
@@ -185,7 +191,15 @@ final class InboxScheduler {
         for date in slots {
             guard session.active?.scope == scope, presentationMode == session.isPresentationMode,
                   UserDefaults.standard.bool(forKey: enabledKey(scope)) else { return }
-            guard date > Date(), let item = pick(quotes: quotes, ideas: ideas, date: date,
+            var reminder: InboxItem?
+            if !presentationMode, let level = tasks.first(where: { task in
+                !items.contains { $0.kind == .speaking && $0.sourceID == task.id && abs($0.scheduledAt.timeIntervalSince(date)) < 7 * 86400 }
+            }), !items.contains(where: { $0.kind == .speaking && abs($0.scheduledAt.timeIntervalSince(date)) < 2 * 86400 }) {
+                reminder = InboxItem(id: Self.prefix + scopeID(scope) + "." + UUID().uuidString,
+                    sourceID: level.id, kind: .speaking, text: level.prompt, attribution: level.title,
+                    idea: nil, isPrivate: true, scheduledAt: date)
+            }
+            guard date > Date(), let item = reminder ?? pick(quotes: quotes, ideas: ideas, date: date,
                                                   scope: scope, presentationMode: presentationMode) else { continue }
             let content = UNMutableNotificationContent()
             content.title = item.kind.title
@@ -283,6 +297,7 @@ struct InboxScreen: View {
         VStack(spacing: 12) {
             DotProfileHeader(profile: store.workspace.profile) { showAppearance = true }
                 .frame(maxWidth: .infinity)
+            SpeakingTodo()
             TimelineView(.everyMinute) { context in
                 let visible = scheduler.items.filter {
                     $0.scheduledAt <= context.date && (!session.isPresentationMode || !$0.isPrivate)
@@ -331,6 +346,11 @@ struct InboxDetail: View {
 
     var body: some View {
         ScrollView {
+            if item.kind == .speaking {
+                NavigationLink("补充口语素材") {
+                    SpeakingMaterialsView(initial: SpeakingLevel.all.first { $0.id == item.sourceID })
+                }.padding()
+            }
             InboxCard(item: item, preview: false)
                 .padding(HomeStyle.gutter)
         }

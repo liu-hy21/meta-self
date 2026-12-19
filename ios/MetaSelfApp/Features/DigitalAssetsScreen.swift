@@ -325,6 +325,7 @@ private struct DigitalAssetDetailScreen: View {
     @State private var problem: String?
     @State private var activeDownload: DigitalAssetDownload?
     @State private var previewURL: URL?
+    @State private var markdownPreview = false
     @State private var shareURL: URL?
     @State private var confirmingDelete = false
 
@@ -424,6 +425,20 @@ private struct DigitalAssetDetailScreen: View {
             }) ?? false
         }
         .quickLookPreview($previewURL)
+        .sheet(isPresented: $markdownPreview) {
+            if let activeDownload {
+                NavigationStack {
+                    DigitalMarkdownPreview(url: activeDownload.url)
+                        .navigationTitle(asset.originalName)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("完成") { markdownPreview = false }
+                            }
+                        }
+                }
+            }
+        }
         .sheet(isPresented: Binding(get: { shareURL != nil }, set: { if !$0 { shareURL = nil } })) {
             if let shareURL {
                 DigitalAssetShareSheet(items: [shareURL])
@@ -454,7 +469,13 @@ private struct DigitalAssetDetailScreen: View {
 
     private func openPreview() async {
         if let dl = await ensureDownload() {
-            previewURL = dl.url
+            if ["md", "markdown", "mdown", "mkd"].contains(dl.url.pathExtension.lowercased()) {
+                markdownPreview = true
+            } else if QLPreviewController.canPreview(dl.url as NSURL) {
+                previewURL = dl.url
+            } else {
+                problem = "系统无法预览此文件，请使用导出功能打开。"
+            }
         }
     }
 
@@ -545,4 +566,34 @@ private enum DigitalAssetFamily: String, CaseIterable, Identifiable {
 
 private func digitalAssetSize(_ bytes: Int64) -> String {
     ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+}
+
+private struct DigitalMarkdownPreview: View {
+    let url: URL
+    @State private var content: AttributedString?
+    @State private var failure: String?
+
+    var body: some View {
+        ScrollView {
+            if let content {
+                Text(content)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+            } else if let failure {
+                Text(failure).padding()
+            } else {
+                ProgressView().padding()
+            }
+        }
+        .metaselfSurface()
+        .task {
+            do {
+                let source = try String(contentsOf: url, encoding: .utf8)
+                content = (try? AttributedString(markdown: source, options: .init(interpretedSyntax: .full))) ?? AttributedString(source)
+            } catch {
+                failure = "无法读取 Markdown 文件。"
+            }
+        }
+    }
 }

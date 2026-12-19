@@ -1,3 +1,4 @@
+import { speakingTools } from "@/lib/speaking/contracts";
 // Self-describing Agent MCP Handbook & Tool Catalog (metaself://catalog)
 
 export const METASELF_MCP_CATALOG = {
@@ -34,6 +35,10 @@ export const METASELF_MCP_CATALOG = {
     { uri: "ops://taxonomy", purpose: "Ops telemetry event category taxonomy." },
   ],
   domains: [
+    { domain: "speaking", title: "职场口语与 L1–L6 素材",
+      read_tools: speakingTools.filter(t => t.name.startsWith("get_")).map(t => ({name:t.name,purpose:t.description})),
+      write_tools: speakingTools.filter(t => !t.name.startsWith("get_")).map(t => ({name:t.name,purpose:t.description})),
+    },
     {
       domain: "discovery",
       title: "全局发现与检索",

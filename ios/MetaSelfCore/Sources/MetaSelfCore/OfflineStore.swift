@@ -287,10 +287,20 @@ public actor OfflineStore {
 
     public func save(_ bytes: Data, key: String) throws {
         // Remote refresh cannot overwrite a locally edited workspace.
-        if key != IdeaAsset.key, key != WardrobeItem.key,
+        if key != "/work/speaking", key != IdeaAsset.key, key != WardrobeItem.key,
            state.pending.contains(where: { Self.workspace(for: $0.path) == key }) { return }
         var response = bytes
-        if key == IdeaAsset.key, let previous = state.responses[key] {
+        if key == "/work/speaking", let previous = state.responses[key] {
+            func rows(_ data: Data) throws -> [[String: Any]] {
+                guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let values = object["data"] as? [[String: Any]] else { throw OfflineError.invalidData }
+                return values
+            }
+            let local = try rows(previous)
+            let ids = Set(local.compactMap { $0["id"] as? String })
+            let merged = local + (try rows(bytes)).filter { !ids.contains($0["id"] as? String ?? "") }
+            response = try JSONSerialization.data(withJSONObject: ["data": merged], options: [.sortedKeys])
+        } else if key == IdeaAsset.key, let previous = state.responses[key] {
             let incoming = try IdeaEnvelope<[IdeaAsset]>.read(bytes)
             let local = try IdeaEnvelope<[IdeaAsset]>.read(previous)
             let ids = Set(local.map(\.id))
@@ -573,7 +583,7 @@ public actor OfflineStore {
         if ["mind/profile", "work/profile"].contains(key) { return method == "PATCH" }
         if path.count == 3 && path.starts(with: ["play", "quotes"]) { return method == "PATCH" }
         if PlayPlaceCategory(mutationPath: key) != nil { return method == (path.count == 2 ? "POST" : "PATCH") }
-        if ["mind/logs", "work/logs", "family/chores", "family/support", "family/assets", "play/quotes"].contains(key) {
+        if ["mind/logs", "work/logs", "work/speaking", "family/chores", "family/support", "family/assets", "play/quotes"].contains(key) {
             return method == "POST"
         }
         if path.count == 4 && path.starts(with: ["family", "chores"]) && path.last == "completion" { return method == "PUT" }
@@ -608,16 +618,17 @@ public actor OfflineStore {
         }
         let pathKey = "/" + path.joined(separator: "/")
         let workspaceKey = Self.workspace(for: pathKey)
+        let isSpeaking = workspaceKey == "/work/speaking"
         let isQuote = workspaceKey == "/play/quotes"
         let isSavedPlace = PlayPlaceCategory(mutationPath: workspaceKey) != nil
         let isAsset = workspaceKey == "/family/assets"
         let isGift = workspaceKey == FamilyGift.key
-        let arrayResponse = isQuote || isSavedPlace || isAsset || isGift || path.starts(with: ["family", "support"])
+        let arrayResponse = isSpeaking || isQuote || isSavedPlace || isAsset || isGift || path.starts(with: ["family", "support"])
         var envelope: [String: Any]
         if let bytes = state.responses[workspaceKey],
            let cached = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] {
             envelope = cached
-        } else if (isQuote || isSavedPlace || isAsset || isGift) && method == "POST" {
+        } else if (isSpeaking || isQuote || isSavedPlace || isAsset || isGift) && method == "POST" {
             envelope = ["data": []]
         } else {
             throw OfflineError.unavailable
@@ -655,8 +666,8 @@ public actor OfflineStore {
             } else { for (key, value) in fields { merged[key] = value } }
             fields = merged; items[index] = merged
         } else {
-            fields["id"] = operationID
-            if isQuote || isSavedPlace || isGift {
+            if !isSpeaking { fields["id"] = operationID }
+            if isSpeaking || isQuote || isSavedPlace || isGift {
                 fields["createdAt"] = now
             } else if path[0] == "family" && path[1] == "chores" {
                 fields["doneOn"] = now; fields["completedAt"] = NSNull(); fields["completedThisWeek"] = false
@@ -776,7 +787,7 @@ public actor OfflineStore {
     }
 
     private static func workspace(for path: String) -> String {
-        if path == FamilyGift.key { return path }
+        if path == FamilyGift.key || path == "/work/speaking" { return path }
         if IdeaAsset.isUploadPath(path) { return IdeaAsset.key }
         if WardrobeItem.isUploadPath(path) { return WardrobeItem.key }
         if WorkAsset.isUploadPath(path) { return "/work/assets" }

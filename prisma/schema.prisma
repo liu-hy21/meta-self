@@ -105,6 +105,9 @@ enum KitchenCleaningCadence {
 }
 
 model User {
+  speakingMaterials SpeakingMaterial[]
+  speakingSessions SpeakingSession[]
+  speakingOperations SpeakingOperation[]
   id                 String   @id @default(cuid())
   email              String   @unique
   passwordHash       String
@@ -1569,4 +1572,64 @@ model UserJsonDocument {
   updatedAt DateTime @updatedAt
 
   @@id([userId, docKey])
+}
+
+model SpeakingMaterial {
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  id String @db.Char(36)
+  level String @db.Char(2)
+  text String @db.Text
+  replaces String? @db.Char(36)
+  createdAt DateTime @default(now())
+  @@id([userId,id])
+  @@index([userId,level,createdAt])
+}
+
+model SpeakingSession {
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  id String @id @default(uuid()) @db.Char(36)
+  mode String @db.VarChar(20)
+  level String @db.Char(2)
+  skill String @db.VarChar(40)
+  scenario Json
+  revision Int @default(0)
+  status String @default("active") @db.VarChar(20)
+  coverage String? @db.VarChar(20)
+  startedAt DateTime @default(now())
+  endedAt DateTime?
+  turns SpeakingTurn[]
+  assessments SpeakingAssessment[]
+  @@index([userId,startedAt])
+}
+
+model SpeakingTurn {
+  sessionId String @db.Char(36)
+  session SpeakingSession @relation(fields:[sessionId], references:[id], onDelete:Cascade)
+  seq Int
+  speaker String @db.VarChar(16)
+  text String @db.Text
+  hint String @db.VarChar(16)
+  retryOf Int?
+  @@id([sessionId,seq])
+}
+
+model SpeakingAssessment {
+  sessionId String @db.Char(36)
+  session SpeakingSession @relation(fields:[sessionId], references:[id], onDelete:Cascade)
+  version Int
+  feedback Json
+  createdAt DateTime @default(now())
+  @@id([sessionId,version])
+}
+
+model SpeakingOperation {
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  id String @db.Char(36)
+  digest String @db.Char(64)
+  receipt Json
+  createdAt DateTime @default(now())
+  @@id([userId,id])
 }

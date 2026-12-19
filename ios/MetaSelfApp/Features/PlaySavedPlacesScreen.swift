@@ -88,7 +88,7 @@ struct PlaySavedPlacesScreen: View {
                         )
                     }
                     collection
-                }
+                        .metaselfAnimation(value: collections[category] == nil)                }
             }
             .padding(.horizontal, HomeStyle.gutter)
             .padding(.top, 10)
@@ -228,11 +228,14 @@ struct PlaySavedPlacesScreen: View {
                     placeLink(place, in: category)
                 }
             }
+            .metaselfReveal()
         } else if !query.isEmpty {
             ContentUnavailableView.search(text: query)
+                .metaselfReveal()
         } else if collections[category] == nil && loadErrors[category] == nil {
             ProgressView("正在载入收藏")
                 .frame(maxWidth: .infinity, minHeight: 170)
+                .metaselfReveal()
         } else {
             TactileCard(
                 radius: HomeStyle.canvasRadius,

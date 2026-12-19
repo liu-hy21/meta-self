@@ -292,3 +292,35 @@ extension APIClient {
         ]
     }
 }
+
+public struct SpeakingMaterial: Codable, Identifiable, Sendable {
+    public let id: String
+    public let level: String
+    public let text: String
+    public let replaces: String?
+    public let createdAt: Date
+}
+
+extension APIClient {
+    public func speakingMaterials(accessToken: String) async throws -> [SpeakingMaterial] {
+        let path = ["work", "speaking"]
+        let rows: [SpeakingMaterial] = try await send(path, accessToken: accessToken)
+        if let data = await offlineStore?.read("/work/speaking") {
+            return try decode(data)
+        }
+        return rows
+    }
+
+    public func saveSpeakingMaterial(level: String, text: String, replaces: String?, accessToken: String) async throws -> SpeakingMaterial {
+        var input = ["id": UUID().uuidString.lowercased(), "level": level, "text": text]
+        input["replaces"] = replaces
+        let row: SpeakingMaterial = try await send(["work","speaking"], method: "POST",
+            body: JSONEncoder().encode(input), accessToken: accessToken)
+        if let offlineStore {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            try await offlineStore.save(encoder.encode(["data": [row]]), key: "/work/speaking")
+        }
+        return row
+    }
+}
