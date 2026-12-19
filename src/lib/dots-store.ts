@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { listTodayPulsesForMobile } from "@/lib/today-pulse";
+import { scheduleLazyWeekendWeatherCheck } from "@/lib/dots-weekend-weather";
 
 export const DOT_SHAPES = ["cloud", "pebble", "blob", "star", "clover"] as const;
 export const DOT_COLORS = ["cloudWhite", "violet", "ink", "amber", "mint", "coral", "dataPink", "info"] as const;
@@ -357,6 +358,7 @@ export async function ensureDotBootstrap(userId: string) {
 
 export async function getDotWorkspace(userId: string) {
   const profile = await ensureDotBootstrap(userId);
+  scheduleLazyWeekendWeatherCheck(userId);
   const [messages, activities, approvals, memories, skills, pulses] = await Promise.all([
     prisma.dotMessage.findMany({
       where: { userId },
