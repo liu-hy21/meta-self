@@ -291,6 +291,31 @@ public struct DotSkill: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public struct DotWeekendDayWeather: Codable, Equatable, Sendable {
+    public var date: String
+    public var weekdayLabel: String
+    public var weatherCode: Int
+    public var condition: String
+    public var skyGroup: String
+    public var tempMin: Int
+    public var tempMax: Int
+    public var precipProbMax: Int
+    public var precipSumMm: Double
+    public var avgDayCloudCover: Int?
+    public var willRain: Bool
+    public var rainLikelihood: String
+    public var rainWindow: String?
+}
+
+public struct DotWeekendWeather: Codable, Equatable, Sendable {
+    public var city: String
+    public var timeZone: String
+    public var weekendKey: String
+    public var saturday: DotWeekendDayWeather
+    public var sunday: DotWeekendDayWeather
+    public var fetchedAt: String
+}
+
 public struct DotWorkspace: Codable, Equatable, Sendable {
     public var profile: DotProfile
     public var messages: [DotMessage]
@@ -299,6 +324,7 @@ public struct DotWorkspace: Codable, Equatable, Sendable {
     public var memories: [DotMemory]
     public var skills: [DotSkill]
     public var pulses: [TodayPulseCard]
+    public var weekendWeather: DotWeekendWeather?
 
     public init(
         profile: DotProfile = DotProfile(),
@@ -307,7 +333,8 @@ public struct DotWorkspace: Codable, Equatable, Sendable {
         approvals: [DotApproval] = [],
         memories: [DotMemory] = [],
         skills: [DotSkill] = [],
-        pulses: [TodayPulseCard] = []
+        pulses: [TodayPulseCard] = [],
+        weekendWeather: DotWeekendWeather? = nil
     ) {
         self.profile = profile
         self.messages = messages
@@ -316,6 +343,19 @@ public struct DotWorkspace: Codable, Equatable, Sendable {
         self.memories = memories
         self.skills = skills
         self.pulses = pulses
+        self.weekendWeather = weekendWeather
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        profile = try c.decodeIfPresent(DotProfile.self, forKey: .profile) ?? DotProfile()
+        messages = try c.decodeIfPresent([DotMessage].self, forKey: .messages) ?? []
+        activities = try c.decodeIfPresent([DotActivity].self, forKey: .activities) ?? []
+        approvals = try c.decodeIfPresent([DotApproval].self, forKey: .approvals) ?? []
+        memories = try c.decodeIfPresent([DotMemory].self, forKey: .memories) ?? []
+        skills = try c.decodeIfPresent([DotSkill].self, forKey: .skills) ?? []
+        pulses = try c.decodeIfPresent([TodayPulseCard].self, forKey: .pulses) ?? []
+        weekendWeather = try c.decodeIfPresent(DotWeekendWeather.self, forKey: .weekendWeather)
     }
 }
 

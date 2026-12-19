@@ -320,36 +320,11 @@ struct InboxScreen: View {
                 .frame(maxWidth: .infinity)
             SpeakingTodo()
             TimelineView(.everyMinute) { context in
-                let inboxItems = scheduler.items.filter {
+                let visible = scheduler.items.filter {
                     $0.scheduledAt <= context.date && (!session.isPresentationMode || !$0.isPrivate)
-                }
-                let dotItems = store.workspace.messages
-                    .filter { $0.role == "assistant" && $0.kind != "approval" }
-                    .map { msg -> InboxItem in
-                        let title = store.workspace.activities.first(where: { $0.id == msg.activityId })?.title
-                        let clean = msg.content
-                            .replacingOccurrences(of: "**", with: "")
-                            .replacingOccurrences(of: "`", with: "")
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
-                        let attr: String = {
-                            let tf = DateFormatter()
-                            tf.dateFormat = "M/d HH:mm"
-                            if let title, !title.isEmpty { return "\(title) · \(tf.string(from: msg.createdAt))" }
-                            return tf.string(from: msg.createdAt)
-                        }()
-                        return InboxItem(
-                            id: "dot-\(msg.id)",
-                            sourceID: msg.id,
-                            kind: .dot,
-                            text: clean,
-                            attribution: attr,
-                            idea: nil,
-                            isPrivate: false,
-                            scheduledAt: msg.createdAt
-                        )
-                    }
-                let visible = (inboxItems + dotItems).sorted { $0.scheduledAt > $1.scheduledAt }
-                if visible.isEmpty {
+                }.sorted { $0.scheduledAt > $1.scheduledAt }
+                let weather = store.workspace.weekendWeather
+                if visible.isEmpty && weather == nil {
                     ScrollView {
                         Text("暂无收到的内容")
                             .font(.headline)
@@ -364,6 +339,9 @@ struct InboxScreen: View {
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 12) {
+                            if let weather {
+                                InboxWeatherCard(forecast: weather)
+                            }
                             ForEach(visible) { item in
                                 NavigationLink {
                                     InboxDetail(item: item)
@@ -423,6 +401,141 @@ struct InboxDetail: View {
         .navigationTitle(item.kind.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+    }
+}
+
+private struct InboxWeatherCard: View {
+    let forecast: DotWeekendWeather
+
+    private func shortDate(_ date: String) -> String {
+        let parts = date.split(separator: "-")
+        guard parts.count == 3, let m = Int(parts[1]), let d = Int(parts[2]) else { return date }
+        return "\(m)/\(d)"
+    }
+
+    private func symbol(for day: DotWeekendDayWeather) -> String {
+        switch day.skyGroup {
+        case "sunny": "sun.max.fill"
+        case "thunder": "cloud.bolt.rain.fill"
+        case "snow": "cloud.snow.fill"
+        case "fog": "cloud.fog.fill"
+        case "rain":
+            day.precipSumMm >= 5 ? "cloud.heavyrain.fill" : (day.weatherCode >= 51 && day.weatherCode <= 55 ? "cloud.drizzle.fill" : "cloud.rain.fill")
+        default:
+            day.weatherCode == 2 ? "cloud.sun.fill" : "cloud.fill"
+        }
+    }
+
+    private func tint(for day: DotWeekendDayWeather) -> Color {
+        switch day.skyGroup {
+        case "sunny": MetaSelfStyle.amber
+        case "rain", "thunder": MetaSelfStyle.info
+        case "snow": MetaSelfStyle.mint
+        default: MetaSelfStyle.secondary
+        }
+    }
+
+    private var summaryTip: String {
+        let sat = forecast.saturday
+        let sun = forecast.sunday
+        if sat.willRain && sun.willRain { return "两天都可能下雨，出门带伞" }
+        if sat.willRain && !sun.willRain { return "周六带伞，周日适合出门" }
+        if !sat.willRain && sun.willRain { return "周六适合出门，周日带伞" }
+        if sat.skyGroup == "sunny" && sun.skyGroup == "sunny" { return "两天大太阳，适合户外" }
+        return "周末基本无雨，放心外出"
+    }
+
+    var body: some View {
+        let glow: Color = (forecast.saturday.willRain || forecast.sunday.willRain) ? MetaSelfStyle.info : MetaSelfStyle.amber
+        TactileCard(radius: HomeStyle.canvasRadius, padding: 20, spacing: 14, ambientGlow: glow) {
+            // Header
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("本周末天气")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(MetaSelfStyle.ink)
+                Text("\(forecast.city) · \(shortDate(forecast.saturday.date))–\(shortDate(forecast.sunday.date))")
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                Spacer(minLength: 4)
+                Image(systemName: "location.fill")
+                    .font(.caption2)
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                    .accessibilityHidden(true)
+            }
+
+            // Two equal-width columns (Saturday | Sunday) with subtle center hairline
+            HStack(spacing: 16) {
+                dayColumn(forecast.saturday)
+                Rectangle()
+                    .fill(MetaSelfStyle.border)
+                    .frame(width: 0.75)
+                    .padding(.vertical, 4)
+                dayColumn(forecast.sunday)
+            }
+
+            TactileDashedDivider()
+
+            // Crisp single-line advice footer
+            HStack(spacing: 8) {
+                Image(systemName: (forecast.saturday.willRain || forecast.sunday.willRain) ? "umbrella.fill" : "sun.min.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(glow)
+                    .accessibilityHidden(true)
+                Text(summaryTip)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(MetaSelfStyle.secondary)
+                Spacer(minLength: 0)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func dayColumn(_ day: DotWeekendDayWeather) -> some View {
+        let iconTint = tint(for: day)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: symbol(for: day))
+                    .font(.system(size: 28, weight: .medium))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(iconTint)
+                    .frame(width: 34, height: 34)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(day.weekdayLabel)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MetaSelfStyle.ink)
+                    Text(day.condition)
+                        .font(.caption)
+                        .foregroundStyle(MetaSelfStyle.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Text("\(day.tempMin)–\(day.tempMax)°")
+                .font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(MetaSelfStyle.ink)
+
+            HStack(spacing: 4) {
+                Image(systemName: day.willRain ? "drop.fill" : "drop")
+                    .font(.caption2.weight(.semibold))
+                Text("\(day.precipProbMax)%")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                if let window = day.rainWindow, day.willRain {
+                    Text("· \(window)")
+                        .font(.caption2.monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .foregroundStyle(day.willRain ? MetaSelfStyle.info : MetaSelfStyle.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                (day.willRain ? MetaSelfStyle.info : MetaSelfStyle.secondary).opacity(day.willRain ? 0.12 : 0.08),
+                in: Capsule()
+            )
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

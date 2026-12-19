@@ -71,6 +71,7 @@ export interface WeekendWeatherState {
     saturday: DayDigest;
     sunday: DayDigest;
   };
+  latestForecast?: WeekendForecast;
   lastSentAt?: string;
 }
 
@@ -172,12 +173,33 @@ function parseState(raw: unknown): WeekendWeatherState | null {
     rawDigest && isDayDigest(rawDigest.saturday) && isDayDigest(rawDigest.sunday)
       ? { saturday: rawDigest.saturday, sunday: rawDigest.sunday }
       : undefined;
+  const rawLatest = obj.latestForecast as WeekendForecast | undefined;
+  const latestForecast =
+    rawLatest &&
+    typeof rawLatest.city === "string" &&
+    rawLatest.saturday &&
+    typeof rawLatest.saturday.weatherCode === "number" &&
+    rawLatest.sunday &&
+    typeof rawLatest.sunday.weatherCode === "number"
+      ? rawLatest
+      : undefined;
   return {
     weekendKey: obj.weekendKey,
     sentStages,
     lastDigest,
+    latestForecast,
     lastSentAt: typeof obj.lastSentAt === "string" ? obj.lastSentAt : undefined,
   };
+}
+
+export async function getLatestWeekendWeather(userId: string): Promise<WeekendForecast | null> {
+  const doc = await prisma.userJsonDocument
+    .findUnique({
+      where: { userId_docKey: { userId, docKey: WEEKEND_WEATHER_STATE_KEY } },
+    })
+    .catch(() => null);
+  const state = parseState(doc?.payload);
+  return state?.latestForecast ?? null;
 }
 
 function isDayDigest(val: unknown): val is DayDigest {
@@ -748,6 +770,7 @@ export async function checkAndPostWeekendWeather(
           saturday: toDigest(forecast.saturday),
           sunday: toDigest(forecast.sunday),
         },
+        latestForecast: forecast,
         lastSentAt: state?.lastSentAt,
       };
       await prisma.userJsonDocument.upsert({
@@ -783,7 +806,7 @@ export async function checkAndPostWeekendWeather(
       data: {
         userId,
         role: "assistant",
-        kind: "text",
+        kind: "weekend_weather",
         content: formatted.content,
         activityId: activity.id,
         toolStepsJson: [] as Prisma.InputJsonValue,
@@ -798,6 +821,7 @@ export async function checkAndPostWeekendWeather(
         saturday: toDigest(forecast.saturday),
         sunday: toDigest(forecast.sunday),
       },
+      latestForecast: forecast,
       lastSentAt: now.toISOString(),
     };
 

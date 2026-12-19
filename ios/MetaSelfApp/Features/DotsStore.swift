@@ -204,6 +204,9 @@ final class DotsStore {
         workspace.activities = remote.activities
         workspace.approvals = remote.approvals
         workspace.pulses = remote.pulses
+        if let weather = remote.weekendWeather {
+            workspace.weekendWeather = weather
+        }
 
         // Preserve dirty local memories
         if dirtyMemories.isEmpty {
@@ -452,7 +455,7 @@ enum DotMessageNotifier {
 
     static func notifyNewMessages(_ messages: [DotMessage], dotName: String, scope: String) {
         let key = storageKey(for: scope)
-        let incoming = messages.filter { $0.role != "user" }
+        let incoming = messages.filter { $0.role != "user" && $0.kind != "chat" }
         guard !incoming.isEmpty else { return }
 
         let defaults = UserDefaults.standard

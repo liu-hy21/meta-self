@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { listTodayPulsesForMobile } from "@/lib/today-pulse";
-import { scheduleLazyWeekendWeatherCheck } from "@/lib/dots-weekend-weather";
+import { getLatestWeekendWeather, scheduleLazyWeekendWeatherCheck } from "@/lib/dots-weekend-weather";
 
 export const DOT_SHAPES = ["cloud", "pebble", "blob", "star", "clover"] as const;
 export const DOT_COLORS = ["cloudWhite", "violet", "ink", "amber", "mint", "coral", "dataPink", "info"] as const;
@@ -359,7 +359,7 @@ export async function ensureDotBootstrap(userId: string) {
 export async function getDotWorkspace(userId: string) {
   const profile = await ensureDotBootstrap(userId);
   scheduleLazyWeekendWeatherCheck(userId);
-  const [messages, activities, approvals, memories, skills, pulses] = await Promise.all([
+  const [messages, activities, approvals, memories, skills, pulses, weekendWeather] = await Promise.all([
     prisma.dotMessage.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
@@ -385,6 +385,7 @@ export async function getDotWorkspace(userId: string) {
       orderBy: [{ createdAt: "asc" }],
     }),
     listTodayPulsesForMobile(userId),
+    getLatestWeekendWeather(userId),
   ]);
 
   const pendingApprovals = approvals.filter((a) => a.status === "pending").length;
@@ -401,6 +402,7 @@ export async function getDotWorkspace(userId: string) {
     memories: memories.map(serializeMemory),
     skills: skills.map(serializeSkill),
     pulses,
+    weekendWeather,
   };
 }
 
