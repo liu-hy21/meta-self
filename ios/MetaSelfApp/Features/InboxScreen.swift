@@ -5,9 +5,23 @@ import UserNotifications
 
 struct InboxItem: Codable, Identifiable {
     enum Kind: String, Codable {
-        case quote, idea, speaking
-        var title: String { self == .speaking ? "口语待办" : self == .quote ? "名言" : "想法资产" }
-        var symbol: String { self == .speaking ? "text.bubble" : self == .quote ? "quote.opening" : "lightbulb" }
+        case quote, idea, speaking, dot
+        var title: String {
+            switch self {
+            case .speaking: "口语待办"
+            case .quote: "名言"
+            case .idea: "想法资产"
+            case .dot: "Dot"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .speaking: "text.bubble"
+            case .quote: "quote.opening"
+            case .idea: "lightbulb"
+            case .dot: "sparkles"
+            }
+        }
     }
 
     let id: String
@@ -306,14 +320,47 @@ struct InboxScreen: View {
                 .frame(maxWidth: .infinity)
             SpeakingTodo()
             TimelineView(.everyMinute) { context in
-                let visible = scheduler.items.filter {
+                let inboxItems = scheduler.items.filter {
                     $0.scheduledAt <= context.date && (!session.isPresentationMode || !$0.isPrivate)
-                }.sorted { $0.scheduledAt > $1.scheduledAt }
+                }
+                let dotItems = store.workspace.messages
+                    .filter { $0.role == "assistant" && $0.kind != "approval" }
+                    .map { msg -> InboxItem in
+                        let title = store.workspace.activities.first(where: { $0.id == msg.activityId })?.title
+                        let clean = msg.content
+                            .replacingOccurrences(of: "**", with: "")
+                            .replacingOccurrences(of: "`", with: "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let attr: String = {
+                            let tf = DateFormatter()
+                            tf.dateFormat = "M/d HH:mm"
+                            if let title, !title.isEmpty { return "\(title) · \(tf.string(from: msg.createdAt))" }
+                            return tf.string(from: msg.createdAt)
+                        }()
+                        return InboxItem(
+                            id: "dot-\(msg.id)",
+                            sourceID: msg.id,
+                            kind: .dot,
+                            text: clean,
+                            attribution: attr,
+                            idea: nil,
+                            isPrivate: false,
+                            scheduledAt: msg.createdAt
+                        )
+                    }
+                let visible = (inboxItems + dotItems).sorted { $0.scheduledAt > $1.scheduledAt }
                 if visible.isEmpty {
-                    Text("暂无收到的内容")
-                        .font(.headline)
-                        .foregroundStyle(MetaSelfStyle.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ScrollView {
+                        Text("暂无收到的内容")
+                            .font(.headline)
+                            .foregroundStyle(MetaSelfStyle.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 280)
+                    }
+                    .scrollBounceBehavior(.always)
+                    .refreshable {
+                        await store.sync(session: session)
+                        await scheduler.refresh(scope: scope, session: session)
+                    }
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 12) {
@@ -328,6 +375,11 @@ struct InboxScreen: View {
                         }
                         .padding(.horizontal, HomeStyle.gutter)
                         .padding(.vertical, 8)
+                    }
+                    .scrollBounceBehavior(.always)
+                    .refreshable {
+                        await store.sync(session: session)
+                        await scheduler.refresh(scope: scope, session: session)
                     }
                 }
             }
@@ -344,7 +396,13 @@ struct InboxScreen: View {
                     }
             }
         }
-        .onAppear { scheduler.load(scope: scope) }
+        .onAppear {
+            scheduler.load(scope: scope)
+            Task { await store.sync(session: session) }
+        }
+        .task {
+            await store.sync(session: session)
+        }
     }
 }
 
