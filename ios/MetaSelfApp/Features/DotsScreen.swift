@@ -139,6 +139,7 @@ struct DotsScreen: View {
                         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: store.isSending)
                     }
                     .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.always)
                     .scrollDismissesKeyboard(.interactively)
                     .refreshable {
                         await store.sync(session: session)
@@ -168,6 +169,9 @@ struct DotsScreen: View {
         }
         .foregroundStyle(MetaSelfStyle.ink)
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            Task { await store.sync(session: session) }
+        }
         .task {
             await store.sync(session: session)
         }

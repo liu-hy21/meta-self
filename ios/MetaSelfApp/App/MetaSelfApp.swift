@@ -146,7 +146,7 @@ private struct HomeTabs: View {
             await session.refreshOfflineStatus()
             if online {
                 await session.synchronize()
-                await DotsStore.shared(for: scope).syncProfile(session: session)
+                await DotsStore.shared(for: scope).sync(session: session)
                 await telemetry.flush(session: session)
                 await WorkDailyLogStore.shared(for: scope).sync(session: session)
                 await LocalDocumentsSync.syncAll(scope: scope, session: session)
@@ -154,6 +154,11 @@ private struct HomeTabs: View {
             await InboxScheduler.shared.refresh(scope: scope, session: session)
         }
         .onChange(of: InboxScheduler.shared.route) { _, _ in openInboxRoute() }
+        .onReceive(NotificationCenter.default.publisher(for: .metaselfOpenDotsTab)) { _ in
+            if session.navigationMode == .attention {
+                selectedTab = 6
+            }
+        }
         .sheet(item: $openedInboxItem) { item in
             NavigationStack {
                 InboxDetail(item: item)
@@ -169,7 +174,7 @@ private struct HomeTabs: View {
                 if session.isNetworkAvailable {
                     Task {
                         await session.synchronize()
-                        await DotsStore.shared(for: scope).syncProfile(session: session)
+                        await DotsStore.shared(for: scope).sync(session: session)
                         await telemetry.flush(session: session)
                         await WorkDailyLogStore.shared(for: scope).sync(session: session)
                         await LocalDocumentsSync.syncAll(scope: scope, session: session)

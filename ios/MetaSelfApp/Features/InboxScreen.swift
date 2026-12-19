@@ -32,8 +32,15 @@ final class InboxNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
+        let userInfo = response.notification.request.content.userInfo
+        if userInfo["openDots"] as? Bool == true {
+            await MainActor.run {
+                NotificationCenter.default.post(name: .metaselfOpenDotsTab, object: nil)
+            }
+            return
+        }
         let id = response.notification.request.identifier
-        guard let scope = response.notification.request.content.userInfo["inboxScope"] as? String else { return }
+        guard let scope = userInfo["inboxScope"] as? String else { return }
         await InboxScheduler.shared.open(id: id, scope: scope)
     }
 }

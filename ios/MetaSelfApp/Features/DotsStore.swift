@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import MetaSelfCore
 import Observation
+import UserNotifications
 
 @MainActor
 @Observable
@@ -199,6 +200,7 @@ final class DotsStore {
             return !remoteClientIds.contains(cid) && !remoteIds.contains(msg.id)
         }
         workspace.messages = (remote.messages + unsent).sorted { $0.createdAt < $1.createdAt }
+        DotMessageNotifier.notifyNewMessages(remote.messages, dotName: workspace.profile.name, scope: scope)
         workspace.activities = remote.activities
         workspace.approvals = remote.approvals
         workspace.pulses = remote.pulses
@@ -429,6 +431,97 @@ final class DotsStore {
                 try await $0.sendTodayPulseFeedback(id: pulse.id, status: status, accessToken: $1)
             }
         }
+    }
+}
+
+// MARK: - Local iOS Notifications for All Proactive Dot Messages
+
+extension Notification.Name {
+    static let metaselfOpenDotsTab = Notification.Name("metaself.openDotsTab")
+}
+
+@MainActor
+enum DotMessageNotifier {
+    private static let maxStoredIds = 200
+    private static var requestedAuthThisLaunch = false
+
+    private static func storageKey(for scope: String) -> String {
+        let digest = SHA256.hash(data: Data(scope.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        return "metaself.dots.notifiedMessageIds.v1.\(digest)"
+    }
+
+    static func notifyNewMessages(_ messages: [DotMessage], dotName: String, scope: String) {
+        let key = storageKey(for: scope)
+        let incoming = messages.filter { $0.role != "user" }
+        guard !incoming.isEmpty else { return }
+
+        let defaults = UserDefaults.standard
+        let existing = defaults.stringArray(forKey: key)
+        var seen = Set(existing ?? [])
+        let isFirstRun = existing == nil
+
+        let cutoff = Date().addingTimeInterval(-2 * 3600)
+        var toNotify: [DotMessage] = []
+        for msg in incoming {
+            if seen.contains(msg.id) { continue }
+            seen.insert(msg.id)
+            if isFirstRun {
+                if msg.createdAt >= cutoff {
+                    toNotify.append(msg)
+                }
+            } else {
+                toNotify.append(msg)
+            }
+        }
+
+        defaults.set(Array(seen.suffix(maxStoredIds)), forKey: key)
+        guard !toNotify.isEmpty else { return }
+
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let settings = await center.notificationSettings()
+            if settings.authorizationStatus == .notDetermined && !requestedAuthThisLaunch {
+                requestedAuthThisLaunch = true
+                _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+            }
+            let updatedSettings = await center.notificationSettings()
+            guard updatedSettings.authorizationStatus == .authorized ||
+                  updatedSettings.authorizationStatus == .provisional ||
+                  updatedSettings.authorizationStatus == .ephemeral else {
+                return
+            }
+
+            let titleBase = dotName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Dot" : dotName
+            // Notify at most the latest 3 new messages per sync batch to avoid spam
+            for msg in toNotify.suffix(3) {
+                let content = UNMutableNotificationContent()
+                content.title = msg.kind == "approval" ? "\(titleBase) · 待审批" : titleBase
+                content.body = plainPreview(from: msg.content)
+                content.sound = .default
+                content.userInfo = ["openDots": true]
+                let req = UNNotificationRequest(
+                    identifier: "metaself.dot.msg.\(msg.id)",
+                    content: content,
+                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.4, repeats: false)
+                )
+                try? await center.add(req)
+            }
+        }
+    }
+
+    private static func plainPreview(from markdown: String) -> String {
+        let stripped = markdown
+            .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "`", with: "")
+            .replacingOccurrences(of: "### ", with: "")
+            .replacingOccurrences(of: "## ", with: "")
+            .replacingOccurrences(of: "# ", with: "")
+            .replacingOccurrences(of: "\n\n", with: " ")
+            .replacingOccurrences(of: "\n- ", with: " · ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if stripped.count <= 140 { return stripped }
+        return String(stripped.prefix(140)) + "…"
     }
 }
 
